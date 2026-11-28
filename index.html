@@ -317,7 +317,7 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
 </div>
 
 <div id="tvRemoteBar" aria-hidden="true">
-  <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span>+ Playlist</span></span>
+  <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span>★ Favorite</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Search &amp; Keyboard</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#fcc419"></span><span>CC Subtitles</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#339af0"></span><span>Switch Section</span></span>
@@ -3709,18 +3709,16 @@ function applyTvModeState(enabled){
     tvFocusedEl.classList.remove('tv-focus');
   }
 }
+function toggleFavFromRemote(){
+  const row=tvFocusedEl?.closest?.('.ch');
+  const target=row?shownItems[Number(row.dataset.idx)]:(cur||(sec==='series'?activeSeries:null));
+  if(!target)return;
+  toggleFav(target);
+  const nowFav=isFav(target);
+  showSeekHud(`${nowFav?'★ Favorited':'☆ Unfavorited'}: ${target.name||'Item'}`);
+  render();
+}
 $('#tvModeBtn').onclick=()=>applyTvModeState(!tvMode);
-$('#tvRemoteBar').onclick=e=>{
-  const b=e.target.closest('[data-rm]');if(!b)return;
-  const act=b.dataset.rm;
-  if(act==='red')$('#addBtn').click();
-  else if(act==='green'){setTvFocus($('#q'));openVirtualKeyboard($('#q'))}
-  else if(act==='yellow')openSubDialog();
-  else if(act==='blue')cycleSectionTab();
-  else if(act==='chprev')step(1);
-  else if(act==='ok')activateTvFocused();
-  else if(act==='back')handleTvBack();
-};
 
 // LG webOS system events (virtual keyboard visibility & cursor state)
 document.addEventListener('keyboardStateChange',e=>{
@@ -3821,7 +3819,7 @@ window.addEventListener('keydown',e=>{
   if(webosKeyboardVisible)return;
 
   // 4. LG Remote Color Buttons & Dedicated Media Keys
-  if(kc===403||key==='ColorF0Red'){e.preventDefault();$('#addBtn').click();return}
+  if(kc===403||key==='ColorF0Red'){e.preventDefault();toggleFavFromRemote();return}
   if(kc===404||key==='ColorF1Green'){e.preventDefault();setTvFocus($('#q'));openVirtualKeyboard($('#q'));return}
   if(kc===405||key==='ColorF2Yellow'){e.preventDefault();openSubDialog();return}
   if(kc===406||key==='ColorF3Blue'){e.preventDefault();cycleSectionTab();return}
