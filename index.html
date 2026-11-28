@@ -220,7 +220,8 @@ body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1
 @keyframes heroPosterIn{from{opacity:0;transform:scale(.94) translateX(18px)}to{opacity:1;transform:none}}
 .hero-banner.hero-anim .hero-body>:not(.hero-dots){animation:heroIn .5s ease both}
 .hero-banner.hero-anim .hero-poster{animation:heroPosterIn .55s ease both}
-.hero-banner.hero-anim .hero-bg{animation:heroFade .6s ease both}
+.hero-banner.hero-anim .hero-bg:not(.hero-bg-prev){animation:heroFade .6s ease both}
+.hero-bg-prev{z-index:-3}
 @keyframes heroFade{from{opacity:0}to{opacity:1}}
 body.tv-mode .hero-seg{width:10px;height:10px}
 body.tv-mode .hero-seg.cur{width:52px}
@@ -1467,10 +1468,17 @@ function drawHero(animate=false){
   const from=animate&&el.dataset.slide!==undefined&&prev!==heroSlide?prev:heroSlide;
   el.dataset.idx=String(heroSlide);
   el.dataset.slide=String(heroSlide);
+  const prevBgImage=el.querySelector('.hero-bg:not(.hero-bg-prev)')?.style.backgroundImage||'';
   el.innerHTML=heroInner(it,from,heroPicks.length);
   heroProg=0;
   const bg=el.querySelector('.hero-bg');
   if(bg&&it.logo)bg.style.backgroundImage=`url(${JSON.stringify(it.logo)})`;
+  if(from!==heroSlide&&prevBgImage){
+    const prevBg=document.createElement('div');
+    prevBg.className='hero-bg hero-bg-prev';
+    prevBg.style.backgroundImage=prevBgImage;
+    el.insertBefore(prevBg,el.firstChild);
+  }
   if(from!==heroSlide){
     void el.offsetWidth;
     el.querySelectorAll('.hero-seg').forEach((seg,k)=>seg.classList.toggle('cur',k===heroSlide));
