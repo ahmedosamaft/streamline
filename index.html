@@ -14,7 +14,7 @@
 [data-theme="twitch"]{--bg:#0e0e10;--surf:#1f1f23;--hover:#2f2f35;--line:#2f2f35;--text:#efeff1;--mute:#adadb8;--acc:#9146ff;--acct:#fff;--chip:#1f1f23;--chipon:#9146ff;--chipont:#fff}
 [data-theme="spotify"]{--bg:#121212;--surf:#1f1f1f;--hover:#2a2a2a;--line:#2a2a2a;--text:#fff;--mute:#b3b3b3;--acc:#1db954;--acct:#000;--chip:#1f1f1f;--chipon:#1db954;--chipont:#000}
 [data-theme="ocean"]{--bg:#0a1929;--surf:#132f4c;--hover:#1b4167;--line:#1e4976;--text:#e7f1fb;--mute:#8fb0cf;--acc:#29b6f6;--acct:#06223a;--chip:#132f4c;--chipon:#29b6f6;--chipont:#06223a}
-*{box-sizing:border-box}html,body{height:100%;margin:0}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%;margin:0}
 body{font:14px/1.4 Roboto,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-rows:56px 1fr;overflow:hidden}
 button,input,select{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -1305,6 +1305,7 @@ function render(){
         <button class="back" id="clearHistBtn">Clear All</button>`;
     }else{
       $('#seriesNav').hidden=true;
+      $('#seriesNav').innerHTML='';
     }
     const hGrp=groupBySec.history||'All';
     const hChips=[
@@ -1400,6 +1401,7 @@ function render(){
   }
 
   $('#seriesNav').hidden=true;
+  $('#seriesNav').innerHTML='';
   const poolAll=catalog[sec]||[];
   const curGroup=groupBySec[sec]||'All';
   const secIdx=catalogGroupIndex[sec]||{gs:{},pinned:[],sorted:[]};
