@@ -93,12 +93,15 @@ body.tv-mode .subgrid .pill{min-height:56px}
 .info{display:flex;flex-direction:column;align-items:stretch;gap:16px;flex:none;padding:22px 26px;border-radius:var(--r-panel);background:var(--surf);border:1px solid var(--line)}
 .np-kicker{margin-bottom:6px;font-size:.72em;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}
 .info h2{margin:0;font-size:22px;font-weight:700;line-height:1.25;unicode-bidi:plaintext;text-align:left}.info p{margin:4px 0 0;color:var(--mute);font-size:14px;unicode-bidi:plaintext;text-align:left}
-.acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;padding-top:18px;border-top:1px solid var(--line)}
-.act-grp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.acts{display:flex;flex-wrap:nowrap;align-items:center;gap:12px 18px;padding-top:18px;border-top:1px solid var(--line)}
+.act-grp{display:flex;flex:none;align-items:center;gap:8px}
 .act-grp.end{margin-left:auto}
 .acts .pill{gap:0;padding:0 18px;min-height:var(--ctl-h);background:var(--bg);font-weight:600}
 .acts .pill:hover{background:var(--hover)}
-.acts .pill::before{content:"";flex:none;width:1.2em;height:1.2em;margin-right:8px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.acts .pill::before{content:"";flex:none;width:22px;height:22px;margin-right:8px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn){font-size:0;width:var(--ctl-h);padding:0}
+.acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn)::before{margin:0}
+body.tv-mode .acts .pill::before{width:28px;height:28px}
 .act-grp.transport{padding:4px;border-radius:999px;background:var(--bg)}
 .act-grp.transport .pill{background:none}
 .act-grp.transport .pill:hover{background:var(--hover)}
@@ -210,10 +213,10 @@ body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1
 .hero-dots{display:flex;align-self:flex-start;gap:8px;margin-top:6px;padding:12px 4px;border-radius:999px}
 .hero-dots.tv-focus{outline:none!important;box-shadow:none!important}
 .hero-banner.hero-active{outline:3px solid var(--acc);outline-offset:4px;box-shadow:0 14px 34px rgba(0,0,0,.6)}
-.hero-seg{position:relative;width:56px;height:6px;border-radius:999px;background:rgba(255,255,255,.28);overflow:hidden}
+.hero-seg{position:relative;width:26px;height:5px;border-radius:999px;background:rgba(255,255,255,.28);overflow:hidden}
 .hero-seg i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:inherit;background:#fff}
 .hero-seg.done i{width:100%;background:rgba(255,255,255,.6)}
-body.tv-mode .hero-seg{width:72px;height:8px}
+body.tv-mode .hero-seg{width:34px;height:7px}
 .hero-poster{flex:none;height:calc(100% - 48px);aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-panel);box-shadow:0 18px 44px rgba(0,0,0,.65);background:rgba(255,255,255,.08)}
 .hero-poster.wide{aspect-ratio:16/10;object-fit:contain;padding:22px}
 .row-sec{flex:none;display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -432,8 +435,8 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
   <div class="info"><div><div class="np-kicker">Now Playing</div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
     <div class="acts">
       <div class="act-grp transport"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s</button></div>
-      <div class="act-grp"><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden>Start Over</button><button class="pill" id="openSeriesCurBtn" hidden>Episodes</button></div>
-      <div class="act-grp end"><button class="pill" id="favCur">Favorite</button><button class="pill" id="fs">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">Close</button></div>
+      <div class="act-grp"><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden title="Start over">Start Over</button><button class="pill" id="openSeriesCurBtn" hidden title="Episodes">Episodes</button></div>
+      <div class="act-grp end"><button class="pill" id="favCur" title="Favorite (Red)">Favorite</button><button class="pill" id="fs" title="Fullscreen">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">Close</button></div>
     </div></div>
 </main>
 <aside>
