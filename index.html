@@ -868,10 +868,28 @@ function getProg(item){
   if(!item)return null;
   return watchProg[item.id]||(item.url?watchProg[item.url]:null)||null;
 }
+let seriesLookup=null,seriesLookupSrc=null;
+function findParentSeries(h){
+  if(seriesLookupSrc!==catalog.series){
+    seriesLookupSrc=catalog.series;
+    seriesLookup=new Map();
+    for(const s of catalog.series){
+      if(s.id)seriesLookup.set(String(s.id),s);
+      if(s.seriesId)seriesLookup.set('sid:'+s.seriesId,s);
+      if(s.name&&!seriesLookup.has('n:'+s.name))seriesLookup.set('n:'+s.name,s);
+    }
+  }
+  return(h.seriesKey&&seriesLookup.get(String(h.seriesKey)))||(h.seriesId&&seriesLookup.get('sid:'+h.seriesId))||(h.seriesName&&seriesLookup.get('n:'+h.seriesName))||null;
+}
 function hydrateHistoryItem(h){
   if(!h)return null;
   const xs=xtSession;
   let url=h.url||'',altUrl=h.altUrl||'';
+  let logo=h.logo||'';
+  if(h.kind==='episode'){
+    const parent=findParentSeries(h);
+    if(parent?.logo)logo=parent.logo;
+  }
   if(xs?.base&&xs?.user){
     const eu=encodeURIComponent(xs.user),ep=encodeURIComponent(xs.pass||'');
     const base=xs.base.replace(/\/+$/,'');
@@ -891,7 +909,7 @@ function hydrateHistoryItem(h){
       altUrl=`${base}/series/${eu}/${ep}/${h.epId}.${altExt}`;
     }
   }
-  return{...h,url,altUrl};
+  return{...h,url,altUrl,logo};
 }
 function persistWatchState(){
   store.set('watchHistory',historyList.slice(0,250));
@@ -1243,14 +1261,22 @@ function findPreferredVodGroup(vodList){
     ||vodList.find(m=>/\bimdb\b/i.test(m.group||''))?.group;
   return imdb||'All';
 }
+const SERIES_PIN_RES=[/مسلسلات\s*عربي[ةه]?\s*تعرض|تعرض\s*ال[آا]ن/,/(^|[^a-z])eg([^a-z]|$)|مصر/i];
 function buildCatalogGroupIndex(cat){
-  const buildSec=(arr,isVod)=>{
+  const buildSec=(arr,isVod,isSeries)=>{
     const gs={};
     for(let i=0;i<arr.length;i++){
       const g=arr[i].group||'Other';
       gs[g]=(gs[g]||0)+1;
     }
     const pinned=[];
+    if(isSeries){
+      const used=new Set();
+      for(const re of SERIES_PIN_RES){
+        const k=Object.keys(gs).find(x=>!used.has(x)&&re.test(x));
+        if(k){used.add(k);pinned.push([k,gs[k]])}
+      }
+    }
     if(isVod){
       const ar2026Key=Object.keys(gs).find(k=>/(?:2026.*(?:arabic|عربي))|(?:(?:arabic|عربي).*2026)/i.test(k));
       if(ar2026Key)pinned.push([ar2026Key,gs[ar2026Key]]);
@@ -1262,9 +1288,9 @@ function buildCatalogGroupIndex(cat){
     return{gs,pinned,sorted};
   };
   return{
-    live:buildSec(cat.live||[],false),
-    vod:buildSec(cat.vod||[],true),
-    series:buildSec(cat.series||[],false)
+    live:buildSec(cat.live||[],false,false),
+    vod:buildSec(cat.vod||[],true,false),
+    series:buildSec(cat.series||[],false,true)
   };
 }
 function showAppLoader(msg='Loading catalog…'){
@@ -1288,7 +1314,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   if(!preserveState){
     activeSeries=null;activeSeason='All Seasons';
     const prefVodGrp=findPreferredVodGroup(catalog.vod);
-    groupBySec={live:'All',vod:prefVodGrp,series:'All',history:'All'};
+    groupBySec={live:'All',vod:prefVodGrp,series:catalogGroupIndex.series.pinned[0]?.[0]||'All',history:'All'};
     if(historyList.length){
       sec='history';
     }else if(catalog.vod.length){
@@ -1667,7 +1693,7 @@ function render(){
     }
     $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':'')+shownItems.map((it,idx)=>{
       const p=it.isVod?getProg(it):null;
-      const isPoster=it.kind==='vod';
+      const isPoster=it.kind==='vod'||(it.kind==='episode'&&Boolean(it.logo));
       const badge=it.kind==='live'?'TV':(it.kind==='vod'?'MOV':'EP');
       const dispTitle=it.seriesName?`${it.seriesName} — ${it.name}`:it.name;
       const kindLbl=it.kind==='live'?'Channel':(it.kind==='vod'?'Movie':'Series');
