@@ -180,6 +180,8 @@ body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1
 .hero-actions .pill{background:rgba(255,255,255,.2);color:#fff;font-size:1.05em;font-weight:700;padding-left:28px;padding-right:28px}
 .hero-actions .pill.pri{background:var(--acc);color:var(--acct)}
 .hero-dots{display:flex;align-self:flex-start;gap:8px;margin-top:6px;padding:10px 14px;border-radius:999px}
+.hero-dots.tv-focus{outline:none!important;box-shadow:none!important}
+.hero-banner.hero-active{outline:3px solid var(--acc);outline-offset:4px;box-shadow:0 14px 34px rgba(0,0,0,.6)}
 .hero-dot{width:10px;height:10px;border-radius:999px;background:rgba(255,255,255,.35);transition:width .2s,background .2s}
 .hero-dot.on{width:30px;background:#fff}
 .hero-poster{flex:none;height:calc(100% - 48px);aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-panel);box-shadow:0 18px 44px rgba(0,0,0,.65);background:rgba(255,255,255,.08)}
@@ -216,6 +218,9 @@ body.stage-fs .stage .subov{bottom:86px}
 body.stage-fs .stage .fs-ctrl.show ~ .subov,.stage:fullscreen .fs-ctrl.show ~ .subov{bottom:168px}
 body.stage-fs .stage .subline{font-size:calc(var(--sub-sz,24px) * 1.38)}
 body.stage-fs #tvRemoteBar{display:none!important}
+body.tv-mode.hide-footer{grid-template-rows:0 minmax(0,1fr) 0}
+body.hide-footer #tvRemoteBar{display:none!important}
+body.tv-mode.hide-footer #vkbdDlg.search-dock{bottom:20px;height:calc(100vh - 40px);max-height:calc(100vh - 40px)}
 body.tv-mode{font-size:19px;grid-template-rows:0 minmax(0,1fr) 52px}
 body.tv-mode header{padding:0 28px;gap:18px}
 body.tv-mode .sw{width:36px;height:36px}
@@ -539,6 +544,10 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
     <div class="set-row">
       <div><span class="set-lbl">Smart TV &amp; Remote Mode</span><span class="set-sub">10-foot layout, D-Pad navigation &amp; On-Screen Keyboard</span></div>
       <button type="button" class="pill" id="tvModeBtn">TV Mode: ON</button>
+    </div>
+    <div class="set-row">
+      <div><span class="set-lbl">Remote Help Footer</span><span class="set-sub">Show the colour-button shortcut bar at the bottom (TV mode)</span></div>
+      <button type="button" class="pill" id="footerBtn">Footer: Shown</button>
     </div>
     <div class="set-row">
       <div><span class="set-lbl">Connection &amp; Playback Logs</span><span class="set-sub">Inspect server requests, User-Agent, and stream errors</span></div>
@@ -1359,17 +1368,21 @@ function heroInner(it,i,n){
   const meta=[];
   if(it.rating)meta.push(`<span class="hero-chip rate">★ ${esc(it.rating)}</span>`);
   [it.year,it.genre,it.group].filter(Boolean).forEach(m=>meta.push(`<span class="hero-chip">${esc(m)}</span>`));
+  if(it.watchedAt)meta.push(`<span class="hero-chip">${esc(fmtAgo(it.watchedAt))}</span>`);
+  const title=it.seriesName?`${it.seriesName} — ${it.name}`:it.name;
+  const resume=it.isVod&&(()=>{const p=getProg(it);return p&&!p.completed&&p.pos>=5})();
+  const playLbl=it.kind==='series'?'Episodes':(resume?'Resume':'Play');
   const plot=String(it.plot||'').trim();
   const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async" onerror="this.remove()">`:'';
   const dots=Array.from({length:n},(_,k)=>`<span class="hero-dot ${k===i?'on':''}"></span>`).join('');
   return `<div class="hero-bg"></div>
     <div class="hero-body">
-      <div class="hero-kicker">Featured</div>
-      <h2 class="hero-title" dir="auto">${esc(it.name)}</h2>
+      <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
+      <h2 class="hero-title" dir="auto">${esc(title)}</h2>
       <div class="hero-meta">${meta.join('')}</div>
       ${plot?`<p class="hero-plot" dir="auto">${esc(plot)}</p>`:''}
       <div class="hero-actions">
-        <button type="button" class="pill pri" data-hero="play"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>${it.kind==='series'?'Episodes':'Play'}</button>
+        <button type="button" class="pill pri" data-hero="play"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>${playLbl}</button>
         <button type="button" class="pill" data-hero="fav">${isFav(it)?'★ In Favorites':'☆ Favorite'}</button>
       </div>
       ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
@@ -1523,12 +1536,20 @@ function render(){
       return true;
     });
     shownItems=filteredHist.slice(0,500);
+    const prevHeroIds=heroPicks.map(p=>p.id).join();
+    heroPicks=[];
+    const useHero=!hasQ&&!cur&&shownItems.length>0&&!document.body.classList.contains('search-kbd-open');
+    if(useHero){
+      heroPicks=shownItems.slice(0,5);
+      if(heroPicks.map(p=>p.id).join()!==prevHeroIds)heroSlide=0;
+      heroSlide=Math.min(heroSlide,heroPicks.length-1);
+    }
     if(!shownItems.length){
       $('#list').innerHTML=`<div class="empty"><div>${hasQ?`No history matches for "${esc(rawQ.trim())}".`:'Your watch history is empty. Play any channel, movie, or episode and it will appear here with your saved timestamp.'}</div></div>`;
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
-    $('#list').innerHTML=shownItems.map((it,idx)=>{
+    $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':'')+shownItems.map((it,idx)=>{
       const p=it.isVod?getProg(it):null;
       const isPoster=it.kind==='vod';
       const badge=it.kind==='live'?'TV':(it.kind==='vod'?'MOV':'EP');
@@ -1543,6 +1564,7 @@ function render(){
         <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button>
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">✕</button></div>`;
     }).join('');
+    if(heroPicks.length){drawHero();startHeroRotation()}
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
@@ -3562,6 +3584,8 @@ function setTvFocus(el){
   if(!el||!isElVisible(el))return false;
   if(tvFocusedEl&&tvFocusedEl!==el)tvFocusedEl.classList.remove('tv-focus');
   document.querySelectorAll('.tv-focus').forEach(x=>{if(x!==el)x.classList.remove('tv-focus')});
+  document.querySelectorAll('.hero-active').forEach(x=>x.classList.remove('hero-active'));
+  if(el.dataset.hero==='swap')el.closest('.hero-banner')?.classList.add('hero-active');
   tvFocusedEl=el;
   el.classList.add('tv-focus');
   try{el.scrollIntoView({block:'nearest',inline:'nearest'})}catch{try{el.scrollIntoView(false)}catch{}}
@@ -3611,8 +3635,9 @@ function moveInCards(dir){
   if(el.dataset.hero!==undefined){
     const swap=document.querySelector('#list [data-hero="swap"]');
     const nearestCard=()=>{
-      const first=cards[0];
+      const first=cards[0]||document.querySelector('#list .ch');
       if(!first)return null;
+      if(!cards.length)return first;
       const rowTop=first.getBoundingClientRect().top;
       const er=el.getBoundingClientRect();
       const cx=er.left+er.width/2;
@@ -3732,7 +3757,7 @@ function moveTvFocus(dir){
     }
     // 5. Main list (#list): poster rows/grid in browse mode, vertical list while a player is open
     if(!activeDlg&&$('#list')?.contains(tvFocusedEl)){
-      if($('#list').classList.contains('rows-mode')){
+      if($('#list').classList.contains('rows-mode')||tvFocusedEl.dataset.hero!==undefined){
         if(moveInCards(dir))return true;
       }else{
         const rows=[...document.querySelectorAll('#list .ch')].filter(isElVisible);
@@ -3745,7 +3770,7 @@ function moveTvFocus(dir){
           }
           if(dir==='up'){
             if(rIdx>0)return setTvFocus(rows[rIdx-1]);
-            const grp=document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#seriesNav button');
+            const grp=document.querySelector('#list [data-hero="swap"]')||document.querySelector('#list [data-hero="play"]')||document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#seriesNav button');
             if(grp&&isElVisible(grp))return setTvFocus(grp);
             return true;
           }
@@ -3986,6 +4011,14 @@ function toggleFavFromRemote(){
   render();
 }
 $('#tvModeBtn').onclick=()=>applyTvModeState(!tvMode);
+function applyFooterState(hidden){
+  document.body.classList.toggle('hide-footer',hidden);
+  $('#footerBtn').textContent=hidden?'Footer: Hidden':'Footer: Shown';
+  $('#footerBtn').classList.toggle('pri',!hidden);
+  store.set('hideFooter',hidden);
+}
+$('#footerBtn').onclick=()=>applyFooterState(!document.body.classList.contains('hide-footer'));
+applyFooterState(Boolean(store.get('hideFooter',false)));
 
 // LG webOS system events (virtual keyboard visibility & cursor state)
 document.addEventListener('keyboardStateChange',e=>{
