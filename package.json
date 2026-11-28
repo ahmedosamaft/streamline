@@ -1,8 +1,8 @@
 {
   "name": "streamline-iptv",
   "productName": "Streamline",
-  "version": "1.0.0",
-  "description": "A simple, modern IPTV player",
+  "version": "1.1.0",
+  "description": "A simple, modern IPTV player for Desktop and LG Smart TV (webOS)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

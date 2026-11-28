@@ -1,6 +1,6 @@
-# Streamline Desktop
+# Streamline Desktop & LG Smart TV (webOS)
 
-Streamline Desktop is a modern IPTV player for Windows, macOS, and Linux. It organizes live television, movies, and series, supports Xtream Codes and M3U playlists, saves viewing progress, and includes online subtitle search.
+Streamline is a modern IPTV player for Windows, macOS, Linux, and **LG Smart TVs (webOS)**. It organizes live television, movies, and series, supports Xtream Codes and M3U playlists, saves viewing progress, includes online subtitle search, and features full **Smart TV remote controller (5-way D-Pad + Magic Remote) navigation** with a built-in **On-Screen Virtual Keyboard**.
 
 ![Streamline icon](icon.ico)
 
@@ -24,11 +24,15 @@ Streamline Desktop is a modern IPTV player for Windows, macOS, and Linux. It org
 ### Search and Library Navigation
 
 - Search by channel, movie, series, episode, category, year, genre, extension, or filename.
-- Use the search field to search all library sections at once.
-- Filter channels, movies, and series by category or favorites.
+- **Exact-Match-First Search Ranking**: Exact title matches are ranked first, followed by prefix matches, whole-word phrase matches, and remaining matches.
+- **Arabic Smart Alef Expansion**: Searching for an Arabic word containing `"ا"` at a non-initial position (`index > 0`) automatically searches for `"ا"`, `"أ"`, and `"إ"` variants and deduplicates results by item ID.
+- **1-Second Search Debounce**: Waits 1 second after typing before filtering so you can comfortably enter multi-word queries on a TV remote (or filters immediately when pressing **Green / ✓ Done** on the virtual keyboard).
+- **Netflix-Style Featured Top 5 Showcase**: Displays 5 randomly picked movies/series at the top of the catalog with large vertical poster cards, `#1`–`#5` rank badges, `★` ratings, and titles underneath, followed by the full scrollable list below.
+- **Full-Screen Catalog Before Playback (`no-media` Mode)**: Hides the video player placeholder until a channel, movie, or episode is selected so the library uses the full screen width.
+- **Smart Default Home View**: Opens directly to **History** if watch history exists, or defaults to **Movies (`2026 Arabic | عربي`)** when history is empty.
+- Filter channels, movies, and series by category or favorites, with **`2026 Arabic | عربي`** and **`Top 100 IMDB | افضل 100 فيلم`** pinned first.
 - Use **Continue** filters to find partially watched movies and series.
 - Jump directly to matching Channels, Movies, Series, or History results.
-- Limit large category lists to manageable first-page results while search remains active.
 
 ### Watch History and Resume
 
@@ -129,25 +133,53 @@ An Xtream `/get.php` URL can be detected and converted to Player API loading whe
 3. Choose an `.m3u`, `.m3u8`, or `.txt` file.
 4. Click **Load**.
 
-## Keyboard Shortcuts
+## Remote Controller & Keyboard Shortcuts
+
+### LG Smart TV Remote (Magic Remote & Conventional Remote)
+
+When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggleable anytime in **Settings**):
+
+| Remote Button | Action |
+|---|---|
+| `D-Pad Up / Down / Left / Right` | Navigate 5-way focus across header, player frame, tabs, categories, Featured Top 5 cards, channel list, dialogs, and virtual keyboard |
+| `Left / Right` (in Fullscreen) | Continuously scrub backward / forward along the **Fullscreen Timeline Bar** (with burst acceleration: `10s` → `20s` → `30s` → `60s`) without jumping onto the control buttons |
+| `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play/Pause`, `10s`, `CC Subtitles`, `Start Over`, `Minimize`) |
+| `OK / Enter (Wheel Click)` | Activate focused item, open **On-Screen Virtual Keyboard** on inputs, open **TV Option Picker** on dropdowns, enter Fullscreen on the video frame, or pause/resume & show the **Fullscreen Control Bar** in Fullscreen |
+| `BACK` (`Keycode 461` / `Escape`) | Close Virtual Keyboard / Option Picker / Dialogs, exit Fullscreen, return from Series episode view, close the active player to return to the full-screen catalog, or prompt to exit to webOS Home |
+| `🔴 Red Button` (`403`) | Open **+ Playlist** dialog (or **Delete `⌫`** when inside the Virtual Keyboard) |
+| `🟢 Green Button` (`404`) | Focus **Search** and open the **On-Screen Virtual Keyboard** (or **✓ Done / Submit** when inside the Virtual Keyboard) |
+| `🟡 Yellow Button` (`405`) | Open **CC Subtitles** dialog (or **Insert Space** when inside the Virtual Keyboard) |
+| `🔵 Blue Button` (`406`) | Cycle library sections (**Channels** → **Movies** → **Series** → **History**) (or **Switch EN / العربية** when inside the Virtual Keyboard) |
+| `Channel Up / Down` (`427` / `428`, `PageUp` / `PageDown`) | Switch to the previous / next channel or item (or toggle **Shift / Symbols** inside the Virtual Keyboard) |
+| `Play` (`415`) / `Pause` (`19`) / `Stop` (`413`) | Control stream playback directly |
+| `Rewind` (`412`) / `Fast-Forward` (`417`) | Seek backward / forward 10 seconds (or **Clear All** inside the Virtual Keyboard on `Rewind`) |
+| `Magic Remote Pointer & Wheel` | Point, hover, click, scrub the timeline bar, and scroll lists |
+
+### On-Screen Virtual Keyboard & TV Option Picker
+
+- Selecting any text, search, URL, password, or number field with `OK / Enter` (or clicking the keyboard icon button next to an input) opens the **On-Screen Virtual Keyboard**.
+- Includes **IPTV Quick-Insert chips** (`http://hydratv.pro:2095`, `http://`, `https://`, `:2095`, `:8080`, `:80`, `.m3u8`, `.m3u`, `.com`, `/`, `:`, etc.) for fast playlist and Xtream server entry with a remote controller.
+- Supports **English (`abc` / `ABC`)**, **Symbols (`#+=`)**, **Arabic (`العربية`)**, and **Numeric Keypad** layouts, plus password visibility toggle (`Show/Hide`), remote color button shortcuts (`Red` Delete, `Green` Done, `Yellow` Space, `Blue` Language), and native **TV IME** handoff.
+- All icons use crisp inline vector SVGs so no missing-glyph boxes appear on webOS TV fonts.
+- Selecting any dropdown (`<select>`) in TV Mode opens a remote-navigable **TV Option Picker** modal.
+
+### Desktop Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
-| `Left Arrow` | Rewind the current VOD item 10 seconds |
-| `Right Arrow` | Forward the current VOD item 10 seconds |
-| `Up Arrow` | Increase volume by 5 percent |
-| `Down Arrow` | Decrease volume by 5 percent |
+| `Left Arrow` | Rewind the current VOD item 10 seconds (in Fullscreen or when TV Mode is off) |
+| `Right Arrow` | Forward the current VOD item 10 seconds (in Fullscreen or when TV Mode is off) |
+| `Up Arrow` | Increase volume by 5 percent (in Fullscreen or when TV Mode is off) |
+| `Down Arrow` | Decrease volume by 5 percent (in Fullscreen or when TV Mode is off) |
 | `M` | Mute or unmute |
 | `Space` | Play or pause |
-| `/` | Focus search |
-| `F` | Enter or exit fullscreen |
-| `F11` | Enter or exit fullscreen |
+| `/` | Focus search (opens On-Screen Keyboard when TV Mode is on) |
+| `F` or `F11` | Enter or exit fullscreen |
 | `C` | Open subtitle settings or toggle loaded subtitles |
 | `[` | Move subtitles earlier by 0.5 seconds |
 | `]` | Move subtitles later by 0.5 seconds |
-| `Backspace` | Return from the open series episode list |
-| `PageUp` | Switch to the previous item in the current list |
-| `PageDown` | Switch to the next item in the current list |
+| `Backspace` / `Escape` | Close active dialog/keyboard, exit fullscreen, or return from open series episode list |
+| `PageUp` / `PageDown` | Switch to the previous / next item in the current list |
 | `F12` or `Ctrl+Shift+I` | Open Electron DevTools |
 
 ## Subtitle Controls
@@ -195,21 +227,16 @@ The desktop app also writes a log file to:
 
 Use **Show Log File**, **Copy**, or **Clear** in the log dialog to export or reset log entries.
 
-## Local Data and Cache
+## Local Data and Multi-Layer Cache
 
-The app stores library and preference data locally:
+The app uses a **Stale-While-Revalidate** multi-layer cache (`localStorage` + `IndexedDB` + Electron disk cache) for instant startup:
 
-- Favorites.
-- Selected theme.
-- Search and playlist connection metadata.
-- Active volume level.
-- Watch history.
-- Per-movie and per-episode playback progress.
-- Last viewed series episode.
-- Subtitle style and language preferences.
-- Cached catalog data.
+- **0ms Synchronous Fast-Boot (`localStorage` `fastBootV1`)**: Renders the default movies (`2026 Arabic | عربي` & `Top 100 IMDB`) on the very first frame before async storage or network requests finish.
+- **Full-Capacity `IndexedDB` Cache (`catalogV3`)**: Stores the complete Live Channels, Movies, and Series catalog plus session metadata on LG webOS TV and browsers without hitting the 5 MB `localStorage` quota.
+- **Persistent Series & Subtitle Cache (`idbCache`)**: Caches series episodes (`seriesEps:*`), IMDb title lookups (`subCm:*`), OpenSubtitles search results (`subSearch:*`), and parsed subtitle cues (`subCues:*`).
+- **User Preferences & Watch State**: Favorites, selected theme, watch history, per-movie/episode resume timestamps, and saved login metadata.
 
-Xtream session passwords in the catalog cache are protected using Electron safe storage/Windows DPAPI when available. Password and stream credential values are masked in logs.
+Xtream session passwords in the desktop catalog cache are protected using Electron safe storage/Windows DPAPI when available. Password and stream credential values are masked in logs.
 
 ## Build for Distribution
 
@@ -249,19 +276,55 @@ npm run dist
 
 Build native application packages on the target operating system. Do not reuse Windows build output for macOS or Linux.
 
+### LG Smart TV (webOS `.ipk` Package & LAN TV Server)
+
+Build the LG webOS TV app bundle and `.ipk` package:
+
+```powershell
+npm run build:lg
+```
+
+This generates:
+
+- **Staged webOS app directory:** `dist/lg-webos/` (contains `appinfo.json`, `icon.png` 80x80, `largeIcon.png` 130x130, `index.html`, and bundled `vendor/hls.min.js` + `vendor/mpegts.js`).
+- **Installable LG webOS package:** `dist/com.streamline.iptv_1.1.0_all.ipk` (uses `ares-package` when `@webos-tools/cli` is installed, or falls back to the built-in Node `.ipk` packager).
+
+#### Running & Installing on LG Smart TV (webOS Developer Workflow)
+
+1. **webOS TV Simulator / webOS Studio (VS Code Extension):**
+   - Open `dist/lg-webos` in the **LG webOS TV Simulator** or **webOS Studio** VS Code extension.
+2. **Real LG Smart TV (via Developer Mode App):**
+   - Install **Developer Mode** from the LG Content Store on your TV, enable Developer Mode, and turn on **Key Server**.
+   - Using **webOS Dev Manager** (desktop GUI) or **webOS CLI** (`@webos-tools/cli`), connect to your TV and install `dist/com.streamline.iptv_1.1.0_all.ipk`:
+     ```powershell
+     ares-install --device tv dist/com.streamline.iptv_1.1.0_all.ipk
+     ares-launch --device tv com.streamline.iptv
+     ```
+3. **Optional LAN Smart TV Server & IPTV Proxy (`npm run tv-server`):**
+   - Start the companion server on your PC:
+     ```powershell
+     npm run tv-server
+     ```
+   - Open the printed LAN URL (`http://<your-pc-ip>:8787`) directly in the LG TV Web Browser, or enter it in **+ Playlist → TV Companion Proxy** inside the webOS app if your IPTV provider requires custom `User-Agent` spoofing (`IPTVSmartersPlayer`) or blocks cross-origin requests.
+
 ## Project Structure
 
 ```text
 streamline-desktop/
 |-- README.md                Project documentation
-|-- index.html               UI, player, catalog, history, and subtitle logic
+|-- appinfo.json             LG webOS TV application manifest
+|-- build-lg-tv.js           LG webOS bundle and .ipk package builder
+|-- server.js                LAN Smart TV web server and IPTV User-Agent/CORS proxy
+|-- index.html               UI, player, catalog, history, subtitles, TV mode, and virtual keyboard
 |-- main.js                  Electron window, IPC, HTTP, logs, cache, and headers
 |-- preload.js               Secure renderer-to-main API bridge
 |-- package.json             npm scripts and Electron Builder configuration
 |-- package-lock.json        Locked Node.js dependencies
 |-- icon.ico                 Windows app, taskbar, and header icon
+|-- icon.png                 LG webOS small app icon (80x80 PNG)
+|-- largeIcon.png            LG webOS large app icon (130x130 PNG)
 |-- node_modules/            Local dependencies; excluded from Git
-`-- dist/                    Generated installers; excluded from Git
+`-- dist/                    Generated desktop installers and LG webOS .ipk; excluded from Git
 ```
 
 ## Troubleshooting

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { execFileSync } = require('child_process');
+const { execSync } = require('child_process');
 
 const ROOT = __dirname;
 const OUT_DIR = path.join(ROOT, 'dist', 'lg-webos');
@@ -239,7 +239,7 @@ function buildIpkFromDir(appDir, appInfo, outIpkPath) {
   // Try ares-package if globally installed first
   try {
     const aresBin = process.platform === 'win32' ? 'ares-package.cmd' : 'ares-package';
-    execFileSync(aresBin, [appDir, '-o', path.dirname(outIpkPath)], { stdio: 'pipe', shell: process.platform === 'win32' });
+    execSync(`${aresBin} "${appDir}" -o "${path.dirname(outIpkPath)}"`, { stdio: 'pipe' });
     if (fs.existsSync(outIpkPath)) {
       return { method: 'ares-package', path: outIpkPath };
     }
