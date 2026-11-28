@@ -3031,7 +3031,17 @@ function toggleFullscreen(){
   });
   window.addEventListener('beforeunload',()=>updatePlaybackProgress(true));
 }
-$('#q').oninput=()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{render();$('#list').scrollTop=0},1000)};
+$('#q').oninput=()=>{
+  clearTimeout(qTimer);
+  qTimer=setTimeout(()=>{
+    if($('#q').value.trim()){
+      if(sec==='history')sec='vod';
+      groupBySec[sec]='All';
+    }
+    render();
+    $('#list').scrollTop=0;
+  },1000);
+};
 $('#fs').onclick=toggleFullscreen;
 $('#fsPlayBtn').onclick=e=>{e.stopPropagation();toggleFsPlayAndBar()};
 $('#fsBackBtn').onclick=e=>{e.stopPropagation();seekBy(-10,false);showFsCtrlBar('keep')};
@@ -3205,6 +3215,11 @@ function openVirtualKeyboard(el){
   vkState.showPw=false;
   if(vkState.mode==='sym')vkState.mode='lower';
   const isSearch=el.id==='q';
+  if(isSearch){
+    if(sec==='history')sec='vod';
+    groupBySec={live:'All',vod:'All',series:'All',history:'All'};
+    activeSeries=null;
+  }
   document.body.classList.toggle('search-kbd-open',isSearch);
   $('#vkbdDlg').classList.toggle('search-dock',isSearch);
   if(isSearch)render();
