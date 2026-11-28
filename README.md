@@ -27,7 +27,8 @@ Streamline is a modern IPTV player for Windows, macOS, Linux, and **LG Smart TVs
 - **Exact-Match-First Search Ranking**: Exact title matches are ranked first, followed by prefix matches, whole-word phrase matches, and remaining matches.
 - **Arabic Smart Alef Expansion**: Searching for an Arabic word containing `"ا"` at a non-initial position (`index > 0`) automatically searches for `"ا"`, `"أ"`, and `"إ"` variants and deduplicates results by item ID.
 - **1-Second Search Debounce**: Waits 1 second after typing before filtering so you can comfortably enter multi-word queries on a TV remote (or filters immediately when pressing **Green / ✓ Done** on the virtual keyboard).
-- **Netflix-Style Featured Top 5 Showcase**: Displays 5 randomly picked movies/series at the top of the catalog with large vertical poster cards, `#1`–`#5` rank badges, `★` ratings, and titles underneath, followed by the full scrollable list below.
+- **Streaming-App Home Layout**: A slim left navigation rail (Search, History, Movies, Series, Channels, Settings) sits beside a full-width home screen with a **hero banner** (blurred artwork, rating/year/category chips, **Play / Favorite / Next** buttons, auto-rotating through 5 random picks) followed by horizontal **poster carousels** (Continue Watching, My Favorites, then one row per category). Focused posters zoom with an accent ring; choosing a category chip switches to a poster grid.
+- **Full-Screen Playback**: Selecting a title on a TV opens the full-screen player; **BACK** minimizes it into the inline player with the list beside it.
 - **Full-Screen Catalog Before Playback (`no-media` Mode)**: Hides the video player placeholder until a channel, movie, or episode is selected so the library uses the full screen width.
 - **Smart Default Home View**: Opens directly to **History** if watch history exists, or defaults to **Movies (`2026 Arabic | عربي`)** when history is empty.
 - Filter channels, movies, and series by category or favorites, with **`2026 Arabic | عربي`** and **`Top 100 IMDB | افضل 100 فيلم`** pinned first.
@@ -141,7 +142,7 @@ When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggl
 
 | Remote Button | Action |
 |---|---|
-| `D-Pad Up / Down / Left / Right` | Navigate 5-way focus across header, player frame, tabs, categories, Featured Top 5 cards, channel list, dialogs, and virtual keyboard |
+| `D-Pad Up / Down / Left / Right` | Navigate 5-way focus across the left rail, hero banner, category chips, poster carousels/grid, player frame, dialogs, and virtual keyboard (`Left` from the first poster returns to the rail) |
 | `Left / Right` (in Fullscreen) | Continuously scrub backward / forward along the **Fullscreen Timeline Bar** (with burst acceleration: `10s` → `20s` → `30s` → `60s`) without jumping onto the control buttons |
 | `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play/Pause`, `10s`, `CC Subtitles`, `Start Over`, `Minimize`) |
 | `OK / Enter (Wheel Click)` | Activate focused item, open **On-Screen Virtual Keyboard** on inputs, open **TV Option Picker** on dropdowns, enter Fullscreen on the video frame, or pause/resume & show the **Fullscreen Control Bar** in Fullscreen |
@@ -149,7 +150,7 @@ When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggl
 | `🔴 Red Button` (`403`) | Add / remove the focused or currently playing item to **★ Favorites** (or **Delete** when inside the Virtual Keyboard) |
 | `🟢 Green Button` (`404`) | Focus **Search** and open the **On-Screen Virtual Keyboard** (or **✓ Done / Submit** when inside the Virtual Keyboard) |
 | `🟡 Yellow Button` (`405`) | Open **CC Subtitles** dialog (or **Insert Space** when inside the Virtual Keyboard) |
-| `🔵 Blue Button` (`406`) | Cycle library sections (**Channels** → **Movies** → **Series** → **History**) (or **Switch EN / العربية** when inside the Virtual Keyboard) |
+| `🔵 Blue Button` (`406`) | Cycle library sections (**History** → **Movies** → **Series** → **Channels**) (or **Switch EN / العربية** when inside the Virtual Keyboard) |
 | `Channel Up / Down` (`427` / `428`, `PageUp` / `PageDown`) | Switch to the previous / next channel or item (or toggle **Shift / Symbols** inside the Virtual Keyboard) |
 | `Play` (`415`) / `Pause` (`19`) / `Stop` (`413`) | Control stream playback directly |
 | `Rewind` (`412`) / `Fast-Forward` (`417`) | Seek backward / forward 10 seconds (or **Clear All** inside the Virtual Keyboard on `Rewind`) |
