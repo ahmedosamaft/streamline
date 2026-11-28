@@ -1261,7 +1261,8 @@ function findPreferredVodGroup(vodList){
     ||vodList.find(m=>/\bimdb\b/i.test(m.group||''))?.group;
   return imdb||'All';
 }
-const SERIES_PIN_RES=[/مسلسلات\s*عربي[ةه]?\s*تعرض|تعرض\s*ال[آا]ن/,/(^|[^a-z])eg([^a-z]|$)|مصر/i];
+const SERIES_PIN_RES=[/مسلسلات\s*عربي[ةه]?\s*تعرض/,/(^|[^a-z])eg([^a-z]|$)|مصر/i];
+const SERIES_PIN_EXCLUDE=/اجنب|أجنب|foreign|english|turk|تركي/i;
 function buildCatalogGroupIndex(cat){
   const buildSec=(arr,isVod,isSeries)=>{
     const gs={};
@@ -1273,7 +1274,7 @@ function buildCatalogGroupIndex(cat){
     if(isSeries){
       const used=new Set();
       for(const re of SERIES_PIN_RES){
-        const k=Object.keys(gs).find(x=>!used.has(x)&&re.test(x));
+        const k=Object.keys(gs).find(x=>!used.has(x)&&re.test(x)&&!SERIES_PIN_EXCLUDE.test(x));
         if(k){used.add(k);pinned.push([k,gs[k]])}
       }
     }
