@@ -3695,7 +3695,10 @@ function moveInCards(dir){
     }
     const btns=[...document.querySelectorAll('#list [data-hero]')].filter(b=>b!==swap&&isElVisible(b));
     const i=btns.indexOf(el);
-    if(dir==='right')return go(btns[Math.min(i+1,btns.length-1)]);
+    if(dir==='right'){
+      if(i<btns.length-1)return go(btns[i+1]);
+      return go(swap);
+    }
     if(dir==='left'){
       if(i>0)return go(btns[i-1]);
       focusRail();
