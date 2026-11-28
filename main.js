@@ -16,6 +16,7 @@ const relaxedTlsHosts = new Set();
 const pendingRequests = new Map();
 let logFilePath = '';
 
+if (process.platform === 'win32') app.setAppUserModelId('com.streamline.iptv');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 function redact(input) {
@@ -128,21 +129,67 @@ function sanitizeHeaders(rawHeaders, ua) {
 }
 
 function decodeBody(buf, encoding) {
+  if (!buf || !buf.length) return buf;
   const enc = String(encoding || '').toLowerCase().trim();
-  if (!enc || !buf.length) return buf;
+  let out = buf;
   try {
-    if (enc.includes('gzip') || enc.includes('x-gzip')) return zlib.gunzipSync(buf);
-    if (enc.includes('br')) return zlib.brotliDecompressSync(buf);
-    if (enc.includes('deflate')) {
-      try { return zlib.inflateSync(buf); } catch { return zlib.inflateRawSync(buf); }
+    if (enc.includes('gzip') || enc.includes('x-gzip')) out = zlib.gunzipSync(out);
+    else if (enc.includes('br')) out = zlib.brotliDecompressSync(out);
+    else if (enc.includes('deflate')) {
+      try { out = zlib.inflateSync(out); } catch { out = zlib.inflateRawSync(out); }
     }
   } catch {
     // Some IPTV PHP panels send invalid Content-Encoding headers on plain-text error pages
   }
-  return buf;
+  if (out.length > 2 && out[0] === 0x1f && out[1] === 0x8b) {
+    try { out = zlib.gunzipSync(out); } catch {}
+  }
+  return out;
 }
 
-function nodeHttpRequest({ url, ua = currentUA, timeoutMs = 25000, maxRedirects = 5, allowInsecureTls = false }) {
+function mapCharset(hint) {
+  const h = String(hint || '').toLowerCase().trim();
+  if (!h) return 'windows-1252';
+  if (h.includes('1256') || h === 'ara' || h === 'per' || h === 'fas' || h === 'urd' || h === 'kur') return 'windows-1256';
+  if (h.includes('1254') || h === 'tur' || h === 'aze') return 'windows-1254';
+  if (h.includes('1251') || ['rus', 'ukr', 'bul', 'srp', 'mac', 'bel', 'kaz'].includes(h)) return 'windows-1251';
+  if (h.includes('1250') || ['pol', 'cze', 'ces', 'slo', 'slk', 'hun', 'ron', 'rum', 'hrv', 'slv', 'bos', 'alb'].includes(h)) return 'windows-1250';
+  if (h.includes('1253') || h === 'ell' || h === 'gre') return 'windows-1253';
+  if (h.includes('1255') || h === 'heb') return 'windows-1255';
+  if (h.includes('1258') || h === 'vie') return 'windows-1258';
+  if (h.includes('874') || h === 'tha') return 'windows-874';
+  if (h.includes('gb') || h === 'chi' || h === 'zho') return 'gb18030';
+  if (h.includes('big5') || h === 'zht') return 'big5';
+  if (h.includes('949') || h.includes('euc-kr') || h === 'kor') return 'euc-kr';
+  if (h.includes('shift') || h.includes('932') || h === 'jpn') return 'shift_jis';
+  if (h.startsWith('iso-8859-')) return h;
+  return 'windows-1252';
+}
+
+function decodeTextBuffer(buf, charsetHint) {
+  if (!buf || !buf.length) return '';
+  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+    return buf.subarray(3).toString('utf8');
+  }
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(buf.subarray(2));
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(buf.subarray(2));
+  }
+  if (!charsetHint) return buf.toString('utf8');
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    try {
+      return new TextDecoder(mapCharset(charsetHint)).decode(buf);
+    } catch {
+      return buf.toString('utf8');
+    }
+  }
+}
+
+function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25000, maxRedirects = 5, allowInsecureTls = false }) {
   return new Promise((resolve, reject) => {
     let parsed;
     try {
@@ -173,7 +220,7 @@ function nodeHttpRequest({ url, ua = currentUA, timeoutMs = 25000, maxRedirects 
         res.resume();
         const nextUrl = new URL(loc, parsed).toString();
         addLog('HTTP', 'net', `Redirect ${status} ${parsed.href} -> ${nextUrl}`, `UA="${ua}"`);
-        return resolve(nodeHttpRequest({ url: nextUrl, ua, timeoutMs, maxRedirects: maxRedirects - 1, allowInsecureTls }));
+        return resolve(nodeHttpRequest({ url: nextUrl, ua, charsetHint, timeoutMs, maxRedirects: maxRedirects - 1, allowInsecureTls }));
       }
 
       const chunks = [];
@@ -188,7 +235,7 @@ function nodeHttpRequest({ url, ua = currentUA, timeoutMs = 25000, maxRedirects 
         const elapsed = Date.now() - start;
         const rawBuf = Buffer.concat(chunks);
         const decoded = decodeBody(rawBuf, res.headers['content-encoding']);
-        const text = decoded.toString('utf8');
+        const text = decodeTextBuffer(decoded, charsetHint);
         const hdrSummary = ['server', 'cf-ray', 'cf-mitigated', 'content-type', 'www-authenticate', 'x-powered-by']
           .filter((h) => res.headers[h])
           .map((h) => `${h}=${res.headers[h]}`)
@@ -236,7 +283,8 @@ function nodeHttpRequest({ url, ua = currentUA, timeoutMs = 25000, maxRedirects 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360, height: 840, minWidth: 900, minHeight: 600,
-    title: 'Streamline', backgroundColor: '#0f0f0f', autoHideMenuBar: true,
+    title: 'Streamline', icon: path.join(__dirname, 'icon.ico'),
+    backgroundColor: '#0f0f0f', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       webSecurity: false,                       // lets the app load playlists/streams from any server (no CORS limits)
