@@ -102,6 +102,9 @@ aside{display:flex;flex-direction:column;min-height:0;min-width:0;max-width:100%
 .g{flex:none;padding:6px 12px;min-height:var(--ctl-h);border-radius:var(--r-ctl);background:var(--chip);font-weight:500;white-space:nowrap;display:flex;align-items:center;gap:6px}
 .g:hover{background:var(--hover)}.g.on{background:var(--chipon);color:var(--chipont)}
 .g span{opacity:.65;font-size:12px}
+.g.danger{margin-left:auto;background:rgba(224,49,49,.16);color:#ff6b6b;font-weight:600}
+.g.danger:hover{background:rgba(224,49,49,.3)}
+.g.danger .ic{margin:0 2px 0 0}
 .list{overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px;padding:8px;margin:-6px -8px;scrollbar-width:thin;scrollbar-color:var(--hover) transparent}
 .ch{display:flex;align-items:center;gap:12px;padding:6px;border-radius:var(--r-card);cursor:pointer;flex:none}
 .ch:hover{background:var(--surf)}.ch.on{background:var(--surf);box-shadow:inset 3px 0 0 var(--acc)}
@@ -1533,14 +1536,8 @@ function render(){
   // History tab
   if(sec==='history'){
     const inProgAll=hydratedHist.filter(h=>{const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5});
-    if(hydratedHist.length){
-      $('#seriesNav').hidden=false;
-      $('#seriesNav').innerHTML=`<div class="stitle">Watch History<span class="smeta">${hydratedHist.length} watched · ${inProgAll.length} in progress</span></div>
-        <button class="back" id="clearHistBtn">Clear All</button>`;
-    }else{
-      $('#seriesNav').hidden=true;
-      $('#seriesNav').innerHTML='';
-    }
+    $('#seriesNav').hidden=true;
+    $('#seriesNav').innerHTML='';
     const hGrp=groupBySec.history||'All';
     const hChips=[
       ['All',hydratedHist.length],
@@ -1549,7 +1546,8 @@ function render(){
       ['Movies',hydratedHist.filter(h=>h.kind==='vod').length],
       ['Series',hydratedHist.filter(h=>h.kind==='episode').length]
     ];
-    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('');
+    const clearBtn=hydratedHist.length?'<button class="g danger" id="clearHistBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>Clear All</button>':'';
+    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
 
     const filteredHist=histMatches.filter(h=>{
       if(hGrp==='In Progress'){const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5}
@@ -2316,13 +2314,13 @@ $('#seriesNav').onclick=e=>{
     if(ep)play(ep);
     return;
   }
-  if(e.target.closest('#clearHistBtn')){
-    historyList=[];persistWatchState();renderStageIdlePrompt();render();
-    const secBtn=document.querySelector('#sections .sec.on')||document.querySelector('#sections .sec');
-    if(secBtn&&isElVisible(secBtn))setTvFocus(secBtn);
-  }
 };
 $('#groups').onclick=e=>{
+  if(e.target.closest('#clearHistBtn')){
+    historyList=[];persistWatchState();renderStageIdlePrompt();render();
+    focusRail();
+    return;
+  }
   const g=e.target.closest('.g');if(!g)return;
   heroRandomState={key:'',picks:[]};
   if(g.dataset.sn!==undefined)activeSeason=g.dataset.sn;
