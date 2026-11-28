@@ -1531,7 +1531,7 @@ function heroStep(delta){
 function heroAction(kind){
   const it=heroPicks[heroSlide];
   if(!it)return;
-  if(kind==='swap'){heroStep(1);return}
+  if(kind==='swap'){openItem(it);return}
   if(kind==='fav'){toggleFav(it);drawHero();return}
   openItem(it);
 }
@@ -1608,7 +1608,15 @@ function render(){
   const qp=parseQuery(rawQ);
   const hasQ=qp.tokens.length>0;
 
-  const hydratedHist=historyList.map(hydrateHistoryItem).filter(Boolean);
+  const seenSeries=new Set();
+  const hydratedHist=historyList.map(hydrateHistoryItem).filter(Boolean).filter(h=>{
+    if(h.kind!=='episode')return true;
+    const key=h.seriesKey||h.seriesId||h.seriesName;
+    if(!key)return true;
+    if(seenSeries.has(key))return false;
+    seenSeries.add(key);
+    return true;
+  });
   const liveMatches=hasQ?filterAndRankItems(catalog.live,qp,false):catalog.live;
   const vodMatches=hasQ?filterAndRankItems(catalog.vod,qp,false):catalog.vod;
   const seriesMatches=hasQ?filterAndRankItems(catalog.series,qp,true):catalog.series;
@@ -4310,7 +4318,8 @@ window.addEventListener('keydown',e=>{
         return;
       }
       if(isFsCtrlVisible()){hideFsCtrlBar();return}
-      if(!tvMode)adjustVolume(-0.05);
+      if(tvMode){showFsCtrlBar('play');return}
+      adjustVolume(-0.05);
       return;
     }
   }
