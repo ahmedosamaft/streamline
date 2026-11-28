@@ -93,11 +93,30 @@ body.tv-mode .subgrid .pill{min-height:56px}
 .info{display:flex;flex-direction:column;align-items:stretch;gap:16px;flex:none;padding:22px 26px;border-radius:var(--r-panel);background:var(--surf);border:1px solid var(--line)}
 .np-kicker{margin-bottom:6px;font-size:.72em;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}
 .info h2{margin:0;font-size:22px;font-weight:700;line-height:1.25;unicode-bidi:plaintext;text-align:left}.info p{margin:4px 0 0;color:var(--mute);font-size:14px;unicode-bidi:plaintext;text-align:left}
-.acts{display:flex;gap:10px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--line)}
-.acts .pill{background:var(--bg)}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;padding-top:18px;border-top:1px solid var(--line)}
+.act-grp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.act-grp.end{margin-left:auto}
+.acts .pill{gap:0;padding:0 18px;min-height:var(--ctl-h);background:var(--bg);font-weight:600}
 .acts .pill:hover{background:var(--hover)}
-#playPauseBtn,.acts #playPauseBtn:hover{background:var(--acc);color:var(--acct)}
-#closePlayerBtn{margin-left:auto;color:#ff6b6b}
+.acts .pill::before{content:"";flex:none;width:1.2em;height:1.2em;margin-right:8px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.act-grp.transport{padding:4px;border-radius:999px;background:var(--bg)}
+.act-grp.transport .pill{background:none}
+.act-grp.transport .pill:hover{background:var(--hover)}
+.acts #playPauseBtn,.acts #playPauseBtn:hover{background:var(--acc);color:var(--acct);min-width:124px}
+#seekFwdBtn::before{order:2;margin:0 0 0 8px}
+#closePlayerBtn{color:#ff6b6b}
+#subBtn.pri,#favCur.pri{background:var(--acc);color:var(--acct)}
+#playPauseBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15l13-7.5z'/%3E%3C/svg%3E")}
+#playPauseBtn[data-state="playing"]{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='4' width='4' height='16' rx='1'/%3E%3Crect x='14' y='4' width='4' height='16' rx='1'/%3E%3C/svg%3E")}
+#seekBackBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 17l-5-5 5-5M18 17l-5-5 5-5'/%3E%3C/svg%3E")}
+#seekFwdBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 17l5-5-5-5M6 17l5-5-5-5'/%3E%3C/svg%3E")}
+#subBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M10 10a2 2 0 1 0 0 4M17 10a2 2 0 1 0 0 4'/%3E%3C/svg%3E")}
+#restartBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5'/%3E%3C/svg%3E")}
+#openSeriesCurBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E")}
+#favCur{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.3-6.2 3.3 1.2-6.8-5-4.9 6.9-1z'/%3E%3C/svg%3E")}
+#favCur.pri{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.3-6.2 3.3 1.2-6.8-5-4.9 6.9-1z'/%3E%3C/svg%3E")}
+#fs{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E")}
+#closePlayerBtn{--ic:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")}
 aside{display:flex;flex-direction:column;min-height:0;min-width:0;max-width:100%;padding:6px;margin:-6px;gap:10px}
 .snav{display:flex;align-items:center;gap:var(--gutter);padding:10px 12px;border-radius:var(--r-panel);background:var(--surf);flex:none;width:100%;max-width:100%}
 .snav .back{padding:6px 12px;min-height:var(--ctl-h);border-radius:var(--r-ctl);background:var(--hover);font-weight:600;font-size:12px;flex:none;display:inline-flex;align-items:center}
@@ -188,11 +207,13 @@ body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1
 .hero-actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
 .hero-actions .pill{background:rgba(255,255,255,.2);color:#fff;font-size:1.05em;font-weight:700;padding-left:28px;padding-right:28px}
 .hero-actions .pill.pri{background:var(--acc);color:var(--acct)}
-.hero-dots{display:flex;align-self:flex-start;gap:8px;margin-top:6px;padding:10px 14px;border-radius:999px}
+.hero-dots{display:flex;align-self:flex-start;gap:8px;margin-top:6px;padding:12px 4px;border-radius:999px}
 .hero-dots.tv-focus{outline:none!important;box-shadow:none!important}
 .hero-banner.hero-active{outline:3px solid var(--acc);outline-offset:4px;box-shadow:0 14px 34px rgba(0,0,0,.6)}
-.hero-dot{width:10px;height:10px;border-radius:999px;background:rgba(255,255,255,.35);transition:width .2s,background .2s}
-.hero-dot.on{width:30px;background:#fff}
+.hero-seg{position:relative;width:56px;height:6px;border-radius:999px;background:rgba(255,255,255,.28);overflow:hidden}
+.hero-seg i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:inherit;background:#fff}
+.hero-seg.done i{width:100%;background:rgba(255,255,255,.6)}
+body.tv-mode .hero-seg{width:72px;height:8px}
 .hero-poster{flex:none;height:calc(100% - 48px);aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-panel);box-shadow:0 18px 44px rgba(0,0,0,.65);background:rgba(255,255,255,.08)}
 .hero-poster.wide{aspect-ratio:16/10;object-fit:contain;padding:22px}
 .row-sec{flex:none;display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -409,7 +430,11 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
     <div class="msg" id="msg">Add a playlist to start watching.</div>
   </div>
   <div class="info"><div><div class="np-kicker">Now Playing</div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
-    <div class="acts"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">II Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">◀◀ 10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s ▶▶</button><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden>Start Over</button><button class="pill" id="openSeriesCurBtn" hidden>≡ Episodes</button><button class="pill" id="favCur">☆ Favorite</button><button class="pill" id="fs">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">✕ Close Player</button></div></div>
+    <div class="acts">
+      <div class="act-grp transport"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s</button></div>
+      <div class="act-grp"><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden>Start Over</button><button class="pill" id="openSeriesCurBtn" hidden>Episodes</button></div>
+      <div class="act-grp end"><button class="pill" id="favCur">Favorite</button><button class="pill" id="fs">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">Close</button></div>
+    </div></div>
 </main>
 <aside>
   <div class="snav" id="seriesNav" hidden></div>
@@ -1380,7 +1405,7 @@ function renderProgBadge(prog){
   return'';
 }
 
-let heroPicks=[],heroSlide=0,heroTimer=null;
+let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0;
 const CARD_ROW_LIMIT=20,CARD_ROWS_MAX=14;
 function buildCard(it,idx){
   const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
@@ -1409,7 +1434,7 @@ function heroInner(it,i,n){
   const playLbl=it.kind==='series'?'Episodes':(resume?'Resume':'Play');
   const plot=String(it.plot||'').trim();
   const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async" onerror="this.remove()">`:'';
-  const dots=Array.from({length:n},(_,k)=>`<span class="hero-dot ${k===i?'on':''}"></span>`).join('');
+  const dots=Array.from({length:n},(_,k)=>`<span class="hero-seg ${k<i?'done':(k===i?'cur':'')}"><i></i></span>`).join('');
   return `<div class="hero-bg"></div>
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
@@ -1430,6 +1455,7 @@ function drawHero(){
   const focusKey=el.contains(tvFocusedEl)?tvFocusedEl.dataset.hero:'';
   el.dataset.idx=String(heroSlide);
   el.innerHTML=heroInner(it,heroSlide,heroPicks.length);
+  heroProg=0;
   const bg=el.querySelector('.hero-bg');
   if(bg&&it.logo)bg.style.backgroundImage=`url(${JSON.stringify(it.logo)})`;
   if(focusKey){
@@ -1437,15 +1463,26 @@ function drawHero(){
     if(btn)setTvFocus(btn);
   }
 }
+const HERO_MS=9000,HERO_TICK=100;
+function paintHeroProgress(){
+  const fill=document.querySelector('#heroBanner .hero-seg.cur i');
+  if(fill)fill.style.width=`${Math.min(100,heroProg/HERO_MS*100)}%`;
+}
 function startHeroRotation(){
   clearInterval(heroTimer);
+  heroProg=0;
   if(heroPicks.length<2)return;
   heroTimer=setInterval(()=>{
     const el=$('#heroBanner');
     if(!el||!isElVisible(el)||el.contains(tvFocusedEl)||getActiveModalDialog())return;
-    heroSlide=(heroSlide+1)%heroPicks.length;
-    drawHero();
-  },9000);
+    heroProg+=HERO_TICK;
+    if(heroProg>=HERO_MS){
+      heroSlide=(heroSlide+1)%heroPicks.length;
+      drawHero();
+      return;
+    }
+    paintHeroProgress();
+  },HERO_TICK);
 }
 function openItem(it){
   if(!it)return;
@@ -1509,15 +1546,23 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
   if(heroPicks.length){drawHero();startHeroRotation()}
 }
 
+function setPlayPauseLabel(paused){
+  const btn=$('#playPauseBtn');
+  if(!btn)return;
+  btn.textContent=paused?'Play':'Pause';
+  btn.dataset.state=paused?'paused':'playing';
+}
 function render(){
   const prevFocusDesc=captureTvFocusDescriptor();
   clearInterval(heroTimer);
   $('#list').classList.remove('rows-mode');
   const v=$('#v');
   document.body.classList.toggle('no-media',!cur);
-  $('#favCur').textContent=cur&&isFav(cur)?'★ Favorited':'☆ Favorite';
+  const favOn=Boolean(cur&&isFav(cur));
+  $('#favCur').textContent=favOn?'Favorited':'Favorite';
+  $('#favCur').classList.toggle('pri',favOn);
   $('#playPauseBtn').hidden=!cur;
-  if(cur)$('#playPauseBtn').textContent=v&&v.paused?'▶ Play':'II Pause';
+  if(cur)setPlayPauseLabel(Boolean(v&&v.paused));
   $('#seekBackBtn').hidden=!cur;
   $('#seekFwdBtn').hidden=!cur;
   $('#subBtn').hidden=!cur;
@@ -3244,9 +3289,9 @@ function toggleFullscreen(){
   v.addEventListener('loadeddata',()=>{applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();renderSubOverlayNow()});
   v.addEventListener('canplay',()=>{applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();renderSubOverlayNow()});
   v.addEventListener('timeupdate',()=>{if(!v.paused&&v.readyState>=2)clearLoadingMsg();updatePlaybackProgress(false);if(isFsCtrlVisible())updateFsCtrlUI();renderSubOverlayNow()});
-  v.addEventListener('play',()=>{if($('#playPauseBtn'))$('#playPauseBtn').textContent='II Pause';updateFsCtrlUI();if(isFsCtrlVisible())showFsCtrlBar(false);ensureSubTicker();renderSubOverlayNow()});
-  v.addEventListener('playing',()=>{if($('#playPauseBtn'))$('#playPauseBtn').textContent='II Pause';applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();ensureSubTicker();renderSubOverlayNow()});
-  v.addEventListener('pause',()=>{if($('#playPauseBtn'))$('#playPauseBtn').textContent='▶ Play';updatePlaybackProgress(true);updateFsCtrlUI();if(isFullscreen())showFsCtrlBar(false);renderSubOverlayNow();render()});
+  v.addEventListener('play',()=>{setPlayPauseLabel(false);updateFsCtrlUI();if(isFsCtrlVisible())showFsCtrlBar(false);ensureSubTicker();renderSubOverlayNow()});
+  v.addEventListener('playing',()=>{setPlayPauseLabel(false);applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();ensureSubTicker();renderSubOverlayNow()});
+  v.addEventListener('pause',()=>{setPlayPauseLabel(true);updatePlaybackProgress(true);updateFsCtrlUI();if(isFullscreen())showFsCtrlBar(false);renderSubOverlayNow();render()});
   v.addEventListener('seeked',()=>{if(v.currentTime>=1)resumeApplied=true;updatePlaybackProgress(true);updateFsCtrlUI();renderSubOverlayNow()});
   v.addEventListener('ended',()=>{onPlaybackEnded()});
   document.addEventListener('fullscreenchange',()=>{
