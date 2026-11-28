@@ -1,0 +1,27 @@
+{
+  "name": "streamline-iptv",
+  "productName": "Streamline",
+  "version": "1.0.0",
+  "description": "A simple, modern IPTV player",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "hls.js": "1.5.17",
+    "mpegts.js": "1.7.3"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "com.streamline.iptv",
+    "productName": "Streamline",
+    "files": ["main.js", "preload.js", "index.html", "package.json"],
+    "win": { "target": ["nsis", "portable"] },
+    "mac": { "target": "dmg", "category": "public.app-category.video" },
+    "linux": { "target": ["AppImage", "deb"], "category": "AudioVideo" }
+  }
+}

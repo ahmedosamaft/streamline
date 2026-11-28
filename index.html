@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streamline IPTV</title>
+<script src="node_modules/hls.js/dist/hls.min.js"></script>
+<script src="node_modules/mpegts.js/dist/mpegts.js"></script>
+<style>
+:root,[data-theme="yt-dark"]{--bg:#0f0f0f;--surf:#272727;--hover:#3f3f3f;--line:#3f3f3f;--text:#f1f1f1;--mute:#aaa;--acc:#ff0000;--acct:#fff;--chip:#272727;--chipon:#f1f1f1;--chipont:#0f0f0f}
+[data-theme="yt-light"]{--bg:#fff;--surf:#f2f2f2;--hover:#e5e5e5;--line:#e0e0e0;--text:#0f0f0f;--mute:#606060;--acc:#ff0000;--acct:#fff;--chip:#f2f2f2;--chipon:#0f0f0f;--chipont:#fff}
+[data-theme="netflix"]{--bg:#141414;--surf:#222;--hover:#333;--line:#333;--text:#fff;--mute:#b3b3b3;--acc:#e50914;--acct:#fff;--chip:#222;--chipon:#e50914;--chipont:#fff}
+[data-theme="twitch"]{--bg:#0e0e10;--surf:#1f1f23;--hover:#2f2f35;--line:#2f2f35;--text:#efeff1;--mute:#adadb8;--acc:#9146ff;--acct:#fff;--chip:#1f1f23;--chipon:#9146ff;--chipont:#fff}
+[data-theme="spotify"]{--bg:#121212;--surf:#1f1f1f;--hover:#2a2a2a;--line:#2a2a2a;--text:#fff;--mute:#b3b3b3;--acc:#1db954;--acct:#000;--chip:#1f1f1f;--chipon:#1db954;--chipont:#000}
+[data-theme="ocean"]{--bg:#0a1929;--surf:#132f4c;--hover:#1b4167;--line:#1e4976;--text:#e7f1fb;--mute:#8fb0cf;--acc:#29b6f6;--acct:#06223a;--chip:#132f4c;--chipon:#29b6f6;--chipont:#06223a}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:14px/1.4 Roboto,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-rows:56px 1fr;overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px;letter-spacing:-.4px;flex:none}
+.logo i{width:30px;height:21px;border-radius:6px;background:var(--acc);color:var(--acct);display:grid;place-items:center;font-style:normal;font-size:10px}
+.search{flex:1;max-width:620px;margin:0 auto}
+.search input{width:100%;padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:var(--bg);outline:0}
+.search input:focus{border-color:var(--acc)}
+.tools{display:flex;align-items:center;gap:10px;flex:none}
+#themes{display:flex;gap:6px}
+.sw{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:linear-gradient(135deg,var(--b) 50%,var(--a) 50%);padding:0}
+.sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.pill{padding:8px 16px;border-radius:999px;background:var(--surf);font-weight:500;white-space:nowrap}
+.pill:hover{background:var(--hover)}
+.pill.pri{background:var(--acc);color:var(--acct)}.pill.pri:hover{filter:brightness(1.12);background:var(--acc)}
+.wrap{display:grid;grid-template-columns:1fr 400px;gap:24px;padding:20px 24px;min-height:0}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;gap:14px}
+.stage{flex:1;min-height:0;background:#000;border-radius:14px;overflow:hidden;display:grid;place-items:center;position:relative}
+video{width:100%;height:100%;background:#000}
+.msg{position:absolute;color:#ccc;text-align:center;padding:20px;pointer-events:none;font-size:16px}
+.info{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.info h2{margin:0;font-size:20px;font-weight:600}.info p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.acts{display:flex;gap:8px}
+aside{display:flex;flex-direction:column;min-height:0;gap:10px}
+.sections{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surf);padding:4px;border-radius:12px;flex:none}
+.sec{padding:7px 8px;border-radius:9px;font-weight:600;font-size:13px;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.sec:hover{color:var(--text);background:var(--hover)}
+.sec.on{background:var(--acc);color:var(--acct)}
+.sec span{font-size:11px;font-weight:600;opacity:.85;background:#0003;padding:1px 6px;border-radius:999px}
+.sec.on span{background:#0004;color:inherit;opacity:1}
+.snav{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surf);flex:none}
+.snav .back{padding:5px 10px;border-radius:8px;background:var(--hover);font-weight:600;font-size:12px;flex:none}
+.snav .back:hover{filter:brightness(1.12)}
+.snav .stitle{flex:1;min-width:0;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snav .smeta{display:block;font-weight:400;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.groups{display:flex;gap:8px;overflow-x:auto;flex:none;padding-bottom:4px;scrollbar-width:thin}
+.g{flex:none;padding:6px 12px;border-radius:8px;background:var(--chip);font-weight:500;white-space:nowrap;display:flex;gap:6px}
+.g:hover{background:var(--hover)}.g.on{background:var(--chipon);color:var(--chipont)}
+.g span{opacity:.65;font-size:12px}
+.list{overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.ch{display:flex;align-items:center;gap:12px;padding:6px;border-radius:12px;cursor:pointer;flex:none}
+.ch:hover{background:var(--surf)}.ch.on{background:var(--surf);box-shadow:inset 3px 0 0 var(--acc)}
+.ch img,.ch i{width:104px;height:60px;border-radius:10px;object-fit:contain;background:var(--surf);flex:none;font-style:normal;display:grid;place-items:center;color:var(--mute);font-weight:700;padding:6px;font-size:12px}
+.ch.poster img,.ch.poster i{width:52px;height:74px;object-fit:cover;padding:0}
+.ch.on img,.ch.on i{background:var(--hover)}
+.ch b{flex:1;min-width:0;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ch .gr{display:block;color:var(--mute);font-size:12px;font-weight:400;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{padding:18px 14px;color:var(--mute);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.empty .jumps{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.morenote{padding:8px 12px;color:var(--mute);font-size:12px;text-align:center}
+.star{color:var(--mute);padding:4px 6px;font-size:18px}.star.on{color:#fbc02d}
+dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(460px,92vw)}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 12px;font-size:20px}dialog label{display:block;margin:12px 0 4px;color:var(--mute);font-size:12px}
+dialog input,dialog select{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surf);color:var(--text);outline:0}
+dialog input:focus,dialog select:focus{border-color:var(--acc)}
+.tabs{display:flex;gap:6px;margin-bottom:6px}.tabs button{padding:6px 14px;border-radius:8px;background:var(--chip)}
+.tabs button.on{background:var(--chipon);color:var(--chipont)}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.err{color:#ff6b6b;font-size:12px;min-height:16px;margin-top:8px;white-space:pre-wrap;word-break:break-word}
+#logDlg{width:min(880px,95vw)}
+.logmeta{color:var(--mute);font-size:12px;margin:-4px 0 10px;word-break:break-all}
+.logbox{height:min(58vh,460px);overflow:auto;background:#0a0a0a;color:#e6e6e6;border:1px solid var(--line);border-radius:10px;padding:12px;font:12px/1.55 Consolas,"Cascadia Mono",monospace}
+.logline{padding:3px 0;border-bottom:1px solid #1e1e1e;white-space:pre-wrap;word-break:break-word}
+.logline .ts{color:#888}.logline .src{color:#999}
+.lv-ERROR{color:#ff6b6b;font-weight:700}.lv-WARN{color:#ffd166;font-weight:700}.lv-HTTP{color:#4dabf7;font-weight:700}.lv-INFO{color:#69db7c;font-weight:700}
+.badge{display:inline-block;min-width:18px;padding:1px 5px;margin-left:5px;border-radius:999px;background:#e03131;color:#fff;font-size:11px;font-weight:700;text-align:center}
+@media(max-width:900px){body{overflow:auto;grid-template-rows:auto auto;height:auto}
+ header{flex-wrap:wrap;padding:10px 12px;gap:10px}.search{order:3;flex:1 1 100%;max-width:none}.tools{margin-left:auto}
+ .wrap{grid-template-columns:1fr;padding:12px}.stage{flex:none;aspect-ratio:16/9}main{min-height:0}aside{height:70vh}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i>▶</i>Streamline</div>
+  <div class="search"><input id="q" type="search" placeholder="Search channel, movie, series, or file name…" aria-label="Search channels, movies, series, or file name"></div>
+  <div class="tools"><div id="themes" role="group" aria-label="Theme"></div><button class="pill" id="logsBtn" title="View connection and playback logs">Logs<span id="errBadge" class="badge" hidden>0</span></button><button class="pill pri" id="addBtn">+ Playlist</button></div>
+</header>
+<div class="wrap">
+<main>
+  <div class="stage"><video id="v" controls autoplay playsinline></video><div class="msg" id="msg">Add a playlist to start watching.</div></div>
+  <div class="info"><div><h2 id="title">Nothing selected</h2><p id="sub">Up/Down switch item · / search · F fullscreen · M mute</p></div>
+    <div class="acts"><button class="pill" id="favCur">☆ Favorite</button><button class="pill" id="fs">Fullscreen</button></div></div>
+</main>
+<aside>
+  <div class="sections" id="sections" role="tablist" aria-label="Media sections">
+    <button class="sec on" data-sec="live" role="tab">Channels <span id="cnt-live">0</span></button>
+    <button class="sec" data-sec="vod" role="tab">Movies <span id="cnt-vod">0</span></button>
+    <button class="sec" data-sec="series" role="tab">Series <span id="cnt-series">0</span></button>
+  </div>
+  <div class="snav" id="seriesNav" hidden></div>
+  <div class="groups" id="groups"></div>
+  <div class="list" id="list"></div>
+</aside>
+</div>
+
+<dialog id="dlg">
+  <h3>Add playlist</h3>
+  <div class="tabs" id="tabs"><button data-t="url" class="on">M3U link</button><button data-t="xt">Xtream login</button><button data-t="file">File</button></div>
+  <div id="p-url"><label>Playlist URL</label><input id="url" placeholder="https://example.com/playlist.m3u"></div>
+  <div id="p-xt" hidden><label>Server</label><input id="xs" placeholder="http://host:port"><label>Username</label><input id="xu"><label>Password</label><input id="xp" type="password"></div>
+  <div id="p-file" hidden><label>M3U file</label><input id="file" type="file" accept=".m3u,.m3u8,.txt"></div>
+  <div id="p-ua"><label>Player User-Agent</label>
+    <select id="ua">
+      <option value="auto">Auto (IPTV Smarters + smart 403 fallback)</option>
+      <option value="IPTVSmartersPlayer">IPTV Smarters (IPTVSmartersPlayer)</option>
+      <option value="TiviMate/4.7.0 (Linux; Android 12)">TiviMate</option>
+      <option value="okhttp/4.9.3">Android IPTV (okhttp/4.9.3)</option>
+      <option value="Lavf/60.16.100">FFmpeg / Lavf</option>
+      <option value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36">Chrome Browser (Cloudflare)</option>
+      <option value="VLC/3.0.20 LibVLC/3.0.20">VLC Media Player</option>
+    </select>
+  </div>
+  <div class="err" id="err"></div>
+  <div class="row"><button class="pill" id="dlgLogs" style="margin-right:auto">View Logs</button><button class="pill" id="cancel">Cancel</button><button class="pill pri" id="load">Load</button></div>
+</dialog>
+
+<dialog id="logDlg">
+  <h3>Connection &amp; Playback Logs</h3>
+  <div class="logmeta" id="logMeta">Logs record server requests, redirects, User-Agents, HTTP status codes, and errors (passwords are masked).</div>
+  <div class="logbox" id="logBox"></div>
+  <div class="row">
+    <button class="pill" id="devToolsBtn" style="margin-right:auto">DevTools (F12)</button>
+    <button class="pill" id="openLogFileBtn">Show Log File</button>
+    <button class="pill" id="copyLogsBtn">Copy</button>
+    <button class="pill" id="clearLogsBtn">Clear</button>
+    <button class="pill pri" id="closeLogsBtn">Close</button>
+  </div>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const api=window.streamline||null;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let catalog={live:[],vod:[],series:[]},xtSession=null;
+let sec='live',groupBySec={live:'All',vod:'All',series:'All'};
+let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
+let shownItems=[],fav=new Set(store.get('fav',[])),cur=null,hls=null,mp=null,proxy=false,tab='url',loading=false,qTimer=null;
+let uiLogs=[],errCount=0,logFilePath='',activeUA='IPTVSmartersPlayer';
+
+const AUTO_UAS=[
+  'IPTVSmartersPlayer',
+  'TiviMate/4.7.0 (Linux; Android 12)',
+  'okhttp/4.9.3',
+  'Lavf/60.16.100',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'VLC/3.0.20 LibVLC/3.0.20'
+];
+
+function redactClient(s){
+  return String(s||'').replace(/([?&](?:password|pass|pwd)=)[^&#\s"']*/gi,'$1***')
+    .replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi,'$1***$2');
+}
+function logApp(level,msg,details=''){
+  if(api)api.log(level,msg,details);
+  else pushLogEntry({ts:new Date().toISOString(),level,source:'ui',message:redactClient(msg),details:redactClient(details)});
+}
+function pushLogEntry(entry){
+  uiLogs.push(entry);
+  if(uiLogs.length>600)uiLogs.shift();
+  if(entry.level==='ERROR'&&!$('#logDlg').open){
+    errCount++;const b=$('#errBadge');b.textContent=errCount;b.hidden=false;
+  }
+  if($('#logDlg').open)renderLogs(true);
+}
+function renderLogs(stickBottom=false){
+  const box=$('#logBox');
+  const nearBottom=stickBottom||(box.scrollHeight-box.scrollTop-box.clientHeight<60);
+  $('#logMeta').textContent=(logFilePath?`Log file: ${logFilePath} · `:'')+`Active User-Agent: ${activeUA}`;
+  box.innerHTML=uiLogs.length?uiLogs.map(e=>{
+    const t=e.ts.replace('T',' ').replace('Z','');
+    return `<div class="logline"><span class="ts">[${esc(t)}]</span> <span class="lv-${esc(e.level)}">${esc(e.level)}</span> <span class="src">[${esc(e.source)}]</span> ${esc(e.message)}${e.details?` <span class="ts">| ${esc(e.details)}</span>`:''}</div>`;
+  }).join(''):'<div style="color:#888">No log entries yet.</div>';
+  if(nearBottom)box.scrollTop=box.scrollHeight;
+}
+async function openLogs(){
+  errCount=0;$('#errBadge').hidden=true;
+  if(api){
+    const info=await api.getLogs();
+    uiLogs=info.entries||[];logFilePath=info.logFilePath||'';activeUA=info.currentUA||activeUA;
+  }
+  if(!$('#logDlg').open)$('#logDlg').showModal();
+  renderLogs(true);
+}
+if(api){
+  api.getLogs().then(info=>{uiLogs=info.entries||[];logFilePath=info.logFilePath||'';activeUA=info.currentUA||activeUA}).catch(()=>{});
+  api.onLog(entry=>pushLogEntry(entry));
+}
+
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function norm(s){return String(s||'').toLowerCase().replace(/[._\-/|()[\]:,'"+]+/g,' ').replace(/\s+/g,' ').trim()}
+function urlBaseName(u){
+  try{
+    const p=new URL(u).pathname;
+    return decodeURIComponent(p.slice(p.lastIndexOf('/')+1));
+  }catch{
+    const clean=String(u||'').split('?')[0];
+    return clean.slice(clean.lastIndexOf('/')+1);
+  }
+}
+function favKey(item){return item?.id||item?.url||''}
+function isFav(item){return Boolean(item&&(fav.has(favKey(item))||(item.url&&fav.has(item.url))))}
+function toggleFav(item){
+  if(!item)return;
+  const k=favKey(item);
+  if(isFav(item)){fav.delete(k);if(item.url)fav.delete(item.url)}
+  else if(k)fav.add(k);
+  store.set('fav',[...fav]);
+}
+function itemIndexText(it){
+  if(it._q!==undefined)return it._q;
+  let extra='';
+  if(it.episodes?.length)extra=it.episodes.map(e=>`${e.name} ${e.file||''}`).join(' ');
+  it._q=norm(`${it.name||''} ${it.file||''} ${it.seriesName||''} ${it.ext||''} ${it.year||''} ${it.genre||''} ${extra}`);
+  return it._q;
+}
+function parseQuery(raw){
+  const qLower=String(raw||'').toLowerCase().trim();
+  const tokens=norm(qLower).split(' ').filter(Boolean);
+  const seriesTokens=tokens.filter(t=>!/^(?:s\d{1,2}(?:e\d{1,3})?|e\d{1,3}|ep\d{1,3}|season|episode)$/i.test(t));
+  return{qLower,tokens,seriesTokens:seriesTokens.length?seriesTokens:tokens};
+}
+function matchesItem(it,qp,forSeriesCard=false){
+  if(!qp.tokens.length)return true;
+  const idx=itemIndexText(it);
+  if(qp.tokens.every(t=>idx.includes(t)))return true;
+  if(forSeriesCard&&qp.seriesTokens.every(t=>idx.includes(t)))return true;
+  const rawHay=`${it.name||''} ${it.file||''} ${it.seriesName||''}`.toLowerCase();
+  return rawHay.includes(qp.qLower);
+}
+
+function hydrateCatalog(raw,sessionObj){
+  const xs=sessionObj||raw?.xtSession||null;
+  const eu=xs?encodeURIComponent(xs.user):'',ep=xs?encodeURIComponent(xs.pass):'';
+  const base=xs?xs.base.replace(/\/+$/,''):'';
+  const pExt=xs?.primaryExt||'m3u8',aExt=xs?.altExt||'';
+  const live=(raw?.live||[]).map((c,idx)=>{
+    const url=c.url||(xs&&c.sId?`${base}/live/${eu}/${ep}/${c.sId}.${pExt}`:'');
+    const altUrl=c.altUrl!==undefined?c.altUrl:(xs&&c.sId&&aExt?`${base}/live/${eu}/${ep}/${c.sId}.${aExt}`:'');
+    return{
+      id:c.id||(c.sId?`live:${c.sId}`:url||`live:${idx}`),
+      sId:c.sId,
+      kind:'live',
+      name:c.name||'Channel',
+      logo:c.logo||'',
+      group:c.group||'Live TV',
+      file:c.file||(c.sId?`${c.sId}.${pExt}`:urlBaseName(url)),
+      ext:c.ext||pExt,
+      url,
+      altUrl
+    };
+  });
+  const vod=(raw?.vod||[]).map((m,idx)=>{
+    const ext=String(m.ext||'mp4').replace(/^\./,'');
+    const altExt=ext==='mp4'?'mkv':'mp4';
+    const url=m.url||(xs&&m.sId?`${base}/movie/${eu}/${ep}/${m.sId}.${ext}`:'');
+    const altUrl=m.altUrl!==undefined?m.altUrl:(xs&&m.sId?`${base}/movie/${eu}/${ep}/${m.sId}.${altExt}`:'');
+    return{
+      id:m.id||(m.sId?`vod:${m.sId}`:url||`vod:${idx}`),
+      sId:m.sId,
+      kind:'vod',
+      isVod:true,
+      name:m.name||'Movie',
+      logo:m.logo||'',
+      group:m.group||'Movies',
+      ext,
+      file:m.file||(m.sId?`${m.name}.${ext} ${m.sId}.${ext}`:urlBaseName(url)),
+      rating:m.rating||'',
+      year:m.year||'',
+      url,
+      altUrl
+    };
+  });
+  const series=(raw?.series||[]).map((s,idx)=>({
+    id:s.id||(s.seriesId?`series:${s.seriesId}`:`m3u-series:${idx}`),
+    seriesId:s.seriesId,
+    kind:'series',
+    name:s.name||'Series',
+    logo:s.logo||'',
+    group:s.group||'Series',
+    genre:s.genre||'',
+    rating:s.rating||'',
+    year:s.year||'',
+    file:s.file||s.name||'',
+    episodes:Array.isArray(s.episodes)?s.episodes.map(e=>({...e,isVod:true,seriesName:s.name})):null
+  }));
+  return{live,vod,series,xtSession:xs};
+}
+
+function serializeCatalogForDisk(cat,xs){
+  if(!xs)return{live:cat.live,vod:cat.vod,series:cat.series,xtSession:null};
+  return{
+    xtSession:xs,
+    live:cat.live.map(c=>c.sId?{id:c.id,sId:c.sId,name:c.name,logo:c.logo,group:c.group}:c),
+    vod:cat.vod.map(m=>m.sId?{id:m.id,sId:m.sId,name:m.name,logo:m.logo,group:m.group,ext:m.ext,file:m.file,rating:m.rating,year:m.year}:m),
+    series:cat.series.map(s=>s.seriesId?{id:s.id,seriesId:s.seriesId,name:s.name,logo:s.logo,group:s.group,genre:s.genre,rating:s.rating,year:s.year}:{...s})
+  };
+}
+
+async function persistCatalog(cat,xs){
+  const payload=serializeCatalogForDisk(cat,xs);
+  if(api){
+    const saved=await api.saveCatalog(payload);
+    if(saved){try{localStorage.removeItem('cache')}catch{};return}
+  }
+  store.set('cacheV2',payload);
+}
+
+function parseM3UCatalog(t){
+  const live=[],vod=[],seriesMap=new Map();
+  const L=t.split(/\r?\n/);let m=null;
+  for(const l of L){
+    if(l.startsWith('#EXTINF')){
+      const a=k=>(l.match(new RegExp(k+'="([^"]*)"'))||[])[1]||'';
+      m={name:l.slice(l.lastIndexOf(',')+1).trim()||a('tvg-name'),logo:a('tvg-logo'),group:a('group-title')||'Other'};
+    }else if(l&&!l.startsWith('#')&&m){
+      const url=l.trim(),file=urlBaseName(url);
+      const extMatch=file.match(/\.([a-z0-9]{2,4})$/i);
+      const ext=extMatch?extMatch[1].toLowerCase():'';
+      const sxxMatch=m.name.match(/^(.*?)[.\s_\-|]*\bS(\d{1,2})[\s._\-]*E(\d{1,3})\b[.\s_\-|]*(.*)$/i)
+        ||m.name.match(/^(.*?)[.\s_\-|]*\b(\d{1,2})x(\d{1,3})\b[.\s_\-|]*(.*)$/i);
+      const epOnlyMatch=!sxxMatch&&m.name.match(/^(.*?)\s*(?:[-|·]\s*)?(?:\b(?:Episode|Ep\.?)|الحلقة|حلقة)\s*(\d{1,4})\b(.*)$/i);
+      const isSeriesUrl=/\/series\//i.test(url);
+      const isSeriesGroup=/(?:\bseries\b|مسلسلات)/i.test(m.group)&&!/\/live\//i.test(url);
+
+      if(sxxMatch||epOnlyMatch||isSeriesUrl||isSeriesGroup){
+        let sName=m.name,sNum=1,eNum=1,epSub='';
+        if(sxxMatch){
+          sName=sxxMatch[1].replace(/[._]+/g,' ').trim()||m.group;
+          sNum=Number(sxxMatch[2])||1;eNum=Number(sxxMatch[3])||1;epSub=sxxMatch[4].trim();
+        }else if(epOnlyMatch){
+          sName=epOnlyMatch[1].replace(/[._]+/g,' ').trim()||m.group;
+          eNum=Number(epOnlyMatch[2])||1;epSub=epOnlyMatch[3].trim();
+        }else{
+          sName=m.name.replace(/\s+\d+$/,'').trim()||m.name;
+        }
+        const key=`${norm(sName)}::${m.group}`;
+        if(!seriesMap.has(key)){
+          seriesMap.set(key,{
+            id:`m3u-series:${norm(sName)}:${seriesMap.size}`,
+            kind:'series',
+            name:sName,
+            logo:m.logo||'',
+            group:m.group||'Series',
+            file:sName,
+            episodes:[]
+          });
+        }
+        const entry=seriesMap.get(key);
+        if(!entry.logo&&m.logo)entry.logo=m.logo;
+        const epLabel=`S${String(sNum).padStart(2,'0')}E${String(eNum).padStart(2,'0')}${epSub?' · '+epSub:''}`;
+        entry.episodes.push({
+          id:url,
+          kind:'episode',
+          isVod:true,
+          seriesName:sName,
+          seasonNum:sNum,
+          season:`Season ${sNum}`,
+          epNum:eNum,
+          name:sxxMatch||epOnlyMatch?epLabel:m.name,
+          file:`${m.name} ${file}`,
+          ext,
+          logo:m.logo||entry.logo||'',
+          group:`${sName} · Season ${sNum}`,
+          url
+        });
+      }else if(/\/movie\//i.test(url)||(/\.(mp4|mkv|avi|mov|m4v|wmv|flv|webm)$/i.test(ext)&&!/\/live\//i.test(url))||(/(?:\b(?:vod|movies?|films?|cinema)\b|افلام|أفلام)/i.test(m.group)&&!/\.m3u8$/i.test(ext))){
+        vod.push({id:url,kind:'vod',isVod:true,name:m.name,file:`${m.name} ${file}`,ext,logo:m.logo,group:m.group||'Movies',url});
+      }else{
+        live.push({id:url,kind:'live',name:m.name,file:`${m.name} ${file}`,ext,logo:m.logo,group:m.group||'Live TV',url});
+      }
+      m=null;
+    }
+  }
+  const series=[...seriesMap.values()];
+  series.forEach(s=>s.episodes.sort((a,b)=>(a.seasonNum-b.seasonNum)||(a.epNum-b.epNum)));
+  return{live,vod,series};
+}
+
+function setCatalog(nextCat,nextXtSession=null){
+  xtSession=nextXtSession;
+  const hydrated=hydrateCatalog(nextCat,nextXtSession);
+  catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
+  activeSeries=null;activeSeason='All Seasons';
+  groupBySec={live:'All',vod:'All',series:'All'};
+  if(!catalog[sec]?.length){
+    if(catalog.live.length)sec='live';
+    else if(catalog.vod.length)sec='vod';
+    else if(catalog.series.length)sec='series';
+  }
+  const total=catalog.live.length+catalog.vod.length+catalog.series.length;
+  $('#msg').textContent=total?'Pick a channel, movie, or series to start watching.':'No items found in that playlist.';
+  render();
+}
+
+async function openSeries(sItem){
+  activeSeries=sItem;
+  activeSeason='All Seasons';
+  render();
+  if(Array.isArray(sItem.episodes))return;
+  if(!sItem.seriesId||!xtSession?.base){
+    logApp('WARN','Cannot fetch series episodes: Xtream session not available');
+    seriesLoading=false;render();return;
+  }
+  seriesLoading=true;render();
+  try{
+    const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
+    const u=`${xtSession.base}/player_api.php?username=${eu}&password=${ep}&action=get_series_info&series_id=${encodeURIComponent(sItem.seriesId)}`;
+    logApp('INFO',`Loading episodes for series "${sItem.name}"`,u);
+    const res=await fetchWithFallback(u,[xtSession.ua||activeUA]);
+    if(!res?.ok)throw Error(formatHttpError(res));
+    const data=JSON.parse(res.text.replace(/^\uFEFF/,'').trim());
+    const seasonNames=new Map();
+    toArray(data?.seasons).forEach(sn=>{
+      if(sn?.season_number!=null&&sn?.name)seasonNames.set(String(sn.season_number),String(sn.name));
+    });
+    const rawEps=data?.episodes;
+    const epList=[];
+    const pushEp=(epObj,fallbackSeason,idx)=>{
+      if(!epObj)return;
+      const epId=epObj.id??epObj.stream_id;
+      if(!epId)return;
+      const sNum=Number(epObj.season??fallbackSeason)||1;
+      const eNum=Number(epObj.episode_num)||(idx+1);
+      const ext=String(epObj.container_extension||'mp4').replace(/^\./,'');
+      const altExt=ext==='mp4'?'mkv':'mp4';
+      const rawTitle=String(epObj.title||'').trim();
+      const code=`S${String(sNum).padStart(2,'0')}E${String(eNum).padStart(2,'0')}`;
+      const cleanSub=rawTitle.replace(new RegExp('^'+sItem.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'[\\s._\\-|]*','i'),'')
+        .replace(/\bS\d{1,2}[\s._\-]*E\d{1,3}\b[\s._\-|:]*/i,'').trim();
+      const dispName=cleanSub?`${code} · ${cleanSub}`:(rawTitle||`${code} · Episode ${eNum}`);
+      const sLabel=seasonNames.get(String(sNum))||`Season ${sNum}`;
+      const dur=epObj.info?.duration||'';
+      epList.push({
+        id:`ep:${epId}`,
+        kind:'episode',
+        isVod:true,
+        seriesName:sItem.name,
+        seasonNum:sNum,
+        season:sLabel,
+        epNum:eNum,
+        name:dispName,
+        file:`${rawTitle} ${sItem.name}.${code}.${ext} ${epId}.${ext}`,
+        ext,
+        duration:dur,
+        logo:epObj.info?.movie_image||data?.info?.cover||sItem.logo||'',
+        group:`${sItem.name} · ${sLabel}${dur?' · '+dur:''}`,
+        url:`${xtSession.base}/series/${eu}/${ep}/${epId}.${ext}`,
+        altUrl:`${xtSession.base}/series/${eu}/${ep}/${epId}.${altExt}`
+      });
+    };
+    if(Array.isArray(rawEps)){
+      rawEps.forEach((entry,i)=>{
+        if(Array.isArray(entry))entry.forEach((e,j)=>pushEp(e,i+1,j));
+        else pushEp(entry,entry?.season||1,i);
+      });
+    }else if(rawEps&&typeof rawEps==='object'){
+      Object.entries(rawEps).sort((a,b)=>Number(a[0])-Number(b[0])).forEach(([sKey,arr])=>{
+        toArray(arr).forEach((e,j)=>pushEp(e,sKey,j));
+      });
+    }
+    epList.sort((a,b)=>(a.seasonNum-b.seasonNum)||(a.epNum-b.epNum));
+    sItem.episodes=epList;
+    if(data?.info?.plot)sItem.plot=data.info.plot;
+    delete sItem._q;
+    logApp('INFO',`Loaded ${epList.length} episodes for "${sItem.name}"`);
+  }catch(err){
+    logApp('ERROR',`Failed to load episodes for "${sItem.name}"`,err.message);
+    sItem.episodesError=err.message;
+  }finally{
+    seriesLoading=false;
+    render();
+  }
+}
+
+function render(){
+  $('#favCur').textContent=cur&&isFav(cur)?'★ Favorited':'☆ Favorite';
+  const rawQ=$('#q').value;
+  const qp=parseQuery(rawQ);
+  const hasQ=qp.tokens.length>0;
+
+  const liveMatches=hasQ?catalog.live.filter(c=>matchesItem(c,qp)):catalog.live;
+  const vodMatches=hasQ?catalog.vod.filter(m=>matchesItem(m,qp)):catalog.vod;
+  const seriesMatches=hasQ?catalog.series.filter(s=>matchesItem(s,qp,true)):catalog.series;
+
+  $('#cnt-live').textContent=liveMatches.length;
+  $('#cnt-vod').textContent=vodMatches.length;
+  $('#cnt-series').textContent=seriesMatches.length;
+  document.querySelectorAll('#sections .sec').forEach(b=>b.classList.toggle('on',b.dataset.sec===sec));
+
+  // Inside an open Series -> show Back bar + Seasons + Episodes
+  if(sec==='series'&&activeSeries){
+    const s=activeSeries;
+    const subParts=[s.group,s.genre,s.year,s.rating?`★ ${s.rating}`:''].filter(Boolean).join(' · ');
+    $('#seriesNav').hidden=false;
+    $('#seriesNav').innerHTML=`<button class="back" id="backSeries">← Series</button>
+      <div class="stitle" title="${esc(s.plot||s.name)}">${esc(s.name)}<span class="smeta">${esc(subParts||'Select an episode')}</span></div>
+      <button class="star ${isFav(s)?'on':''}" data-fav-series="1" title="Favorite series">${isFav(s)?'★':'☆'}</button>`;
+
+    if(seriesLoading){
+      $('#groups').innerHTML='';
+      $('#list').innerHTML='<div class="empty">Loading seasons &amp; episodes…</div>';
+      return;
+    }
+    if(!Array.isArray(s.episodes)){
+      $('#groups').innerHTML='';
+      const msg=s.episodesError||'Reconnect with Xtream login to load episodes for this series.';
+      $('#list').innerHTML=`<div class="empty"><div>${esc(msg)}</div><button class="pill pri" data-open-xt="1">Reconnect Xtream</button></div>`;
+      return;
+    }
+    const eps=s.episodes;
+    const sCounts=new Map();
+    eps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
+    const seasonChips=[['All Seasons',eps.length],...sCounts.entries()];
+    if(activeSeason!=='All Seasons'&&!sCounts.has(activeSeason))activeSeason='All Seasons';
+    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
+
+    const filteredEps=eps.filter(e=>(activeSeason==='All Seasons'||e.season===activeSeason)&&matchesItem(e,qp));
+    shownItems=filteredEps.slice(0,500);
+    $('#list').innerHTML=shownItems.length?shownItems.map((e,idx)=>`<div class="ch ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" role="button" tabindex="0">
+      ${e.logo?`<img src="${esc(e.logo)}" loading="lazy" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'EP'}))">`:'<i>EP</i>'}
+      <b>${esc(e.name)}<span class="gr">${esc(e.season)}${e.duration?` · ${esc(e.duration)}`:''}${e.ext?` · ${esc(e.ext.toUpperCase())}`:''}</span></b>
+      <button class="star ${isFav(e)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(e)?'★':'☆'}</button></div>`).join('')
+      :(hasQ?`<div class="empty"><div>No episodes in "${esc(s.name)}" match "${esc(rawQ.trim())}".</div><button class="pill" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button></div>`
+      :'<div class="empty">No episodes found for this series.</div>');
+    return;
+  }
+
+  $('#seriesNav').hidden=true;
+  const poolAll=catalog[sec]||[];
+  const curGroup=groupBySec[sec]||'All';
+  const gs={};poolAll.forEach(it=>gs[it.group]=(gs[it.group]||0)+1);
+  if(curGroup!=='All'&&curGroup!=='Favorites'&&!gs[curGroup])groupBySec[sec]='All';
+  const activeGrp=groupBySec[sec];
+  const groupItems=[['All',poolAll.length],['Favorites',poolAll.filter(isFav).length],...Object.entries(gs).sort((a,b)=>a[0].localeCompare(b[0]))];
+  $('#groups').innerHTML=groupItems.map(([g,n])=>`<button class="g ${g===activeGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('');
+
+  const secMatched=sec==='live'?liveMatches:(sec==='vod'?vodMatches:seriesMatches);
+  const filtered=secMatched.filter(it=>activeGrp==='All'||(activeGrp==='Favorites'?isFav(it):it.group===activeGrp));
+  shownItems=filtered.slice(0,500);
+
+  if(!shownItems.length){
+    let extraHtml='';
+    if(hasQ){
+      const jumps=[];
+      if(sec!=='live'&&liveMatches.length)jumps.push(`<button class="pill" data-jump="live">Channels (${liveMatches.length})</button>`);
+      if(sec!=='vod'&&vodMatches.length)jumps.push(`<button class="pill" data-jump="vod">Movies (${vodMatches.length})</button>`);
+      if(sec!=='series'&&seriesMatches.length)jumps.push(`<button class="pill" data-jump="series">Series (${seriesMatches.length})</button>`);
+      if(jumps.length)extraHtml=`<div>Matches in other tabs:</div><div class="jumps">${jumps.join('')}</div>`;
+      else if(activeGrp!=='All'&&secMatched.length)extraHtml=`<button class="pill" data-reset-grp="1">Show ${secMatched.length} match(es) in All categories</button>`;
+    }else if(!poolAll.length&&(catalog.live.length||store.get('xtMeta',null))){
+      extraHtml=`<button class="pill pri" data-open-xt="1">Sync Channels, Movies &amp; Series</button>`;
+    }
+    const label=sec==='live'?'channels':(sec==='vod'?'movies':'series');
+    $('#list').innerHTML=`<div class="empty"><div>No ${label} to show${hasQ?` for "${esc(rawQ.trim())}"`:''}.</div>${extraHtml}</div>`;
+    return;
+  }
+
+  const isPoster=sec==='vod'||sec==='series';
+  const badgeFallback=sec==='live'?'TV':(sec==='vod'?'MOV':'SER');
+  const rowsHtml=shownItems.map((it,idx)=>{
+    const metaParts=[it.group];
+    if(it.rating)metaParts.push(`★ ${it.rating}`);
+    if(it.year)metaParts.push(it.year);
+    if(sec==='vod'&&it.ext)metaParts.push(it.ext.toUpperCase());
+    if(sec==='series'&&Array.isArray(it.episodes))metaParts.push(`${it.episodes.length} eps`);
+    const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
+    return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" role="button" tabindex="0">
+      ${it.logo?`<img src="${esc(it.logo)}" loading="lazy" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${badgeFallback}'}))">`:`<i>${badgeFallback}</i>`}
+      <b>${esc(it.name)}<span class="gr">${esc(metaParts.filter(Boolean).join(' · '))}</span></b>
+      <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button></div>`;
+  }).join('');
+  const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
+  $('#list').innerHTML=rowsHtml+moreHtml;
+}
+
+function teardown(){if(hls){hls.destroy();hls=null}if(mp){mp.destroy();mp=null}}
+function modesForUrl(u,isVod=false){
+  if(/\.m3u8(\?|$)/i.test(u))return['hls','ts','native'];
+  if(/\.(mp4|mkv|webm|mov|m4v|avi)(\?|$)/i.test(u))return['native','hls','ts'];
+  return isVod?['native','ts','hls']:['ts','hls','native'];
+}
+function buildPlayPlan(c){
+  const plan=modesForUrl(c.url,c.isVod).map(m=>({url:c.url,m}));
+  if(c.altUrl&&c.altUrl!==c.url){
+    for(const m of modesForUrl(c.altUrl,c.isVod))plan.push({url:c.altUrl,m});
+  }
+  return plan;
+}
+function play(c){
+  if(!c?.url)return;
+  cur=c;
+  $('#title').textContent=c.seriesName?`${c.seriesName} — ${c.name}`:c.name;
+  $('#sub').textContent=c.group||'';
+  $('#msg').textContent='Loading…';
+  const v=$('#v');v.onplaying=()=>$('#msg').textContent='';
+  store.set('last',c.url);render();
+  const plan=buildPlayPlan(c);
+  logApp('INFO',`Playing "${c.name}"`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
+  tryPlay(c,plan,0);
+}
+function tryPlay(c,plan,i){
+  if(cur!==c)return;
+  const stepItem=plan[i],v=$('#v');
+  const next=reason=>{
+    if(reason)logApp('WARN',`Playback step ${stepItem?.m||'?'} failed for "${c.name}"`,reason);
+    tryPlay(c,plan,i+1);
+  };
+  teardown();
+  if(!stepItem){
+    logApp('ERROR',`Could not play "${c.name}" after trying all modes`);
+    $('#msg').textContent='Could not play this stream. It may be offline, max connections reached, or format unsupported. Check Logs for details.';
+    return;
+  }
+  const {m}=stepItem,u=proxy?'/proxy?url='+encodeURIComponent(stepItem.url):stepItem.url;
+  if(m==='hls'){
+    if(!(window.Hls&&Hls.isSupported()))return next('HLS not supported');
+    hls=new Hls({lowLatencyMode:!c.isVod});hls.loadSource(u);hls.attachMedia(v);
+    hls.on(Hls.Events.ERROR,(_e,d)=>{if(d.fatal)next(`${d.type}/${d.details}${d.response?.code?' HTTP '+d.response.code:''}`)});
+    v.play().catch(()=>{});
+  }else if(m==='ts'){
+    if(!(window.mpegts&&mpegts.isSupported()))return next('MPEG-TS not supported');
+    mp=mpegts.createPlayer({type:'mpegts',isLive:!c.isVod,url:u});mp.attachMediaElement(v);
+    mp.on(mpegts.Events.ERROR,(t,d,info)=>next(`${t}/${d}${info?.code?' HTTP '+info.code:''}`));
+    mp.load();Promise.resolve(mp.play()).catch(()=>{});
+  }else{v.onerror=()=>next('Native video element error');v.src=u;v.play().catch(()=>{})}
+}
+function step(d){
+  const playable=shownItems.filter(x=>x.url);
+  if(!playable.length)return;
+  let i=playable.findIndex(x=>cur&&(x.id===cur.id||x.url===cur.url));
+  i=Math.max(0,Math.min(playable.length-1,i+d));
+  if(playable[i]){play(playable[i]);document.querySelector('.ch.on')?.scrollIntoView({block:'nearest'})}
+}
+
+function normalizeServerUrl(raw){
+  let s=raw.trim();
+  if(!s)return'';
+  if(!/^https?:\/\//i.test(s)){
+    s='http://'+s;
+    logApp('INFO','Auto-prepended http:// to server address',s);
+  }
+  const p=new URL(s);
+  const cleanPath=p.pathname.replace(/\/(get|player_api|xmltv)\.php$/i,'').replace(/\/+$/,'');
+  return `${p.protocol}//${p.host}${cleanPath}`;
+}
+function getUaCandidates(choice){
+  if(choice&&choice!=='auto')return[choice];
+  const saved=store.get('workingUA','');
+  return saved&&AUTO_UAS.includes(saved)?[saved,...AUTO_UAS.filter(x=>x!==saved)]:[...AUTO_UAS];
+}
+async function singleRequest(url,ua){
+  activeUA=ua;
+  if(api){
+    await api.setUserAgent(ua);
+    const res=await api.httpRequest({url,ua});
+    if(!res.ok&&[403,503,520].includes(res.status)&&/^Mozilla\/5\.0\b/i.test(ua)){
+      logApp('INFO','Retrying via Chromium fetch for Cloudflare/TLS check',url);
+      try{
+        const br=await fetch(url);
+        const text=await br.text();
+        const headers={};br.headers.forEach((v,k)=>{headers[k.toLowerCase()]=v});
+        if(br.ok)return{ok:true,status:br.status,statusText:br.statusText,headers,finalUrl:br.url||url,text,ua};
+      }catch(err){logApp('WARN','Chromium fetch retry failed',err.message)}
+    }
+    return res;
+  }
+  const r=await fetch(proxy?'/proxy?url='+encodeURIComponent(url):url);
+  const text=await r.text();
+  const headers={};r.headers.forEach((v,k)=>{headers[k.toLowerCase()]=v});
+  logApp(r.ok?'HTTP':'ERROR',`GET ${url} -> ${r.status}`,r.ok?`${text.length}B`:text.slice(0,200));
+  return{ok:r.ok,status:r.status,statusText:r.statusText,headers,finalUrl:r.url||url,text,ua};
+}
+async function fetchWithFallback(url,uas){
+  let firstErr=null;
+  for(let i=0;i<uas.length;i++){
+    const ua=uas[i];
+    const res=await singleRequest(url,ua);
+    if(res.ok){
+      store.set('workingUA',ua);
+      if(api)await api.setUserAgent(ua);
+      return res;
+    }
+    if(!firstErr)firstErr=res;
+    const retryable=[401,403,405,406,429,520].includes(res.status);
+    if(!retryable||i===uas.length-1)break;
+    logApp('WARN',`HTTP ${res.status} with User-Agent "${ua}"; trying fallback "${uas[i+1]}"`);
+  }
+  return firstErr;
+}
+function formatHttpError(res){
+  if(!res)return'Connection failed. Click "View Logs" for details.';
+  const srv=res.headers?.server||'';
+  const cfRay=res.headers?.['cf-ray']||'';
+  const isCf=/cloudflare/i.test(srv)||Boolean(cfRay);
+  const plain=String(res.text||'').replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,140);
+  let msg=`Server returned ${res.status}${res.statusText?' '+res.statusText:''}.`;
+  if(isCf)msg+=` (Cloudflare WAF/protection${cfRay?', Ray '+cfRay:''})`;
+  else if(srv)msg+=` (Server: ${srv})`;
+  if(plain&&plain.toLowerCase()!==String(res.status))msg+=`\nResponse: ${plain}`;
+  msg+='\nClick "View Logs" for full request/response details.';
+  return msg;
+}
+function toArray(v){return Array.isArray(v)?v:(v&&typeof v==='object'?Object.values(v):[])}
+function parseJsonSafe(res){
+  if(!res?.ok)return[];
+  try{return toArray(JSON.parse(res.text.replace(/^\uFEFF/,'').trim()))}catch{return[]}
+}
+
+async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{}){
+  const server=normalizeServerUrl(serverRaw);
+  const user=userRaw.trim();
+  const passTrimmed=passRaw.trim();
+  if(!server||!user)throw Error('Enter server and username.');
+  if(api){
+    await api.registerSecret(passRaw);
+    if(passTrimmed)await api.registerSecret(passTrimmed);
+  }
+  if(passRaw!==passTrimmed)logApp('WARN','Password had leading/trailing spaces; trying trimmed password first');
+
+  const tryApiAuth=async(pw)=>{
+    const eu=encodeURIComponent(user),ep=encodeURIComponent(pw);
+    const authUrl=`${server}/player_api.php?username=${eu}&password=${ep}`;
+    onProgress('Authenticating…');
+    logApp('INFO','Authenticating with Xtream Player API',authUrl);
+    const res=await fetchWithFallback(authUrl,uas);
+    if(!res?.ok)return{ok:false,res};
+    let data;
+    try{data=JSON.parse(res.text.replace(/^\uFEFF/,'').trim())}
+    catch{logApp('WARN','player_api.php returned non-JSON body; will try M3U fallback');return{ok:false,res,nonJson:true}}
+    const ui=data?.user_info;
+    if(ui&&String(ui.auth)==='0')return{ok:false,authFailed:true,res};
+    if(ui){
+      logApp('INFO',`Xtream auth OK: status=${ui.status||'unknown'}, connections=${ui.active_cons??0}/${ui.max_connections??'?'}`,`formats=${JSON.stringify(ui.allowed_output_formats||[])}`);
+      if(ui.status&&String(ui.status).toLowerCase()!=='active'){
+        throw Error(`Account status is "${ui.status}" (not Active).`);
+      }
+      if(ui.max_connections&&Number(ui.active_cons)>=Number(ui.max_connections)){
+        logApp('WARN',`Active connections (${ui.active_cons}) already at max_connections (${ui.max_connections}) — stream playback may return 403 until other devices disconnect`);
+      }
+    }
+    const base=(res.finalUrl&&res.finalUrl.includes('/player_api.php')?res.finalUrl.split('/player_api.php')[0]:server).replace(/\/+$/,'');
+    const winUA=[res.ua||uas[0]];
+    const formats=toArray(ui?.allowed_output_formats).map(f=>String(f).toLowerCase());
+    const allowM3u8=!formats.length||formats.includes('m3u8');
+    const allowTs=!formats.length||formats.includes('ts');
+    const primaryExt=allowM3u8?'m3u8':'ts';
+    const altExt=allowM3u8&&allowTs?'ts':'';
+
+    // Fetch Channels, Movies, and Series sequentially in pairs to avoid IPTV server rate-limit / connection-limit 403s
+    onProgress('Loading channels…');
+    const [lCatRes,lStrRes]=await Promise.all([
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_live_categories`,winUA),
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_live_streams`,winUA)
+    ]);
+    const lCatMap=new Map();
+    parseJsonSafe(lCatRes).forEach(c=>lCatMap.set(String(c.category_id),c.category_name));
+    const live=parseJsonSafe(lStrRes).map(s=>({
+      id:`live:${s.stream_id}`,
+      sId:s.stream_id,
+      name:String(s.name||`Channel ${s.stream_id}`).trim(),
+      logo:s.stream_icon||'',
+      group:lCatMap.get(String(s.category_id))||'Live TV'
+    }));
+
+    onProgress('Loading movies…');
+    const [vCatRes,vStrRes]=await Promise.all([
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_vod_categories`,winUA),
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_vod_streams`,winUA)
+    ]);
+    const vCatMap=new Map();
+    parseJsonSafe(vCatRes).forEach(c=>vCatMap.set(String(c.category_id),c.category_name));
+    const vod=parseJsonSafe(vStrRes).map(s=>{
+      const ext=String(s.container_extension||'mp4').replace(/^\./,'');
+      const name=String(s.name||s.title||`Movie ${s.stream_id}`).trim();
+      const rating=s.rating&&Number(s.rating)>0?String(Number(s.rating).toFixed(1)).replace(/\.0$/,''):'';
+      const yrMatch=name.match(/\b(19\d{2}|20\d{2})\b/);
+      return{
+        id:`vod:${s.stream_id}`,
+        sId:s.stream_id,
+        name,
+        logo:s.stream_icon||'',
+        group:vCatMap.get(String(s.category_id))||'Movies',
+        ext,
+        file:`${name}.${ext} ${s.stream_id}.${ext}`,
+        rating,
+        year:s.year||(yrMatch?yrMatch[1]:'')
+      };
+    });
+
+    onProgress('Loading series…');
+    const [sCatRes,sListRes]=await Promise.all([
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_series_categories`,winUA),
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_series`,winUA)
+    ]);
+    const sCatMap=new Map();
+    parseJsonSafe(sCatRes).forEach(c=>sCatMap.set(String(c.category_id),c.category_name));
+    const series=parseJsonSafe(sListRes).map(s=>{
+      const name=String(s.name||s.title||`Series ${s.series_id}`).trim();
+      const rating=s.rating&&Number(s.rating)>0?String(Number(s.rating).toFixed(1)).replace(/\.0$/,''):'';
+      const yr=String(s.releaseDate||s.year||'').slice(0,4);
+      return{
+        id:`series:${s.series_id}`,
+        seriesId:s.series_id,
+        name,
+        logo:s.cover||s.stream_icon||'',
+        group:sCatMap.get(String(s.category_id))||'Series',
+        genre:s.genre||'',
+        rating,
+        year:/^\d{4}$/.test(yr)?yr:'',
+        file:name
+      };
+    });
+
+    const sessionInfo={base,user,pass:pw,ua:winUA[0],primaryExt,altExt};
+    return{ok:true,catalog:{live,vod,series},xtSession:sessionInfo};
+  };
+
+  let attempt=await tryApiAuth(passTrimmed);
+  if(attempt.authFailed&&passRaw!==passTrimmed){
+    logApp('INFO','Retrying Xtream auth with exact untrimmed password');
+    attempt=await tryApiAuth(passRaw);
+  }
+  if(attempt.authFailed)throw Error('Invalid username or password (server returned auth=0).');
+  if(attempt.ok&&(attempt.catalog.live.length||attempt.catalog.vod.length||attempt.catalog.series.length)){
+    return{catalog:attempt.catalog,xtSession:attempt.xtSession};
+  }
+
+  logApp('WARN','Falling back to /get.php M3U playlist endpoints');
+  onProgress('Downloading M3U…');
+  const eu=encodeURIComponent(user),ep=encodeURIComponent(passTrimmed);
+  let lastRes=attempt.res;
+  for(const outFmt of ['ts','m3u8']){
+    const m3uUrl=`${server}/get.php?username=${eu}&password=${ep}&type=m3u_plus&output=${outFmt}`;
+    const res=await fetchWithFallback(m3uUrl,uas);
+    if(res?.ok){
+      const parsed=parseM3UCatalog(res.text);
+      if(parsed.live.length||parsed.vod.length||parsed.series.length)return{catalog:parsed,xtSession:null};
+    }else if(res){lastRes=res}
+  }
+  throw Error(formatHttpError(lastRes));
+}
+
+function switchDlgTab(t){
+  tab=t;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  ['url','xt','file'].forEach(k=>$('#p-'+k).hidden=k!==t);
+  $('#p-ua').hidden=t==='file';
+}
+
+async function loadPlaylist(){
+  if(loading)return;
+  loading=true;$('#load').disabled=true;$('#load').textContent='Loading…';$('#err').textContent='';
+  const setProg=txt=>{$('#load').textContent=txt};
+  const uaChoice=$('#ua').value;
+  store.set('uaChoice',uaChoice);
+  const uas=getUaCandidates(uaChoice);
+  try{
+    let nextCat=null,nextXt=null;
+    if(tab==='file'){
+      const f=$('#file').files[0];if(!f)throw Error('Choose a file first.');
+      logApp('INFO',`Loading local playlist file "${f.name}" (${f.size}B)`);
+      nextCat=parseM3UCatalog(await f.text());
+    }else if(tab==='xt'){
+      const s=$('#xs').value,u=$('#xu').value,p=$('#xp').value;
+      store.set('xtMeta',{s:s.trim(),u:u.trim()});
+      const res=await loadViaXtream(s,u,p,uas,setProg);
+      nextCat=res.catalog;nextXt=res.xtSession;
+    }else{
+      const u=$('#url').value.trim();
+      if(!u)throw Error('Enter a playlist link.');
+      try{
+        const pu=new URL(u);
+        const pw=pu.searchParams.get('password')||pu.searchParams.get('pass');
+        if(pw&&api)await api.registerSecret(pw);
+      }catch{}
+      logApp('INFO','Fetching M3U playlist link',u);
+      const res=await fetchWithFallback(u,uas);
+      if(!res?.ok){
+        let xtRecovered=null;
+        if(res?.status===403){
+          try{
+            const pu=new URL(u);
+            const xu=pu.searchParams.get('username'),xp=pu.searchParams.get('password');
+            if(/\/get\.php$/i.test(pu.pathname)&&xu&&xp){
+              logApp('WARN','M3U /get.php returned 403; trying Xtream player_api.php with credentials from link');
+              xtRecovered=await loadViaXtream(`${pu.protocol}//${pu.host}`,xu,xp,uas,setProg);
+            }
+          }catch{}
+        }
+        if(xtRecovered){nextCat=xtRecovered.catalog;nextXt=xtRecovered.xtSession}
+        else throw Error(formatHttpError(res));
+      }else{
+        nextCat=parseM3UCatalog(res.text);
+      }
+      store.set('src',{tab:'url',u:redactClient(u)});
+    }
+    const total=(nextCat?.live?.length||0)+(nextCat?.vod?.length||0)+(nextCat?.series?.length||0);
+    if(!total)throw Error('No channels, movies, or series found. Is this a valid playlist or active Xtream account?');
+    logApp('INFO',`Loaded ${nextCat.live.length} channels, ${nextCat.vod.length} movies, ${nextCat.series.length} series`);
+    setCatalog(nextCat,nextXt);
+    await persistCatalog(catalog,nextXt);
+    $('#dlg').close();
+  }catch(e){
+    const msg=e.message==='Failed to fetch'?(location.protocol==='file:'?'Could not reach that server. Check the link, your login details and your connection.':'Blocked by the server (CORS). Use the desktop app or the File tab.'):e.message;
+    logApp('ERROR','Playlist load failed',msg);
+    $('#err').textContent=msg;
+  }finally{
+    loading=false;$('#load').disabled=false;$('#load').textContent='Load';
+  }
+}
+
+$('#addBtn').onclick=()=>{if(store.get('xtMeta',null)?.s)switchDlgTab('xt');$('#dlg').showModal()};
+$('#cancel').onclick=()=>$('#dlg').close();
+$('#load').onclick=loadPlaylist;
+$('#logsBtn').onclick=openLogs;
+$('#dlgLogs').onclick=openLogs;
+$('#closeLogsBtn').onclick=()=>$('#logDlg').close();
+$('#clearLogsBtn').onclick=async()=>{uiLogs=[];if(api)await api.clearLogs();renderLogs()};
+$('#openLogFileBtn').onclick=async()=>{if(api){const p=await api.openLogFile();if(!p)alert('Log file not created yet.')}};
+$('#devToolsBtn').onclick=()=>{if(api)api.toggleDevTools()};
+$('#copyLogsBtn').onclick=async()=>{
+  const txt=uiLogs.map(e=>`[${e.ts}] [${e.level}] [${e.source}] ${e.message}${e.details?' | '+e.details:''}`).join('\n');
+  try{await navigator.clipboard.writeText(txt||'No logs');$('#copyLogsBtn').textContent='Copied!';setTimeout(()=>$('#copyLogsBtn').textContent='Copy',1200)}catch{}
+};
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)switchDlgTab(t)};
+$('#sections').onclick=e=>{
+  const b=e.target.closest('.sec');if(!b)return;
+  const nextSec=b.dataset.sec;
+  if(sec==='series'&&nextSec==='series'&&activeSeries){activeSeries=null;render();return}
+  sec=nextSec;render();$('#list').scrollTop=0;
+};
+$('#seriesNav').onclick=e=>{
+  if(e.target.closest('#backSeries')){activeSeries=null;render();return}
+  if(e.target.closest('[data-fav-series]')){toggleFav(activeSeries);render()}
+};
+$('#groups').onclick=e=>{
+  const g=e.target.closest('.g');if(!g)return;
+  if(g.dataset.sn!==undefined)activeSeason=g.dataset.sn;
+  else if(g.dataset.g!==undefined)groupBySec[sec]=g.dataset.g;
+  render();$('#list').scrollTop=0;
+};
+$('#list').onclick=e=>{
+  const jump=e.target.closest('[data-jump]');
+  if(jump){sec=jump.dataset.jump;activeSeries=null;render();$('#list').scrollTop=0;return}
+  if(e.target.closest('[data-reset-grp]')){groupBySec[sec]='All';render();return}
+  if(e.target.closest('[data-open-xt]')){switchDlgTab('xt');$('#dlg').showModal();return}
+  if(e.target.closest('#searchAllSeriesBtn')){activeSeries=null;render();return}
+  const star=e.target.closest('[data-star-idx]');
+  if(star){e.stopPropagation();const it=shownItems[Number(star.dataset.starIdx)];toggleFav(it);render();return}
+  const row=e.target.closest('.ch');
+  if(!row)return;
+  const it=shownItems[Number(row.dataset.idx)];
+  if(!it)return;
+  if(it.kind==='series')openSeries(it);
+  else play(it);
+};
+$('#list').onkeydown=e=>{if(e.key==='Enter'&&e.target.classList.contains('ch'))e.target.click()};
+$('#q').oninput=()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{render();$('#list').scrollTop=0},70)};
+$('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('.stage').requestFullscreen();
+document.addEventListener('keydown',e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.target.closest('dialog'))return;
+  if(e.key==='/'){e.preventDefault();$('#q').focus();$('#q').select()}
+  else if(e.key==='ArrowDown'){e.preventDefault();step(1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();step(-1)}
+  else if(e.key==='Backspace'&&sec==='series'&&activeSeries){e.preventDefault();activeSeries=null;render()}
+  else if(e.key==='f'||e.key==='F')$('#fs').click();
+  else if(e.key==='m'||e.key==='M')$('#v').muted=!$('#v').muted;
+  else if(e.key===' '){e.preventDefault();const v=$('#v');v.paused?v.play():v.pause()}
+});
+if(location.protocol!=='file:')fetch('/ping').then(r=>r.text()).then(t=>{proxy=t==='ok'}).catch(()=>{});
+if(!api){$('#openLogFileBtn').hidden=true;$('#devToolsBtn').hidden=true}
+const savedXt=store.get('xtMeta',null);if(savedXt){$('#xs').value=savedXt.s||'';$('#xu').value=savedXt.u||'';if(savedXt.s)switchDlgTab('xt')}
+const savedUaChoice=store.get('uaChoice','auto');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
+const THEMES=[['yt-dark','YouTube Dark','#ff0000','#0f0f0f'],['yt-light','YouTube Light','#ff0000','#ffffff'],['netflix','Netflix','#e50914','#141414'],['twitch','Twitch','#9146ff','#0e0e10'],['spotify','Spotify','#1db954','#121212'],['ocean','Ocean','#29b6f6','#0a1929']];
+$('#themes').innerHTML=THEMES.map(([k,n,a,b])=>`<button class="sw" data-th="${k}" title="${n}" aria-label="${n} theme" style="--a:${a};--b:${b}"></button>`).join('');
+function applyTheme(k){document.documentElement.dataset.theme=k;store.set('theme',k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===k))}
+$('#themes').onclick=e=>{const k=e.target.dataset.th;if(k)applyTheme(k)};
+applyTheme(store.get('theme',matchMedia('(prefers-color-scheme: light)').matches?'yt-light':'yt-dark'));
+$('#favCur').onclick=()=>{if(!cur)return;toggleFav(cur);render()};
+
+(async()=>{
+  if(api){
+    const diskCat=await api.loadCatalog();
+    if(diskCat&&(diskCat.live?.length||diskCat.vod?.length||diskCat.series?.length)){
+      setCatalog(diskCat,diskCat.xtSession||null);
+      return;
+    }
+  }
+  const v2=store.get('cacheV2',null);
+  if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
+    setCatalog(v2,v2.xtSession||null);
+    return;
+  }
+  const legacy=store.get('cache',[]);
+  if(legacy.length){
+    const migratedM3u=legacy.map(c=>`#EXTINF:-1 tvg-logo="${c.logo||''}" group-title="${c.group||'Other'}",${c.name}\n${c.url}`).join('\n');
+    setCatalog(parseM3UCatalog(migratedM3u),null);
+  }else{
+    render();
+  }
+})();
+</script>
+</body>
+</html>
