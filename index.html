@@ -210,13 +210,14 @@ body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1
 .hero-actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
 .hero-actions .pill{background:rgba(255,255,255,.2);color:#fff;font-size:1.05em;font-weight:700;padding-left:28px;padding-right:28px}
 .hero-actions .pill.pri{background:var(--acc);color:var(--acct)}
-.hero-dots{display:flex;align-self:flex-start;gap:8px;margin-top:6px;padding:12px 4px;border-radius:999px}
+.hero-dots{display:flex;align-items:center;align-self:flex-start;gap:8px;margin-top:6px;padding:12px 4px;border-radius:999px}
 .hero-dots.tv-focus{outline:none!important;box-shadow:none!important}
 .hero-banner.hero-active{outline:3px solid var(--acc);outline-offset:4px;box-shadow:0 14px 34px rgba(0,0,0,.6)}
-.hero-seg{position:relative;width:26px;height:5px;border-radius:999px;background:rgba(255,255,255,.28);overflow:hidden}
+.hero-seg{position:relative;flex:none;width:8px;height:8px;border-radius:999px;background:rgba(255,255,255,.35);overflow:hidden}
+.hero-seg.cur{width:40px;background:rgba(255,255,255,.28)}
 .hero-seg i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:inherit;background:#fff}
-.hero-seg.done i{width:100%;background:rgba(255,255,255,.6)}
-body.tv-mode .hero-seg{width:34px;height:7px}
+body.tv-mode .hero-seg{width:10px;height:10px}
+body.tv-mode .hero-seg.cur{width:52px}
 .hero-poster{flex:none;height:calc(100% - 48px);aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-panel);box-shadow:0 18px 44px rgba(0,0,0,.65);background:rgba(255,255,255,.08)}
 .hero-poster.wide{aspect-ratio:16/10;object-fit:contain;padding:22px}
 .row-sec{flex:none;display:flex;flex-direction:column;gap:2px;min-width:0}
