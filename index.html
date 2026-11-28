@@ -165,7 +165,6 @@ body.stage-fs .fs-ctrl.show,.stage:fullscreen .fs-ctrl.show{opacity:1;pointer-ev
 .fs-btns .pill.pri{background:var(--acc);color:var(--acct)}
 body.no-media main{display:none!important}
 body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1fr)!important;max-width:100%;width:100%;margin:0}
-body.no-media #list:not(.rows-mode),body.no-media #seriesNav{max-width:1200px}
 #list.rows-mode{gap:26px;padding:10px 8px 40px}
 .hero-banner{position:relative;isolation:isolate;flex:none;display:flex;align-items:center;gap:36px;height:clamp(300px,42vh,480px);border-radius:var(--r-hero);overflow:hidden;background:#000;color:#fff;padding:0 44px}
 .hero-bg{position:absolute;inset:-40px;z-index:-2;background-size:cover;background-position:center;filter:blur(40px) brightness(.55) saturate(1.3);transition:background-image .4s}
@@ -180,7 +179,7 @@ body.no-media #list:not(.rows-mode),body.no-media #seriesNav{max-width:1200px}
 .hero-actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
 .hero-actions .pill{background:rgba(255,255,255,.2);color:#fff;font-size:1.05em;font-weight:700;padding-left:28px;padding-right:28px}
 .hero-actions .pill.pri{background:var(--acc);color:var(--acct)}
-.hero-dots{display:flex;gap:8px;margin-top:6px}
+.hero-dots{display:flex;align-self:flex-start;gap:8px;margin-top:6px;padding:10px 14px;border-radius:999px}
 .hero-dot{width:10px;height:10px;border-radius:999px;background:rgba(255,255,255,.35);transition:width .2s,background .2s}
 .hero-dot.on{width:30px;background:#fff}
 .hero-poster{flex:none;height:calc(100% - 48px);aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-panel);box-shadow:0 18px 44px rgba(0,0,0,.65);background:rgba(255,255,255,.08)}
@@ -1372,9 +1371,8 @@ function heroInner(it,i,n){
       <div class="hero-actions">
         <button type="button" class="pill pri" data-hero="play"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>${it.kind==='series'?'Episodes':'Play'}</button>
         <button type="button" class="pill" data-hero="fav">${isFav(it)?'★ In Favorites':'☆ Favorite'}</button>
-        ${n>1?'<button type="button" class="pill" data-hero="next">Next</button>':''}
       </div>
-      ${n>1?`<div class="hero-dots">${dots}</div>`:''}
+      ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
     </div>${poster}`;
 }
 function drawHero(){
@@ -1407,10 +1405,15 @@ function openItem(it){
   play(it);
   if(tvMode&&!isFullscreen())toggleFullscreen();
 }
+function heroStep(delta){
+  if(heroPicks.length<2)return;
+  heroSlide=(heroSlide+delta+heroPicks.length)%heroPicks.length;
+  drawHero();
+}
 function heroAction(kind){
   const it=heroPicks[heroSlide];
   if(!it)return;
-  if(kind==='next'){heroSlide=(heroSlide+1)%heroPicks.length;drawHero();return}
+  if(kind==='swap'){heroStep(1);return}
   if(kind==='fav'){toggleFav(it);drawHero();return}
   openItem(it);
 }
@@ -3606,7 +3609,29 @@ function moveInCards(dir){
   const go=t=>{if(t&&isElVisible(t))setTvFocus(t);return true};
   const cards=[...document.querySelectorAll('#list .ch.card')].filter(isElVisible);
   if(el.dataset.hero!==undefined){
-    const btns=[...document.querySelectorAll('#list [data-hero]')].filter(isElVisible);
+    const swap=document.querySelector('#list [data-hero="swap"]');
+    const nearestCard=()=>{
+      const first=cards[0];
+      if(!first)return null;
+      const rowTop=first.getBoundingClientRect().top;
+      const er=el.getBoundingClientRect();
+      const cx=er.left+er.width/2;
+      let best=first,bestD=Infinity;
+      for(const c of cards){
+        const cr=c.getBoundingClientRect();
+        if(Math.abs(cr.top-rowTop)>20)continue;
+        const d=Math.abs(cr.left+cr.width/2-cx);
+        if(d<bestD){bestD=d;best=c}
+      }
+      return best;
+    };
+    if(el.dataset.hero==='swap'){
+      if(dir==='right'){heroStep(1);return true}
+      if(dir==='left'){heroStep(-1);return true}
+      if(dir==='up')return go(document.querySelector('#list [data-hero="play"]'));
+      return go(nearestCard());
+    }
+    const btns=[...document.querySelectorAll('#list [data-hero]')].filter(b=>b!==swap&&isElVisible(b));
     const i=btns.indexOf(el);
     if(dir==='right')return go(btns[Math.min(i+1,btns.length-1)]);
     if(dir==='left'){
@@ -3615,21 +3640,7 @@ function moveInCards(dir){
       return true;
     }
     if(dir==='up')return go(document.querySelector('#groups .g.on')||document.querySelector('#groups .g'));
-    if(dir==='down'){
-      const first=cards[0];
-      if(first){
-        const rowTop=first.getBoundingClientRect().top;
-        const cx=el.getBoundingClientRect().left+el.getBoundingClientRect().width/2;
-        let best=first,bestD=Infinity;
-        for(const c of cards){
-          const cr=c.getBoundingClientRect();
-          if(Math.abs(cr.top-rowTop)>20)continue;
-          const d=Math.abs(cr.left+cr.width/2-cx);
-          if(d<bestD){bestD=d;best=c}
-        }
-        return go(best);
-      }
-    }
+    if(dir==='down')return go(swap||nearestCard());
     return true;
   }
   if(!el.classList.contains('card'))return false;
@@ -3659,7 +3670,7 @@ function moveInCards(dir){
     return go(best);
   }
   if(dir==='up'){
-    const hero=document.querySelector('#list [data-hero="play"]');
+    const hero=document.querySelector('#list [data-hero="swap"]')||document.querySelector('#list [data-hero="play"]');
     if(hero&&isElVisible(hero)){
       $('#list').scrollTop=0;
       return go(hero);
