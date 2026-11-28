@@ -54,10 +54,11 @@ body:not(.tv-mode) #railSearchBtn{display:none}
 .pill:hover{background:var(--hover)}
 .pill.pri{background:var(--acc);color:var(--acct)}.pill.pri:hover{filter:brightness(1.12);background:var(--acc)}
 .wrap{display:grid;grid-template-columns:1fr 400px;gap:24px;padding:20px 24px;min-height:0;min-width:0;max-width:100vw}
-main{display:flex;flex-direction:column;min-width:0;min-height:0;gap:14px}
-.stage{flex:1;min-height:0;background:#000;border-radius:14px;overflow:hidden;display:grid;place-items:center;position:relative}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;gap:18px}
+.stage{flex:1;min-height:0;background:#000;border-radius:var(--r-hero);overflow:hidden;display:grid;place-items:center;position:relative;border:1px solid var(--line);box-shadow:0 22px 54px rgba(0,0,0,.5)}
 video{width:100%;height:100%;background:#000}
-.msg{position:absolute;color:#ccc;text-align:center;padding:20px;pointer-events:none;font-size:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.msg{position:absolute;color:#e6e6e6;text-align:center;padding:20px 30px;max-width:72%;border-radius:var(--r-panel);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(10px);pointer-events:none;font-size:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.msg:empty{display:none}
 .msg button{pointer-events:auto;box-shadow:0 4px 18px #0009}
 .seekhud{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;pointer-events:none;opacity:0;transition:opacity .18s ease;backdrop-filter:blur(6px);border:1px solid #fff2;z-index:7}
 .seekhud.show{opacity:1}
@@ -89,9 +90,14 @@ body.tv-mode .subgrid .pill{min-height:56px}
 .cpick{width:28px!important;height:26px;padding:1px!important;border-radius:6px!important;cursor:pointer;background:var(--bg)!important}
 .subprev{margin-top:9px;padding:12px;border-radius:10px;background:linear-gradient(135deg,#1b2838,#090d12);border:1px solid var(--line);text-align:center}
 @media(max-width:700px){.subgrid{grid-template-columns:1fr 1fr}}
-.info{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.info h2{margin:0;font-size:20px;font-weight:600}.info p{margin:2px 0 0;color:var(--mute);font-size:13px}
-.acts{display:flex;gap:8px;flex-wrap:wrap}
+.info{display:flex;flex-direction:column;align-items:stretch;gap:16px;flex:none;padding:22px 26px;border-radius:var(--r-panel);background:var(--surf);border:1px solid var(--line)}
+.np-kicker{margin-bottom:6px;font-size:.72em;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}
+.info h2{margin:0;font-size:22px;font-weight:700;line-height:1.25;unicode-bidi:plaintext;text-align:left}.info p{margin:4px 0 0;color:var(--mute);font-size:14px;unicode-bidi:plaintext;text-align:left}
+.acts{display:flex;gap:10px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--line)}
+.acts .pill{background:var(--bg)}
+.acts .pill:hover{background:var(--hover)}
+#playPauseBtn,.acts #playPauseBtn:hover{background:var(--acc);color:var(--acct)}
+#closePlayerBtn{margin-left:auto;color:#ff6b6b}
 aside{display:flex;flex-direction:column;min-height:0;min-width:0;max-width:100%;padding:6px;margin:-6px;gap:10px}
 .snav{display:flex;align-items:center;gap:var(--gutter);padding:10px 12px;border-radius:var(--r-panel);background:var(--surf);flex:none;width:100%;max-width:100%}
 .snav .back{padding:6px 12px;min-height:var(--ctl-h);border-radius:var(--r-ctl);background:var(--hover);font-weight:600;font-size:12px;flex:none;display:inline-flex;align-items:center}
@@ -150,11 +156,11 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 .stage.tv-focus{outline:3px solid var(--acc)!important;outline-offset:-3px!important}
 .stage-hint{position:absolute;bottom:14px;right:14px;background:rgba(0,0,0,.78);color:#fff;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .18s;border:1px solid rgba(255,255,255,.2);z-index:7}
 .stage.tv-focus .stage-hint{opacity:1}
-.fs-ctrl{position:absolute;left:0;right:0;bottom:0;padding:28px 36px 26px;background:linear-gradient(to top,rgba(0,0,0,.92) 0%,rgba(0,0,0,.72) 65%,transparent 100%);display:none;flex-direction:column;gap:14px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s ease}
+.fs-ctrl{position:absolute;left:0;right:0;bottom:0;padding:64px 56px 40px;background:linear-gradient(to top,rgba(0,0,0,.94) 0%,rgba(0,0,0,.78) 55%,transparent 100%);display:none;flex-direction:column;gap:18px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s ease}
 body.stage-fs .fs-ctrl,.stage:fullscreen .fs-ctrl{display:flex}
 body.stage-fs .fs-ctrl.show,.stage:fullscreen .fs-ctrl.show{opacity:1;pointer-events:auto}
 .fs-top{display:flex;align-items:center;justify-content:space-between;gap:18px;color:#fff}
-.fs-title{font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px #000}
+.fs-title{font-size:30px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 10px #000;unicode-bidi:plaintext;text-align:start}
 .fs-time{font-size:19px;font-weight:600;color:#ddd;flex:none;font-variant-numeric:tabular-nums}
 .fs-prog{height:14px;border-radius:999px;background:rgba(255,255,255,.28);cursor:pointer;position:relative;display:flex;align-items:center;transition:height .15s,background .15s}
 .fs-prog.tv-focus{height:18px;background:rgba(255,255,255,.42);outline:3px solid #fff!important;outline-offset:3px!important;box-shadow:0 0 18px var(--acc)!important}
@@ -242,8 +248,11 @@ body.tv-mode .sw{width:36px;height:36px}
 body.tv-mode #themes{gap:12px}
 body.tv-mode .pill{padding:8px 22px;font-size:18px;font-weight:600}
 body.tv-mode .wrap{grid-template-columns:1fr min(660px,42vw);gap:32px;padding:26px 36px 0 32px}
-body.tv-mode .info h2{font-size:26px}
-body.tv-mode .info p{font-size:17px}
+body.tv-mode .info{padding:26px 32px;gap:20px}
+body.tv-mode .info h2{font-size:30px}
+body.tv-mode .info p{font-size:18px}
+body.tv-mode .np-kicker{font-size:15px}
+body.tv-mode .acts{gap:14px;padding-top:20px}
 body.tv-mode aside{gap:14px}
 body.tv-mode .snav{padding:12px 16px;gap:12px}
 body.tv-mode .snav .back{padding:8px 20px;font-size:17px}
@@ -399,7 +408,7 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
     <div class="stage-hint" id="stageHint">Press OK / Enter for Fullscreen · Space to Play/Pause</div>
     <div class="msg" id="msg">Add a playlist to start watching.</div>
   </div>
-  <div class="info"><div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
+  <div class="info"><div><div class="np-kicker">Now Playing</div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
     <div class="acts"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">II Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">◀◀ 10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s ▶▶</button><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden>Start Over</button><button class="pill" id="openSeriesCurBtn" hidden>≡ Episodes</button><button class="pill" id="favCur">☆ Favorite</button><button class="pill" id="fs">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">✕ Close Player</button></div></div>
 </main>
 <aside>
@@ -3672,8 +3681,15 @@ function moveInCards(dir){
       return best;
     };
     if(el.dataset.hero==='swap'){
-      if(dir==='right'){heroStep(1);return true}
-      if(dir==='left'){heroStep(-1);return true}
+      if(dir==='right'){
+        if(heroSlide<heroPicks.length-1){heroStep(1);return true}
+        return go(nearestCard());
+      }
+      if(dir==='left'){
+        if(heroSlide>0){heroStep(-1);return true}
+        focusRail();
+        return true;
+      }
       if(dir==='up')return go(document.querySelector('#list [data-hero="play"]'));
       return go(nearestCard());
     }
