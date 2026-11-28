@@ -31,7 +31,7 @@ header{display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px
 .pill{padding:8px 16px;border-radius:999px;background:var(--surf);font-weight:500;white-space:nowrap}
 .pill:hover{background:var(--hover)}
 .pill.pri{background:var(--acc);color:var(--acct)}.pill.pri:hover{filter:brightness(1.12);background:var(--acc)}
-.wrap{display:grid;grid-template-columns:1fr 400px;gap:24px;padding:20px 24px;min-height:0}
+.wrap{display:grid;grid-template-columns:1fr 400px;gap:24px;padding:20px 24px;min-height:0;min-width:0;max-width:100vw;overflow:hidden}
 main{display:flex;flex-direction:column;min-width:0;min-height:0;gap:14px}
 .stage{flex:1;min-height:0;background:#000;border-radius:14px;overflow:hidden;display:grid;place-items:center;position:relative}
 video{width:100%;height:100%;background:#000}
@@ -67,15 +67,17 @@ video{width:100%;height:100%;background:#000}
 .info{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .info h2{margin:0;font-size:20px;font-weight:600}.info p{margin:2px 0 0;color:var(--mute);font-size:13px}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
-aside{display:flex;flex-direction:column;min-height:0;gap:10px}
-.sections{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--surf);padding:4px;border-radius:12px;flex:none}
+aside{display:flex;flex-direction:column;min-height:0;min-width:0;max-width:100%;overflow:hidden;gap:10px}
+.sections{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--surf);padding:4px;border-radius:12px;flex:none;width:100%;max-width:100%}
+body.no-media .sections{max-width:860px}
 .sec{padding:7px 5px;border-radius:9px;font-weight:600;font-size:12.5px;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;min-width:0}
 .sec:hover{color:var(--text);background:var(--hover)}
 .sec.on{background:var(--acc);color:var(--acct)}
 .sec span{font-size:10.5px;font-weight:600;opacity:.85;background:#0003;padding:1px 5px;border-radius:999px}
 .sec.on span{background:#0004;color:inherit;opacity:1}
-.snav{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surf);flex:none}
-.snav .back{padding:5px 10px;border-radius:8px;background:var(--hover);font-weight:600;font-size:12px;flex:none}
+.snav{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surf);flex:none;width:100%;max-width:100%}
+body.no-media .snav{max-width:860px}
+.snav .back{padding:6px 12px;border-radius:8px;background:var(--hover);font-weight:600;font-size:12px;flex:none}
 .snav .back:hover{filter:brightness(1.12)}
 .snav .stitle{flex:1;min-width:0;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .snav .smeta{display:block;font-weight:400;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -85,6 +87,7 @@ aside{display:flex;flex-direction:column;min-height:0;gap:10px}
 .g span{opacity:.65;font-size:12px}
 .list{overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px;padding-right:4px}
 .ch{display:flex;align-items:center;gap:12px;padding:6px;border-radius:12px;cursor:pointer;flex:none}
+.ch:not(.hero-card){content-visibility:auto;contain-intrinsic-size:0 130px}
 .ch:hover{background:var(--surf)}.ch.on{background:var(--surf);box-shadow:inset 3px 0 0 var(--acc)}
 .thumb{position:relative;flex:none;border-radius:10px;overflow:hidden}
 .thumb img,.thumb i{width:104px;height:60px;border-radius:10px;object-fit:contain;background:var(--surf);display:grid;place-items:center;color:var(--mute);font-style:normal;font-weight:700;padding:6px;font-size:12px}
@@ -118,29 +121,189 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 .logline .ts{color:#888}.logline .src{color:#999}
 .lv-ERROR{color:#ff6b6b;font-weight:700}.lv-WARN{color:#ffd166;font-weight:700}.lv-HTTP{color:#4dabf7;font-weight:700}.lv-INFO{color:#69db7c;font-weight:700}
 .badge{display:inline-block;min-width:18px;padding:1px 5px;margin-left:5px;border-radius:999px;background:#e03131;color:#fff;font-size:11px;font-weight:700;text-align:center}
-@media(max-width:900px){body{overflow:auto;grid-template-rows:auto auto;height:auto}
+.search{display:flex;align-items:center;gap:6px}
+.kbd-btn{flex:none;padding:7px 12px;border-radius:999px;background:var(--surf);border:1px solid var(--line);font-size:15px;line-height:1;color:var(--text);display:inline-flex;align-items:center;justify-content:center}
+.kbd-btn:hover{background:var(--hover)}
+.input-with-kbd{display:flex;gap:6px;align-items:center}
+.input-with-kbd input{flex:1;min-width:0}
+.tv-focus{outline:3px solid var(--acc)!important;outline-offset:2px!important;box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--acc),0 6px 20px rgba(0,0,0,.65)!important;position:relative;z-index:3}
+.ch.tv-focus,.subitem.tv-focus,.tv-opt.tv-focus{background:var(--hover)!important}
+.stage.tv-focus{outline:3px solid var(--acc)!important;outline-offset:-3px!important}
+.stage-hint{position:absolute;bottom:14px;right:14px;background:rgba(0,0,0,.78);color:#fff;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .18s;border:1px solid rgba(255,255,255,.2);z-index:7}
+.stage.tv-focus .stage-hint{opacity:1}
+.fs-ctrl{position:absolute;left:0;right:0;bottom:0;padding:28px 36px 26px;background:linear-gradient(to top,rgba(0,0,0,.92) 0%,rgba(0,0,0,.72) 65%,transparent 100%);display:none;flex-direction:column;gap:14px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s ease}
+body.stage-fs .fs-ctrl,.stage:fullscreen .fs-ctrl{display:flex}
+body.stage-fs .fs-ctrl.show,.stage:fullscreen .fs-ctrl.show{opacity:1;pointer-events:auto}
+.fs-top{display:flex;align-items:center;justify-content:space-between;gap:18px;color:#fff}
+.fs-title{font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px #000}
+.fs-time{font-size:19px;font-weight:600;color:#ddd;flex:none;font-variant-numeric:tabular-nums}
+.fs-prog{height:14px;border-radius:999px;background:rgba(255,255,255,.28);cursor:pointer;position:relative;display:flex;align-items:center;transition:height .15s,background .15s}
+.fs-prog.tv-focus{height:18px;background:rgba(255,255,255,.42);outline:3px solid #fff!important;outline-offset:3px!important;box-shadow:0 0 18px var(--acc)!important}
+.fs-prog-bar{height:100%;width:0%;background:var(--acc);border-radius:999px;position:relative;transition:width .1s linear}
+.fs-prog-thumb{position:absolute;right:-10px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid var(--acc);box-shadow:0 2px 8px #000;transition:transform .15s}
+.fs-prog.tv-focus .fs-prog-thumb{transform:translateY(-50%) scale(1.28)}
+.fs-hint{font-size:14.5px;color:#ccc;font-weight:500}
+.fs-btns{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fs-btns .pill{font-size:19px;padding:12px 24px;font-weight:600;background:rgba(255,255,255,.16);color:#fff;backdrop-filter:blur(6px)}
+.fs-btns .pill:hover{background:rgba(255,255,255,.28)}
+.fs-btns .pill.pri{background:var(--acc);color:var(--acct)}
+body.no-media main{display:none!important}
+body.no-media .wrap,body.tv-mode.no-media .wrap{grid-template-columns:minmax(0,1fr)!important;max-width:100vw;width:100%;margin:0}
+.hero-sec-lbl{font-size:17px;font-weight:700;color:var(--mute);margin:2px 0 -2px;letter-spacing:.2px;flex:none}
+.hero-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;padding:4px 2px 10px;flex:none}
+.ch.hero-card{flex-direction:column;align-items:stretch;padding:10px;gap:10px;border-radius:16px;background:var(--surf);min-height:0!important;position:relative;text-align:left}
+.ch.hero-card:hover{background:var(--hover)}
+.ch.hero-card .thumb{width:100%;aspect-ratio:2/2.85;border-radius:12px;overflow:hidden;background:#161616;position:relative}
+.ch.hero-card .thumb img,.ch.hero-card .thumb i{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:12px;padding:0;font-size:28px!important}
+.hero-rank{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.82);color:#fff;font-weight:800;font-size:15px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.22);z-index:2}
+.hero-rate{position:absolute;bottom:10px;left:8px;background:rgba(0,0,0,.84);color:#ffd43b;font-weight:700;font-size:14px;padding:2px 9px;border-radius:999px;z-index:2}
+.ch.hero-card .star{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.72);border-radius:50%;width:38px;height:38px;padding:0!important;display:grid;place-items:center;font-size:20px!important;z-index:2}
+.ch.hero-card b{font-size:19px!important;font-weight:700!important;line-height:1.28!important;-webkit-line-clamp:2;padding:0 2px}
+.ch.hero-card .gr{font-size:14.5px!important;margin-top:4px!important}
+.set-grid{display:flex;flex-direction:column;gap:16px;margin-top:8px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 16px;border-radius:12px;background:var(--surf);flex-wrap:wrap}
+.set-lbl{font-weight:600;font-size:16px}
+.set-sub{display:block;font-size:13px;color:var(--mute);font-weight:400;margin-top:2px}
+@media(max-width:1100px){.hero-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+body.tv-mode video{pointer-events:none}
+body.stage-fs .stage{position:fixed!important;top:0;left:0;right:0;bottom:0;width:100vw!important;height:100vh!important;border-radius:0!important;z-index:900;outline:none!important;box-shadow:none!important;border:none!important}
+body.stage-fs .stage.tv-focus,body.stage-fs .stage:focus,body.stage-fs .stage:focus-visible,.stage:fullscreen,.stage:fullscreen.tv-focus,video:fullscreen{outline:none!important;box-shadow:none!important;border:none!important}
+body.stage-fs .stage .stage-hint,.stage:fullscreen .stage-hint{display:none!important;opacity:0!important}
+body.stage-fs .stage .subov{bottom:86px}
+body.stage-fs .stage .fs-ctrl.show ~ .subov,.stage:fullscreen .fs-ctrl.show ~ .subov{bottom:168px}
+body.stage-fs .stage .subline{font-size:calc(var(--sub-sz,24px) * 1.38)}
+body.stage-fs #tvRemoteBar{display:none!important}
+body.tv-mode{font-size:19px;grid-template-rows:82px 1fr 52px}
+body.tv-mode header{padding:0 28px;gap:18px}
+body.tv-mode .logo{font-size:28px;gap:12px}
+body.tv-mode .logo img{width:38px;height:38px}
+body.tv-mode .search{max-width:680px}
+body.tv-mode .search input{padding:13px 22px;font-size:19px}
+body.tv-mode .kbd-btn{padding:11px 16px;font-size:20px}
+body.tv-mode .sw{width:28px;height:28px}
+body.tv-mode .pill{padding:12px 22px;font-size:18px;font-weight:600}
+body.tv-mode .wrap{grid-template-columns:1fr min(680px,45vw);gap:28px;padding:18px 28px}
+body.tv-mode .info h2{font-size:26px}
+body.tv-mode .info p{font-size:17px}
+body.tv-mode aside{gap:14px}
+body.tv-mode .sections{padding:6px;gap:6px;border-radius:16px}
+body.tv-mode .sec{padding:14px 10px;font-size:19.5px;border-radius:12px;gap:8px}
+body.tv-mode .sec span{font-size:15px;padding:2px 8px}
+body.tv-mode .snav{padding:12px 16px;border-radius:14px;gap:12px}
+body.tv-mode .snav .back{padding:10px 18px;font-size:17px;border-radius:10px}
+body.tv-mode .snav .stitle{font-size:20px}
+body.tv-mode .snav .smeta{font-size:15px}
+body.tv-mode .groups{gap:10px;padding-bottom:6px}
+body.tv-mode .g{padding:11px 20px;font-size:18.5px;border-radius:12px;gap:8px}
+body.tv-mode .g span{font-size:16px}
+body.tv-mode .list{gap:12px;padding-right:6px}
+body.tv-mode .ch{padding:12px 16px;gap:18px;border-radius:16px;min-height:130px}
+body.tv-mode .thumb img,body.tv-mode .thumb i{width:152px;height:96px;font-size:20px;border-radius:12px}
+body.tv-mode .ch.poster .thumb img,body.tv-mode .ch.poster .thumb i{width:84px;height:112px;border-radius:12px}
+body.tv-mode .ch b{font-size:22px;font-weight:600;line-height:1.32}
+body.tv-mode .ch .gr{font-size:17px;margin-top:6px}
+body.tv-mode .star{font-size:28px;padding:8px 12px}
+body.tv-mode .del-h{font-size:24px;padding:8px 12px}
+body.tv-mode #tvRemoteBar{font-size:16px;gap:22px}
+body.tv-mode .rm-key{font-size:14px;padding:2px 8px}
+body.tv-mode .rm-dot{width:14px;height:14px}
+body.tv-mode dialog:not(#vkbdDlg):not(#subDlg):not(#logDlg){width:min(640px,94vw);padding:28px;border-radius:20px}
+body.tv-mode dialog h3{font-size:26px;margin-bottom:16px}
+body.tv-mode dialog label{font-size:16px;margin:14px 0 6px}
+body.tv-mode dialog input,body.tv-mode dialog select{font-size:19px;padding:14px 16px;border-radius:10px}
+body.tv-mode .tabs button{font-size:18px;padding:10px 20px}
+body.tv-mode .vk-btn{height:54px;font-size:19px}
+body.tv-mode .vk-btn.chip{height:42px;font-size:16px;padding:0 14px}
+body.tv-mode .tv-opt{font-size:19px;padding:14px 18px}
+body.tv-mode .seekhud{font-size:20px;padding:12px 24px}
+#tvRemoteBar{display:none;align-items:center;justify-content:center;gap:18px;padding:0 20px;background:var(--surf);border-top:1px solid var(--line);font-size:12.5px;color:var(--mute);user-select:none;overflow-x:auto;white-space:nowrap}
+body.tv-mode #tvRemoteBar{display:flex}
+.rm-item{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;color:var(--text);font-weight:500;pointer-events:none}
+.rm-dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
+.rm-key{padding:1px 6px;border-radius:4px;background:var(--bg);border:1px solid var(--line);font-size:11px;font-weight:700;color:var(--text)}
+#vkbdDlg{width:min(940px,96vw);padding:16px 18px;border-radius:18px;background:var(--bg);border:2px solid var(--line);box-shadow:0 16px 50px rgba(0,0,0,.85)}
+.vk-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.vk-title{font-weight:700;font-size:14px;color:var(--mute);min-width:120px}
+.vk-preview{flex:1;min-width:200px;padding:9px 14px;border-radius:10px;background:var(--surf);border:2px solid var(--acc);color:var(--text);font-size:16px;font-weight:600;min-height:42px;display:flex;align-items:center;overflow-x:auto;white-space:pre}
+.vk-caret{display:inline-block;width:2px;height:18px;background:var(--acc);margin-left:2px;animation:vkblink 1s steps(2,start) infinite}
+@keyframes vkblink{to{visibility:hidden}}
+.vk-row{display:flex;gap:6px;margin-top:6px;justify-content:center;flex-wrap:nowrap}
+.vk-quick{overflow-x:auto;justify-content:flex-start;padding-bottom:2px}
+.vk-btn{flex:1;min-width:40px;height:44px;padding:0 10px;border-radius:9px;background:var(--surf);border:1px solid var(--line);color:var(--text);font-size:15px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.vk-btn:hover{background:var(--hover)}
+.vk-btn.chip{flex:none;height:34px;font-size:12.5px;padding:0 11px;background:var(--chip)}
+.vk-btn.wide{flex:2.2}
+.vk-btn.xwide{flex:3.6}
+.vk-btn.pri{background:var(--acc);color:var(--acct);border-color:var(--acc)}
+.vk-btn.act{background:var(--hover)}
+.ic{width:1.15em;height:1.15em;vertical-align:-.18em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block}
+.vk-btn .ic,.pill .ic,.rm-item .ic{margin-right:6px}
+.kbd-btn .ic{margin:0;width:1.25em;height:1.25em}
+.vk-rm-bar{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:14px;color:var(--mute);flex-wrap:wrap;pointer-events:none}
+.app-loader{position:fixed;inset:0;background:var(--bg);z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .22s ease}
+.app-loader[hidden]{display:none!important}
+.loader-spin{width:64px;height:64px;border-radius:50%;border:5px solid var(--surf);border-top-color:var(--acc);animation:lspin .85s linear infinite}
+@keyframes lspin{to{transform:rotate(360deg)}}
+.loader-title{font-size:28px;font-weight:700;display:flex;align-items:center;gap:12px}
+.loader-title img{width:40px;height:40px;object-fit:contain}
+.loader-sub{font-size:18px;color:var(--mute);font-weight:500}
+.list-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:48px 20px;color:var(--text);font-size:20px;font-weight:600}
+#tvSelectDlg{width:min(480px,92vw);padding:18px}
+.tv-opt-list{max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.tv-opt{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:10px;background:var(--surf);border:1px solid var(--line);text-align:left;font-size:14px;font-weight:500}
+.tv-opt:hover{background:var(--hover)}
+.tv-opt.on{background:var(--acc);color:var(--acct);border-color:var(--acc);font-weight:700}
+dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surf);color:var(--text);outline:0;font:12.5px/1.4 Consolas,monospace;resize:vertical;min-height:90px}
+@media(max-width:900px){body,body.tv-mode{overflow:auto;grid-template-rows:auto auto auto;height:auto}
  header{flex-wrap:wrap;padding:10px 12px;gap:10px}.search{order:3;flex:1 1 100%;max-width:none}.tools{margin-left:auto}
- .wrap{grid-template-columns:1fr;padding:12px}.stage{flex:none;aspect-ratio:16/9}main{min-height:0}aside{height:70vh}}
+ .wrap,body.tv-mode .wrap{grid-template-columns:1fr;padding:12px}.stage{flex:none;aspect-ratio:16/9}main{min-height:0}aside{height:70vh}}
 </style>
 </head>
 <body>
+<div id="appLoadingScreen" class="app-loader" role="status" aria-live="polite">
+  <div class="loader-spin"></div>
+  <div class="loader-title"><img src="icon.ico" alt="">Streamline</div>
+  <div class="loader-sub" id="appLoadingText">Loading catalog…</div>
+</div>
 <header>
   <div class="logo"><img src="icon.ico" alt="">Streamline</div>
-  <div class="search"><input id="q" type="search" placeholder="Search channel, movie, series, or file name…" aria-label="Search channels, movies, series, or file name"></div>
-  <div class="tools"><div id="themes" role="group" aria-label="Theme"></div><button class="pill" id="logsBtn" title="View connection and playback logs">Logs<span id="errBadge" class="badge" hidden>0</span></button><button class="pill pri" id="addBtn">+ Playlist</button></div>
+  <div class="search"><input id="q" type="search" placeholder="Search channel, movie, series, or file name…" aria-label="Search channels, movies, series, or file name"><button class="kbd-btn" id="qKbdBtn" type="button" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+  <div class="tools"><button class="pill" id="settingsBtn" title="Settings, Playlist, Themes &amp; Logs"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.05 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings<span id="errBadge" class="badge" hidden>0</span></button></div>
 </header>
 <div class="wrap">
 <main>
-  <div class="stage"><video id="v" controls autoplay playsinline></video><div class="subov" id="subOv"></div><div class="seekhud" id="seekHud"></div><div class="msg" id="msg">Add a playlist to start watching.</div></div>
+  <div class="stage" id="stage" tabindex="0" role="region" aria-label="Video Player">
+    <video id="v" controls autoplay playsinline></video>
+    <div class="fs-ctrl" id="fsCtrlBar">
+      <div class="fs-top">
+        <div class="fs-title" id="fsTitle">Nothing selected</div>
+        <div class="fs-time" id="fsTime">Live</div>
+      </div>
+      <div class="fs-prog" id="fsProgWrap" tabindex="0" role="slider" aria-label="Timeline Seek Bar"><div class="fs-prog-bar" id="fsProgBar"><span class="fs-prog-thumb"></span></div></div>
+      <div class="fs-hint" id="fsTimelineHint">◀ Left / Right to Seek on Timeline · Down for Control Buttons · OK Play/Pause · BACK Minimize ▶</div>
+      <div class="fs-btns">
+        <button type="button" class="pill pri" id="fsPlayBtn">II Pause</button>
+        <button type="button" class="pill" id="fsBackBtn">◀◀ 10s</button>
+        <button type="button" class="pill" id="fsFwdBtn">10s ▶▶</button>
+        <button type="button" class="pill" id="fsSubBtn">CC Subtitles</button>
+        <button type="button" class="pill" id="fsRestartBtn" hidden>Start Over</button>
+        <button type="button" class="pill" id="fsExitBtn" style="margin-left:auto">← Minimize (BACK)</button>
+      </div>
+    </div>
+    <div class="subov" id="subOv"></div>
+    <div class="seekhud" id="seekHud"></div>
+    <div class="stage-hint" id="stageHint">Press OK / Enter for Fullscreen · Space to Play/Pause</div>
+    <div class="msg" id="msg">Add a playlist to start watching.</div>
+  </div>
   <div class="info"><div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
-    <div class="acts"><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">⏪ 10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s ⏩</button><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C)">CC Subtitles</button><button class="pill" id="restartBtn" hidden>↺ Start Over</button><button class="pill" id="openSeriesCurBtn" hidden>≡ Episodes</button><button class="pill" id="favCur">☆ Favorite</button><button class="pill" id="fs">Fullscreen</button></div></div>
+    <div class="acts"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">II Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">◀◀ 10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s ▶▶</button><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden>Start Over</button><button class="pill" id="openSeriesCurBtn" hidden>≡ Episodes</button><button class="pill" id="favCur">☆ Favorite</button><button class="pill" id="fs">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">✕ Close Player</button></div></div>
 </main>
 <aside>
   <div class="sections" id="sections" role="tablist" aria-label="Media sections">
-    <button class="sec on" data-sec="live" role="tab">Channels <span id="cnt-live">0</span></button>
-    <button class="sec" data-sec="vod" role="tab">Movies <span id="cnt-vod">0</span></button>
+    <button class="sec" data-sec="live" role="tab">Channels <span id="cnt-live">0</span></button>
+    <button class="sec on" data-sec="vod" role="tab">Movies <span id="cnt-vod">0</span></button>
     <button class="sec" data-sec="series" role="tab">Series <span id="cnt-series">0</span></button>
-    <button class="sec" data-sec="history" role="tab">History <span id="cnt-history">0</span></button>
+    <button class="sec" data-sec="history" role="tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History <span id="cnt-history">0</span></button>
   </div>
   <div class="snav" id="seriesNav" hidden></div>
   <div class="groups" id="groups"></div>
@@ -148,12 +311,30 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 </aside>
 </div>
 
+<div id="tvRemoteBar" aria-hidden="true">
+  <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span>+ Playlist</span></span>
+  <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Search &amp; Keyboard</span></span>
+  <span class="rm-item"><span class="rm-dot" style="background:#fcc419"></span><span>CC Subtitles</span></span>
+  <span class="rm-item"><span class="rm-dot" style="background:#339af0"></span><span>Switch Section</span></span>
+  <span class="rm-item"><span class="rm-key">CH ▲/▼</span><span>Channel</span></span>
+  <span class="rm-item"><span class="rm-key">OK</span><span>Select / Keyboard</span></span>
+  <span class="rm-item"><span class="rm-key">BACK</span><span>Return</span></span>
+</div>
+
 <dialog id="dlg">
   <h3>Add playlist</h3>
-  <div class="tabs" id="tabs"><button data-t="url" class="on">M3U link</button><button data-t="xt">Xtream login</button><button data-t="file">File</button></div>
-  <div id="p-url"><label>Playlist URL</label><input id="url" placeholder="https://example.com/playlist.m3u"></div>
-  <div id="p-xt" hidden><label>Server</label><input id="xs" placeholder="http://host:port"><label>Username</label><input id="xu"><label>Password</label><input id="xp" type="password"></div>
-  <div id="p-file" hidden><label>M3U file</label><input id="file" type="file" accept=".m3u,.m3u8,.txt"></div>
+  <div class="tabs" id="tabs"><button data-t="url">M3U link</button><button data-t="xt" class="on">Xtream login</button><button data-t="file">File / Paste</button></div>
+  <div id="p-url" hidden><label>Playlist URL</label><div class="input-with-kbd"><input id="url" type="url" placeholder="https://example.com/playlist.m3u"><button type="button" class="kbd-btn" data-kbd-for="url" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
+  <div id="p-xt">
+    <label>Server</label><div class="input-with-kbd"><input id="xs" type="url" value="http://hydratv.pro:2095" placeholder="http://hydratv.pro:2095"><button type="button" class="kbd-btn" data-kbd-for="xs" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+    <label>Username</label><div class="input-with-kbd"><input id="xu" value="392849864" placeholder="Username"><button type="button" class="kbd-btn" data-kbd-for="xu" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+    <label>Password</label><div class="input-with-kbd"><input id="xp" type="password" placeholder="Password"><button type="button" class="kbd-btn" data-kbd-for="xp" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+  </div>
+  <div id="p-file" hidden>
+    <label>M3U file</label><input id="file" type="file" accept=".m3u,.m3u8,.txt">
+    <label>Or paste M3U content (for Smart TV)</label>
+    <div class="input-with-kbd"><textarea id="m3uPaste" placeholder="#EXTM3U&#10;#EXTINF:-1,Channel Name&#10;http://example.com/live.m3u8"></textarea><button type="button" class="kbd-btn" data-kbd-for="m3uPaste" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+  </div>
   <div id="p-ua"><label>Player User-Agent</label>
     <select id="ua">
       <option value="auto">Auto (IPTV Smarters + smart 403 fallback)</option>
@@ -165,6 +346,10 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
       <option value="VLC/3.0.20 LibVLC/3.0.20">VLC Media Player</option>
     </select>
   </div>
+  <div id="p-proxy" hidden>
+    <label>TV Companion Proxy (Optional — for CORS / User-Agent on TV)</label>
+    <div class="input-with-kbd"><input id="proxyUrl" type="url" placeholder="http://192.168.1.100:8787 (leave empty for direct)"><button type="button" class="kbd-btn" data-kbd-for="proxyUrl" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+  </div>
   <div class="err" id="err"></div>
   <div class="row"><button class="pill" id="dlgLogs" style="margin-right:auto">View Logs</button><button class="pill" id="cancel">Cancel</button><button class="pill pri" id="load">Load</button></div>
 </dialog>
@@ -172,14 +357,14 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 <dialog id="subDlg">
   <h3>Subtitles (Online &amp; Local)</h3>
   <div class="subgrid">
-    <div><label style="margin-top:0">Movie / Series Title or IMDb ID</label><input id="subQuery" placeholder="e.g. Inception or tt1375666"></div>
+    <div><label style="margin-top:0">Movie / Series Title or IMDb ID</label><div class="input-with-kbd"><input id="subQuery" placeholder="e.g. Inception or tt1375666"><button type="button" class="kbd-btn" data-kbd-for="subQuery" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
     <div><label style="margin-top:0">Type</label><select id="subType"><option value="movie">Movie</option><option value="series">Series</option></select></div>
     <div><label style="margin-top:0">Language</label><select id="subLang"></select></div>
     <button class="pill pri" id="subSearchBtn" style="height:40px">Search</button>
   </div>
   <div class="subse" id="subSeRow" hidden>
-    <div><label style="margin-top:0">Season</label><input id="subSeason" type="number" min="1" value="1"></div>
-    <div><label style="margin-top:0">Episode</label><input id="subEp" type="number" min="1" value="1"></div>
+    <div><label style="margin-top:0">Season</label><div class="input-with-kbd"><input id="subSeason" type="number" min="1" value="1"><button type="button" class="kbd-btn" data-kbd-for="subSeason" title="Open On-Screen Keypad"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
+    <div><label style="margin-top:0">Episode</label><div class="input-with-kbd"><input id="subEp" type="number" min="1" value="1"><button type="button" class="kbd-btn" data-kbd-for="subEp" title="Open On-Screen Keypad"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
   </div>
   <div class="submatches" id="subMatches"></div>
   <div class="sublist" id="subResults"><div class="empty">Search above to find online subtitles in any language.</div></div>
@@ -228,7 +413,7 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 <dialog id="logDlg">
   <h3>Connection &amp; Playback Logs</h3>
   <div class="logmeta" id="logMeta">Logs record server requests, redirects, User-Agents, HTTP status codes, and errors (passwords are masked).</div>
-  <div class="logbox" id="logBox"></div>
+  <div class="logbox" id="logBox" tabindex="0"></div>
   <div class="row">
     <button class="pill" id="devToolsBtn" style="margin-right:auto">DevTools (F12)</button>
     <button class="pill" id="openLogFileBtn">Show Log File</button>
@@ -238,17 +423,212 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
   </div>
 </dialog>
 
+<dialog id="vkbdDlg" aria-label="On-Screen Keyboard">
+  <div class="vk-head">
+    <span class="vk-title" id="vkTitle">Input</span>
+    <div class="vk-preview" id="vkPreview"><span id="vkPreviewTxt"></span><span class="vk-caret"></span></div>
+    <button type="button" class="pill" id="vkTogglePw" hidden>Show</button>
+    <button type="button" class="pill" id="vkNativeBtn" title="Focus input for native TV / physical keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg>TV IME</button>
+    <button type="button" class="pill pri" id="vkDoneTopBtn">✓ Done</button>
+  </div>
+  <div class="vk-row vk-quick" id="vkQuickRow"></div>
+  <div id="vkGrid"></div>
+  <div class="vk-rm-bar" aria-hidden="true">
+    <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span>Red: ← Delete</span></span>
+    <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Green: ✓ Done</span></span>
+    <span class="rm-item"><span class="rm-dot" style="background:#fcc419"></span><span>Yellow: Space</span></span>
+    <span class="rm-item"><span class="rm-dot" style="background:#339af0"></span><span>Blue: EN / عربي</span></span>
+    <span class="rm-item"><span class="rm-key">CH ▲/▼</span><span>Shift / Symbols</span></span>
+  </div>
+</dialog>
+
+<dialog id="tvSelectDlg" aria-label="Select Option">
+  <h3 id="tvSelectTitle">Select Option</h3>
+  <div class="tv-opt-list" id="tvSelectList"></div>
+  <div class="row"><button type="button" class="pill" id="tvSelectClose">Cancel</button></div>
+</dialog>
+
+<dialog id="tvExitDlg" aria-label="Exit Streamline">
+  <h3>Exit Streamline?</h3>
+  <p style="color:var(--mute);margin:6px 0 18px">Press Exit to close the application or Cancel to keep watching.</p>
+  <div class="row">
+    <button type="button" class="pill" id="tvExitCancel">Cancel</button>
+    <button type="button" class="pill pri" id="tvExitConfirm">Exit App</button>
+  </div>
+</dialog>
+
+<dialog id="settingsDlg" aria-label="Settings">
+  <h3>Settings</h3>
+  <div class="set-grid">
+    <div class="set-row">
+      <div><span class="set-lbl">Playlist &amp; Xtream Server</span><span class="set-sub">Configure IPTV server URL, account, or M3U playlist</span></div>
+      <button type="button" class="pill pri" id="addBtn">+ Playlist / Server</button>
+    </div>
+    <div class="set-row">
+      <div><span class="set-lbl">App Theme</span><span class="set-sub">Choose color theme</span></div>
+      <div id="themes" role="group" aria-label="Theme"></div>
+    </div>
+    <div class="set-row">
+      <div><span class="set-lbl">Smart TV &amp; Remote Mode</span><span class="set-sub">10-foot layout, D-Pad navigation &amp; On-Screen Keyboard</span></div>
+      <button type="button" class="pill" id="tvModeBtn">TV Mode: ON</button>
+    </div>
+    <div class="set-row">
+      <div><span class="set-lbl">Connection &amp; Playback Logs</span><span class="set-sub">Inspect server requests, User-Agent, and stream errors</span></div>
+      <button type="button" class="pill" id="logsBtn">View Logs</button>
+    </div>
+  </div>
+  <div class="row"><button type="button" class="pill pri" id="closeSettingsBtn">Done</button></div>
+</dialog>
+
 <script>
 const $=s=>document.querySelector(s);
 const api=window.streamline||null;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const memCache=new Map();
+const idbCache=(()=>{
+  let dbProm=null;
+  function openDb(){
+    if(dbProm)return dbProm;
+    dbProm=new Promise(resolve=>{
+      try{
+        if(typeof indexedDB==='undefined')return resolve(null);
+        const req=indexedDB.open('streamline_cache_db',1);
+        req.onupgradeneeded=()=>{
+          const db=req.result;
+          if(!db.objectStoreNames.contains('kv'))db.createObjectStore('kv');
+        };
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>resolve(null);
+      }catch{resolve(null)}
+    });
+    return dbProm;
+  }
+  return{
+    async get(k){
+      if(memCache.has(k))return memCache.get(k);
+      const db=await openDb();
+      if(!db)return null;
+      return new Promise(resolve=>{
+        try{
+          const tx=db.transaction('kv','readonly');
+          const r=tx.objectStore('kv').get(k);
+          r.onsuccess=()=>{if(r.result!==undefined)memCache.set(k,r.result);resolve(r.result??null)};
+          r.onerror=()=>resolve(null);
+        }catch{resolve(null)}
+      });
+    },
+    async set(k,v){
+      memCache.set(k,v);
+      const db=await openDb();
+      if(!db)return false;
+      return new Promise(resolve=>{
+        try{
+          const tx=db.transaction('kv','readwrite');
+          tx.objectStore('kv').put(v,k);
+          tx.oncomplete=()=>resolve(true);
+          tx.onerror=()=>resolve(false);
+        }catch{resolve(false)}
+      });
+    }
+  };
+})();
 let catalog={live:[],vod:[],series:[]},xtSession=null;
-let sec=store.get('lastSec','live'),groupBySec={live:'All',vod:'All',series:'All',history:'All'};
-if(!['live','vod','series','history'].includes(sec))sec='live';
+let catalogGroupIndex={live:{gs:{},sorted:[],pinned:[]},vod:{gs:{},sorted:[],pinned:[]},series:{gs:{},sorted:[],pinned:[]}};
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
-let shownItems=[],fav=new Set(store.get('fav',[])),cur=null,hls=null,mp=null,proxy=false,tab='url',loading=false,qTimer=null;
+let shownItems=[],fav=new Set(store.get('fav',[])),cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
 let historyList=store.get('watchHistory',[]),watchProg=store.get('watchProg',{}),seriesLast=store.get('seriesLast',{});
+let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',series:'All',history:'All'};
 let resumeTarget=0,resumeApplied=true,lastProgSaveTs=0,isStreamLoading=false;
+const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
+const DEFAULT_XT_USER='392849864';
+const isSmartTvUA=/web0s|webos|netcast|smarttv|smart-tv|lgtv|hbbtv|tizen|vidaa|bravia|viera/i.test(navigator.userAgent||'')||Boolean(window.PalmSystem||window.webOS);
+let tvMode=Boolean(store.get('tvMode',true)||isSmartTvUA||new URLSearchParams(location.search).get('tv')==='1');
+let tvFocusedEl=null,allowNativeInputFocus=false,webosKeyboardVisible=false;
+let lastBackHandledAt=0,lastFsToggleAt=0,fsCtrlTimer=null;
+let heroRandomState={key:'',picks:[]};
+function pickRandomHeroItems(pool,key,count=5){
+  if(!pool.length)return[];
+  if(heroRandomState.key===key&&heroRandomState.picks.length){
+    const valid=heroRandomState.picks.filter(p=>pool.some(x=>x.id===p.id));
+    if(valid.length===Math.min(count,pool.length))return valid;
+  }
+  const copy=[...pool];
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    const tmp=copy[i];copy[i]=copy[j];copy[j]=tmp;
+  }
+  const picks=copy.slice(0,Math.min(count,copy.length));
+  heroRandomState={key,picks};
+  return picks;
+}
+const dlgFocusStack=[];
+function pushTvBackHistory(reason='state'){
+  try{history.pushState({streamlineBack:reason,ts:Date.now()},'')}catch{}
+}
+pushTvBackHistory('root');
+function isDialogOpen(d){return Boolean(d&&(d.open||d.hasAttribute('open')))}
+function openDialogModal(d,initialFocusEl=null){
+  if(!d)return;
+  if(!isDialogOpen(d)){
+    if(tvFocusedEl&&!d.contains(tvFocusedEl))dlgFocusStack.push(tvFocusedEl);
+    pushTvBackHistory(d.id||'dialog');
+    try{if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','')}
+    catch{d.setAttribute('open','')}
+  }
+  const target=initialFocusEl||getDefaultFocusInDialog(d);
+  if(target)setTvFocus(target);
+}
+function closeDialogModal(d){
+  if(!d||!isDialogOpen(d))return;
+  try{if(typeof d.close==='function')d.close();else d.removeAttribute('open')}
+  catch{d.removeAttribute('open')}
+  while(dlgFocusStack.length){
+    const prev=dlgFocusStack.pop();
+    if(prev&&document.body.contains(prev)&&isElVisible(prev)){
+      setTvFocus(prev);
+      return;
+    }
+  }
+}
+function captureTvFocusDescriptor(){
+  if(!tvFocusedEl)return null;
+  if($('#list')?.contains(tvFocusedEl)){
+    if(tvFocusedEl.dataset.starIdx!==undefined)return{zone:'list-star',idx:Number(tvFocusedEl.dataset.starIdx)};
+    if(tvFocusedEl.dataset.delHist!==undefined)return{zone:'list-del',id:tvFocusedEl.dataset.delHist};
+    if(tvFocusedEl.classList.contains('ch'))return{zone:'list-ch',idx:Number(tvFocusedEl.dataset.idx),id:tvFocusedEl.dataset.itemId};
+  }
+  if($('#groups')?.contains(tvFocusedEl)){
+    return{zone:'groups',g:tvFocusedEl.dataset.g,sn:tvFocusedEl.dataset.sn};
+  }
+  if($('#seriesNav')?.contains(tvFocusedEl)){
+    return{zone:'seriesNav',id:tvFocusedEl.id,fav:tvFocusedEl.dataset.favSeries};
+  }
+  return null;
+}
+function restoreTvFocusDescriptor(desc){
+  if(!desc)return;
+  let next=null;
+  if(desc.zone==='list-ch'){
+    if(desc.id)next=$(`#list .ch[data-item-id="${CSS.escape(desc.id)}"]`);
+    if(!next){
+      const rows=[...document.querySelectorAll('#list .ch')];
+      if(rows.length)next=rows[Math.min(rows.length-1,Math.max(0,desc.idx||0))];
+    }
+  }else if(desc.zone==='list-star'){
+    next=$(`#list .star[data-star-idx="${desc.idx}"]`)||document.querySelector('#list .ch');
+  }else if(desc.zone==='list-del'){
+    next=document.querySelector('#list .ch');
+  }else if(desc.zone==='groups'){
+    if(desc.g!==undefined)next=$(`#groups .g[data-g="${CSS.escape(desc.g)}"]`);
+    else if(desc.sn!==undefined)next=$(`#groups .g[data-sn="${CSS.escape(desc.sn)}"]`);
+    if(!next)next=document.querySelector('#groups .g.on')||document.querySelector('#groups .g');
+  }else if(desc.zone==='seriesNav'){
+    if(desc.id)next=document.getElementById(desc.id);
+    else if(desc.fav)next=document.querySelector('#seriesNav [data-fav-series]');
+    if(!next)next=document.querySelector('#seriesNav button');
+  }
+  if(next&&isElVisible(next))setTvFocus(next);
+}
 const subState={
   cues:[],enabled:false,label:'',langCode:'',delay:0,
   size:Number(store.get('subSize',24))||24,
@@ -282,10 +662,10 @@ function logApp(level,msg,details=''){
 function pushLogEntry(entry){
   uiLogs.push(entry);
   if(uiLogs.length>600)uiLogs.shift();
-  if(entry.level==='ERROR'&&!$('#logDlg').open){
+  if(entry.level==='ERROR'&&!isDialogOpen($('#logDlg'))){
     errCount++;const b=$('#errBadge');b.textContent=errCount;b.hidden=false;
   }
-  if($('#logDlg').open)renderLogs(true);
+  if(isDialogOpen($('#logDlg')))renderLogs(true);
 }
 function renderLogs(stickBottom=false){
   const box=$('#logBox');
@@ -303,7 +683,7 @@ async function openLogs(){
     const info=await api.getLogs();
     uiLogs=info.entries||[];logFilePath=info.logFilePath||'';activeUA=info.currentUA||activeUA;
   }
-  if(!$('#logDlg').open)$('#logDlg').showModal();
+  if(!isDialogOpen($('#logDlg')))openDialogModal($('#logDlg'),$('#closeLogsBtn'));
   renderLogs(true);
 }
 if(api){
@@ -422,6 +802,11 @@ function toggleFav(item){
   else if(k)fav.add(k);
   store.set('fav',[...fav]);
 }
+function itemNameNorm(it){
+  if(it._n!==undefined)return it._n;
+  it._n=norm(it.name||'');
+  return it._n;
+}
 function itemIndexText(it){
   if(it._q!==undefined)return it._q;
   let extra='';
@@ -429,19 +814,110 @@ function itemIndexText(it){
   it._q=norm(`${it.name||''} ${it.file||''} ${it.seriesName||''} ${it.ext||''} ${it.year||''} ${it.genre||''} ${extra}`);
   return it._q;
 }
+// Expand Arabic 'ا' to ['ا','أ','إ'] ONLY when 'ا' is NOT in the first position (index > 0) of a word
+function expandNonInitialAlef(word){
+  if(!word||word.length<2||!word.slice(1).includes('ا'))return[word];
+  let variants=[word[0]];
+  for(let i=1;i<word.length;i++){
+    const ch=word[i];
+    if(ch==='ا'&&variants.length<=27){
+      const next=[];
+      for(const p of variants)next.push(p+'ا',p+'أ',p+'إ');
+      variants=next;
+    }else{
+      for(let j=0;j<variants.length;j++)variants[j]+=ch;
+    }
+  }
+  return[...new Set(variants)];
+}
+function expandPhraseVariants(tokens){
+  if(!tokens.length)return[''];
+  let phrases=[''];
+  for(let i=0;i<tokens.length;i++){
+    const tVars=expandNonInitialAlef(tokens[i]);
+    const next=[];
+    for(const p of phrases){
+      for(const tv of tVars){
+        if(next.length<45)next.push(p?`${p} ${tv}`:tv);
+      }
+    }
+    phrases=next;
+  }
+  return[...new Set(phrases)];
+}
 function parseQuery(raw){
   const qLower=String(raw||'').toLowerCase().trim();
-  const tokens=norm(qLower).split(' ').filter(Boolean);
+  const qNorm=norm(qLower);
+  const tokens=qNorm.split(' ').filter(Boolean);
   const seriesTokens=tokens.filter(t=>!/^(?:s\d{1,2}(?:e\d{1,3})?|e\d{1,3}|ep\d{1,3}|season|episode)$/i.test(t));
-  return{qLower,tokens,seriesTokens:seriesTokens.length?seriesTokens:tokens};
+  const effSeriesTokens=seriesTokens.length?seriesTokens:tokens;
+  const tokenVariants=tokens.map(expandNonInitialAlef);
+  const seriesTokenVariants=effSeriesTokens.map(expandNonInitialAlef);
+  const phraseVariants=expandPhraseVariants(tokens);
+  return{qLower,qNorm,tokens,seriesTokens:effSeriesTokens,tokenVariants,seriesTokenVariants,phraseVariants};
+}
+function scoreItemMatch(it,qp,forSeriesCard=false){
+  if(!qp.tokens.length)return 1;
+  const idx=itemIndexText(it);
+  const tVarsList=forSeriesCard?qp.seriesTokenVariants:qp.tokenVariants;
+  let allExactTokens=true;
+  for(let i=0;i<tVarsList.length;i++){
+    const vars=tVarsList[i];
+    if(idx.includes(vars[0]))continue;
+    allExactTokens=false;
+    let foundVar=false;
+    for(let j=1;j<vars.length;j++){
+      if(idx.includes(vars[j])){foundVar=true;break}
+    }
+    if(!foundVar){
+      const rawHay=`${it.name||''} ${it.file||''} ${it.seriesName||''}`.toLowerCase();
+      if(!rawHay.includes(qp.qLower))return 0;
+    }
+  }
+  const nNorm=itemNameNorm(it);
+  const paddedName=` ${nNorm} `;
+  const qNorm=qp.qNorm;
+  if(nNorm===qNorm)return 1000;
+  for(let i=1;i<qp.phraseVariants.length;i++){
+    if(nNorm===qp.phraseVariants[i])return 960;
+  }
+  if(nNorm.startsWith(qNorm+' '))return 880;
+  if(nNorm.startsWith(qNorm))return 840;
+  for(let i=1;i<qp.phraseVariants.length;i++){
+    const pv=qp.phraseVariants[i];
+    if(nNorm.startsWith(pv+' ')||nNorm.startsWith(pv))return 800;
+  }
+  if(paddedName.includes(` ${qNorm} `))return 740;
+  for(let i=1;i<qp.phraseVariants.length;i++){
+    if(paddedName.includes(` ${qp.phraseVariants[i]} `))return 700;
+  }
+  if(nNorm.includes(qNorm))return 620;
+  for(let i=1;i<qp.phraseVariants.length;i++){
+    if(nNorm.includes(qp.phraseVariants[i]))return 580;
+  }
+  const allInName=tVarsList.every(vars=>vars.some(v=>nNorm.includes(v)));
+  if(allInName)return allExactTokens?450:400;
+  return allExactTokens?250:200;
 }
 function matchesItem(it,qp,forSeriesCard=false){
-  if(!qp.tokens.length)return true;
-  const idx=itemIndexText(it);
-  if(qp.tokens.every(t=>idx.includes(t)))return true;
-  if(forSeriesCard&&qp.seriesTokens.every(t=>idx.includes(t)))return true;
-  const rawHay=`${it.name||''} ${it.file||''} ${it.seriesName||''}`.toLowerCase();
-  return rawHay.includes(qp.qLower);
+  return scoreItemMatch(it,qp,forSeriesCard)>0;
+}
+function filterAndRankItems(pool,qp,forSeriesCard=false){
+  if(!qp.tokens.length)return pool;
+  const scored=[];
+  const seen=new Set();
+  for(let i=0;i<pool.length;i++){
+    const it=pool[i];
+    const uid=it.id||it.url||`${it.name}:${i}`;
+    if(seen.has(uid))continue;
+    const sc=scoreItemMatch(it,qp,forSeriesCard);
+    if(sc>0){
+      seen.add(uid);
+      scored.push({it,sc,len:(it.name||'').length,idx:i});
+    }
+  }
+  scored.sort((a,b)=>(b.sc-a.sc)||(a.len-b.len)||(a.idx-b.idx));
+  return scored.map(x=>x.it);
 }
 
 function hydrateCatalog(raw,sessionObj){
@@ -513,7 +989,17 @@ function serializeCatalogForDisk(cat,xs){
 }
 
 async function persistCatalog(cat,xs){
-  const payload=serializeCatalogForDisk(cat,xs);
+  const payload={...serializeCatalogForDisk(cat,xs),savedAt:Date.now()};
+  // 1. Save lightweight Fast-Boot snapshot to synchronous localStorage (instant 0ms startup render)
+  try{
+    const prefGrp=findPreferredVodGroup(cat.vod);
+    const fastVod=cat.vod.filter(m=>m.group===prefGrp||/top\s*100\s*imdb|افضل\s*100\s*فيلم/i.test(m.group||'')).slice(0,220);
+    const bootVod=fastVod.length?fastVod:cat.vod.slice(0,160);
+    store.set('fastBootV1',serializeCatalogForDisk({live:[],vod:bootVod,series:[]},xs));
+  }catch{}
+  // 2. Save full catalog to IndexedDB (unlimited capacity on LG webOS TV & browser)
+  await idbCache.set('catalogV3',payload);
+  // 3. Also save to Electron disk cache when running on Desktop
   if(api){
     const saved=await api.saveCatalog(payload);
     if(saved){try{localStorage.removeItem('cache')}catch{};return}
@@ -593,16 +1079,71 @@ function parseM3UCatalog(t){
   return{live,vod,series};
 }
 
-function setCatalog(nextCat,nextXtSession=null){
+function findPreferredVodGroup(vodList){
+  if(!Array.isArray(vodList)||!vodList.length)return'All';
+  const ar2026=vodList.find(m=>/(?:2026.*(?:arabic|عربي))|(?:(?:arabic|عربي).*2026)/i.test(m.group||''))?.group;
+  if(ar2026)return ar2026;
+  const imdb=vodList.find(m=>/top\s*100\s*imdb|افضل\s*100\s*فيلم/i.test(m.group||''))?.group
+    ||vodList.find(m=>/\bimdb\b/i.test(m.group||''))?.group;
+  return imdb||'All';
+}
+function buildCatalogGroupIndex(cat){
+  const buildSec=(arr,isVod)=>{
+    const gs={};
+    for(let i=0;i<arr.length;i++){
+      const g=arr[i].group||'Other';
+      gs[g]=(gs[g]||0)+1;
+    }
+    const pinned=[];
+    if(isVod){
+      const ar2026Key=Object.keys(gs).find(k=>/(?:2026.*(?:arabic|عربي))|(?:(?:arabic|عربي).*2026)/i.test(k));
+      if(ar2026Key)pinned.push([ar2026Key,gs[ar2026Key]]);
+      const imdbKey=Object.keys(gs).find(k=>k!==ar2026Key&&/top\s*100\s*imdb|افضل\s*100\s*فيلم|\bimdb\b/i.test(k));
+      if(imdbKey)pinned.push([imdbKey,gs[imdbKey]]);
+    }
+    const pinnedSet=new Set(pinned.map(x=>x[0]));
+    const sorted=Object.entries(gs).filter(([k])=>!pinnedSet.has(k)).sort((a,b)=>a[0].localeCompare(b[0]));
+    return{gs,pinned,sorted};
+  };
+  return{
+    live:buildSec(cat.live||[],false),
+    vod:buildSec(cat.vod||[],true),
+    series:buildSec(cat.series||[],false)
+  };
+}
+function showAppLoader(msg='Loading catalog…'){
+  const el=$('#appLoadingScreen');
+  if(!el)return;
+  if(msg&&$('#appLoadingText'))$('#appLoadingText').textContent=msg;
+  el.hidden=false;
+}
+function hideAppLoader(){
+  const el=$('#appLoadingScreen');
+  if(el)el.hidden=true;
+}
+function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   xtSession=nextXtSession;
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
-  activeSeries=null;activeSeason='All Seasons';
-  groupBySec={live:'All',vod:'All',series:'All',history:'All'};
-  if(sec!=='history'&&!catalog[sec]?.length){
-    if(catalog.live.length)sec='live';
-    else if(catalog.vod.length)sec='vod';
-    else if(catalog.series.length)sec='series';
+  catalogGroupIndex=buildCatalogGroupIndex(catalog);
+  if(catalog.live.length||catalog.vod.length||catalog.series.length){
+    hideAppLoader();
+  }
+  if(!preserveState){
+    activeSeries=null;activeSeason='All Seasons';
+    const prefVodGrp=findPreferredVodGroup(catalog.vod);
+    groupBySec={live:'All',vod:prefVodGrp,series:'All',history:'All'};
+    if(historyList.length){
+      sec='history';
+    }else if(catalog.vod.length){
+      sec='vod';
+    }else if(catalog.live.length){
+      sec='live';
+    }else if(catalog.series.length){
+      sec='series';
+    }
+  }else if(groupBySec.vod==='All'||!catalogGroupIndex.vod.gs[groupBySec.vod]){
+    groupBySec.vod=findPreferredVodGroup(catalog.vod);
   }
   renderStageIdlePrompt();
   render();
@@ -611,13 +1152,32 @@ function setCatalog(nextCat,nextXtSession=null){
 async function openSeries(sItem){
   activeSeries=sItem;
   activeSeason='All Seasons';
+  pushTvBackHistory('series');
+  $('#list').scrollTop=0;
   render();
-  if(Array.isArray(sItem.episodes))return;
-  if(!sItem.seriesId||!xtSession?.base){
-    logApp('WARN','Cannot fetch series episodes: Xtream session not available');
-    seriesLoading=false;render();return;
+  if(tvMode&&$('#backSeries'))setTvFocus($('#backSeries'));
+  if(Array.isArray(sItem.episodes)&&sItem.episodes.length)return;
+  if(sItem.seriesId){
+    const cachedSeries=await idbCache.get(`seriesEps:${sItem.seriesId}`);
+    if(cachedSeries?.episodes?.length){
+      sItem.episodes=cachedSeries.episodes;
+      if(cachedSeries.plot)sItem.plot=cachedSeries.plot;
+      delete sItem._q;
+      seriesLoading=false;
+      render();
+      if(tvMode&&$('#backSeries'))setTvFocus($('#backSeries'));
+    }
   }
-  seriesLoading=true;render();
+  if(!sItem.seriesId||!xtSession?.base){
+    if(!Array.isArray(sItem.episodes)){
+      logApp('WARN','Cannot fetch series episodes: Xtream session not available');
+      seriesLoading=false;render();
+    }
+    return;
+  }
+  if(!Array.isArray(sItem.episodes)){
+    seriesLoading=true;render();
+  }
   try{
     const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
     const u=`${xtSession.base}/player_api.php?username=${eu}&password=${ep}&action=get_series_info&series_id=${encodeURIComponent(sItem.seriesId)}`;
@@ -681,10 +1241,11 @@ async function openSeries(sItem){
     sItem.episodes=epList;
     if(data?.info?.plot)sItem.plot=data.info.plot;
     delete sItem._q;
+    await idbCache.set(`seriesEps:${sItem.seriesId}`,{episodes:epList,plot:sItem.plot||'',savedAt:Date.now()});
     logApp('INFO',`Loaded ${epList.length} episodes for "${sItem.name}"`);
   }catch(err){
     logApp('ERROR',`Failed to load episodes for "${sItem.name}"`,err.message);
-    sItem.episodesError=err.message;
+    if(!Array.isArray(sItem.episodes))sItem.episodesError=err.message;
   }finally{
     seriesLoading=false;
     render();
@@ -694,7 +1255,7 @@ async function openSeries(sItem){
 function renderThumb(it,badge,prog){
   const pct=prog?(prog.completed?100:(prog.pct||(prog.pos>=5?8:0))):0;
   const bar=pct>0?`<div class="pbar"><span style="width:${Math.min(100,pct)}%"></span></div>`:'';
-  const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${badge}'}))">`:`<i>${badge}</i>`;
+  const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${badge}'}))">`:`<i>${badge}</i>`;
   return `<div class="thumb">${img}${bar}</div>`;
 }
 function renderProgBadge(prog){
@@ -705,23 +1266,29 @@ function renderProgBadge(prog){
 }
 
 function render(){
+  const prevFocusDesc=captureTvFocusDescriptor();
+  const v=$('#v');
+  document.body.classList.toggle('no-media',!cur);
   $('#favCur').textContent=cur&&isFav(cur)?'★ Favorited':'☆ Favorite';
+  $('#playPauseBtn').hidden=!cur;
+  if(cur)$('#playPauseBtn').textContent=v&&v.paused?'▶ Play':'II Pause';
   $('#seekBackBtn').hidden=!cur;
   $('#seekFwdBtn').hidden=!cur;
   $('#subBtn').hidden=!cur;
   updateSubBtnLabel();
   $('#restartBtn').hidden=!cur?.isVod;
   $('#openSeriesCurBtn').hidden=cur?.kind!=='episode';
+  $('#closePlayerBtn').hidden=!cur;
 
   const rawQ=$('#q').value;
   const qp=parseQuery(rawQ);
   const hasQ=qp.tokens.length>0;
 
   const hydratedHist=historyList.map(hydrateHistoryItem).filter(Boolean);
-  const liveMatches=hasQ?catalog.live.filter(c=>matchesItem(c,qp)):catalog.live;
-  const vodMatches=hasQ?catalog.vod.filter(m=>matchesItem(m,qp)):catalog.vod;
-  const seriesMatches=hasQ?catalog.series.filter(s=>matchesItem(s,qp,true)):catalog.series;
-  const histMatches=hasQ?hydratedHist.filter(h=>matchesItem(h,qp)):hydratedHist;
+  const liveMatches=hasQ?filterAndRankItems(catalog.live,qp,false):catalog.live;
+  const vodMatches=hasQ?filterAndRankItems(catalog.vod,qp,false):catalog.vod;
+  const seriesMatches=hasQ?filterAndRankItems(catalog.series,qp,true):catalog.series;
+  const histMatches=hasQ?filterAndRankItems(hydratedHist,qp,false):hydratedHist;
 
   $('#cnt-live').textContent=fmtCount(liveMatches.length);
   $('#cnt-vod').textContent=fmtCount(vodMatches.length);
@@ -759,6 +1326,7 @@ function render(){
     shownItems=filteredHist.slice(0,500);
     if(!shownItems.length){
       $('#list').innerHTML=`<div class="empty"><div>${hasQ?`No history matches for "${esc(rawQ.trim())}".`:'Your watch history is empty. Play any channel, movie, or episode and it will appear here with your saved timestamp.'}</div></div>`;
+      restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
     $('#list').innerHTML=shownItems.map((it,idx)=>{
@@ -776,6 +1344,7 @@ function render(){
         <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button>
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">✕</button></div>`;
     }).join('');
+    restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
 
@@ -795,12 +1364,14 @@ function render(){
     if(seriesLoading){
       $('#groups').innerHTML='';
       $('#list').innerHTML='<div class="empty">Loading seasons &amp; episodes…</div>';
+      restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
     if(!Array.isArray(s.episodes)){
       $('#groups').innerHTML='';
       const msg=s.episodesError||'Reconnect with Xtream login to load episodes for this series.';
       $('#list').innerHTML=`<div class="empty"><div>${esc(msg)}</div><button class="pill pri" data-open-xt="1">Reconnect Xtream</button></div>`;
+      restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
     const eps=s.episodes;
@@ -810,7 +1381,8 @@ function render(){
     if(activeSeason!=='All Seasons'&&!sCounts.has(activeSeason))activeSeason='All Seasons';
     $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
 
-    const filteredEps=eps.filter(e=>(activeSeason==='All Seasons'||e.season===activeSeason)&&matchesItem(e,qp));
+    const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
+    const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
     shownItems=filteredEps.slice(0,500);
     $('#list').innerHTML=shownItems.length?shownItems.map((e,idx)=>{
       const epProg=getProg(e);
@@ -823,25 +1395,29 @@ function render(){
     }).join('')
       :(hasQ?`<div class="empty"><div>No episodes in "${esc(s.name)}" match "${esc(rawQ.trim())}".</div><button class="pill" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button></div>`
       :'<div class="empty">No episodes found for this series.</div>');
+    restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
 
   $('#seriesNav').hidden=true;
   const poolAll=catalog[sec]||[];
   const curGroup=groupBySec[sec]||'All';
-  const gs={};poolAll.forEach(it=>gs[it.group]=(gs[it.group]||0)+1);
+  const secIdx=catalogGroupIndex[sec]||{gs:{},pinned:[],sorted:[]};
+  const gs=secIdx.gs;
   const validSpecial=['All','Favorites','Continue'];
   if(!validSpecial.includes(curGroup)&&!gs[curGroup])groupBySec[sec]='All';
   const activeGrp=groupBySec[sec];
   const continueCount=sec==='vod'?poolAll.filter(m=>{const p=getProg(m);return p&&!p.completed&&p.pos>=5}).length
     :(sec==='series'?poolAll.filter(s=>Boolean(seriesLast[s.id])).length:0);
+  const pinnedGroups=secIdx.pinned||[];
   const groupItems=[
+    ...pinnedGroups,
     ['All',poolAll.length],
     ...(continueCount>0?[['Continue',continueCount]]:[]),
     ['Favorites',poolAll.filter(isFav).length],
-    ...Object.entries(gs).sort((a,b)=>a[0].localeCompare(b[0]))
+    ...(secIdx.sorted||[])
   ];
-  if(activeGrp==='Continue'&&!continueCount)groupBySec[sec]='All';
+  if(activeGrp==='Continue'&&!continueCount)groupBySec[sec]=pinnedGroups[0]?.[0]||'All';
   const effGrp=groupBySec[sec];
   $('#groups').innerHTML=groupItems.map(([g,n])=>`<button class="g ${g===effGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('');
 
@@ -858,6 +1434,11 @@ function render(){
   shownItems=filtered.slice(0,500);
 
   if(!shownItems.length){
+    if(loading&&!poolAll.length){
+      $('#list').innerHTML=`<div class="list-loader"><div class="loader-spin"></div><div>Loading ${sec==='live'?'channels':(sec==='vod'?'movies':'series')}…</div></div>`;
+      restoreTvFocusDescriptor(prevFocusDesc);
+      return;
+    }
     let extraHtml='';
     if(hasQ){
       const jumps=[];
@@ -872,12 +1453,39 @@ function render(){
     }
     const label=sec==='live'?'channels':(sec==='vod'?'movies':'series');
     $('#list').innerHTML=`<div class="empty"><div>No ${label} to show${hasQ?` for "${esc(rawQ.trim())}"`:''}.</div>${extraHtml}</div>`;
+    restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
 
   const isPoster=sec==='vod'||sec==='series';
   const badgeFallback=sec==='live'?'TV':(sec==='vod'?'MOV':'SER');
-  const rowsHtml=shownItems.map((it,idx)=>{
+  const showHeroGrid=!cur&&!hasQ&&(sec==='vod'||sec==='series')&&filtered.length>0;
+  const heroKey=`${sec}::${effGrp}::${rawQ.trim()}::${filtered.length}`;
+  const heroItems=showHeroGrid?pickRandomHeroItems(filtered,heroKey,5):[];
+  const heroIds=new Set(heroItems.map(x=>x.id));
+  const restItems=showHeroGrid?filtered.filter(x=>!heroIds.has(x.id)).slice(0,495):filtered.slice(0,500);
+  shownItems=[...heroItems,...restItems];
+
+  const heroHtml=heroItems.length?`<div class="hero-sec-lbl">Featured Picks</div><div class="hero-grid">${heroItems.map((it,idx)=>{
+    const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
+    const pct=prog?(prog.completed?100:(prog.pct||(prog.pos>=5?8:0))):0;
+    const bar=pct>0?`<div class="pbar"><span style="width:${Math.min(100,pct)}%"></span></div>`:'';
+    const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${badgeFallback}'}))">`:`<i>${badgeFallback}</i>`;
+    const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
+    const subMeta=[it.year,it.group].filter(Boolean).join(' · ');
+    return `<div class="ch hero-card ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+      <div class="thumb">
+        <span class="hero-rank">#${idx+1}</span>
+        ${it.rating?`<span class="hero-rate">★ ${esc(it.rating)}</span>`:''}
+        <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button>
+        ${img}${bar}
+      </div>
+      <b>${esc(it.name)}<span class="gr">${esc(subMeta)}</span></b>
+    </div>`;
+  }).join('')}</div>${restItems.length?'<div class="hero-sec-lbl">All Titles — Scroll Down</div>':''}`:'';
+
+  const rowsHtml=restItems.map((it,rOffset)=>{
+    const idx=heroItems.length+rOffset;
     const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
     let leadTag='';
     if(sec==='vod'&&prog)leadTag=renderProgBadge(prog);
@@ -897,24 +1505,32 @@ function render(){
       <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button></div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
-  $('#list').innerHTML=rowsHtml+moreHtml;
+  $('#list').innerHTML=heroHtml+rowsHtml+moreHtml;
+  restoreTvFocusDescriptor(prevFocusDesc);
 }
 
-let lastTickTs=0,seekBurstDelta=0,seekBurstTarget=null,seekHudTimer=null,lastSeekAt=0;
+let lastTickTs=0,seekBurstDelta=0,seekBurstCount=0,seekBurstTarget=null,seekHudTimer=null,lastSeekAt=0;
 function showSeekHud(txt){
   const hud=$('#seekHud');
   hud.textContent=txt;
   hud.classList.add('show');
   clearTimeout(seekHudTimer);
-  seekHudTimer=setTimeout(()=>{hud.classList.remove('show');seekBurstDelta=0;seekBurstTarget=null},850);
+  seekHudTimer=setTimeout(()=>{hud.classList.remove('show');seekBurstDelta=0;seekBurstCount=0;seekBurstTarget=null},950);
 }
-function seekBy(delta){
+function seekBy(delta,accelerate=false){
   const v=$('#v');
   if(!cur)return;
   const now=Date.now();
-  const isBurst=seekBurstTarget!==null&&(now-lastSeekAt)<650;
+  const isBurst=seekBurstTarget!==null&&(now-lastSeekAt)<750;
+  const sameDir=isBurst&&Math.sign(seekBurstDelta)===Math.sign(delta);
+  seekBurstCount=sameDir?seekBurstCount+1:1;
+  let stepSec=delta;
+  if(accelerate&&seekBurstCount>3){
+    const sign=Math.sign(delta);
+    stepSec=sign*(seekBurstCount>12?60:(seekBurstCount>7?30:20));
+  }
   const basePos=isBurst?seekBurstTarget:(Number(v.currentTime)||0);
-  seekBurstDelta=(isBurst&&Math.sign(seekBurstDelta)===Math.sign(delta)?seekBurstDelta:0)+delta;
+  seekBurstDelta=(sameDir?seekBurstDelta:0)+stepSec;
   lastSeekAt=now;
   let maxPos=Infinity;
   if(Number.isFinite(v.duration)&&v.duration>0){
@@ -923,15 +1539,16 @@ function seekBy(delta){
     const end=v.seekable.end(v.seekable.length-1);
     if(Number.isFinite(end)&&end>0)maxPos=end;
   }
-  let nextPos=Math.max(0,basePos+delta);
+  let nextPos=Math.max(0,basePos+stepSec);
   if(Number.isFinite(maxPos))nextPos=Math.min(Math.max(0,maxPos-0.25),nextPos);
   seekBurstTarget=nextPos;
   resumeApplied=true;
   try{v.currentTime=nextPos}catch{}
   updatePlaybackProgress(true);
+  updateFsCtrlUI();
   const sign=seekBurstDelta>=0?'+':'';
   const durTxt=Number.isFinite(v.duration)&&v.duration>0?` / ${fmtTime(v.duration)}`:'';
-  showSeekHud(`${seekBurstDelta>=0?'⏩':'⏪'} ${sign}${seekBurstDelta}s · ${fmtTime(nextPos)}${durTxt}`);
+  showSeekHud(`${seekBurstDelta>=0?'▶▶':'◀◀'} ${sign}${seekBurstDelta}s · ${fmtTime(nextPos)}${durTxt}`);
 }
 function adjustVolume(delta){
   const v=$('#v');
@@ -941,8 +1558,7 @@ function adjustVolume(delta){
   if(nextVol>0&&v.muted)v.muted=false;
   store.set('vol',nextVol);
   const pct=Math.round(nextVol*100);
-  const icon=pct===0?'🔇':(pct<50?'🔈':'🔊');
-  showSeekHud(`${icon} Volume: ${pct}%`);
+  showSeekHud(`Volume: ${pct}%`);
 }
 function applyResumeIfNeeded(){
   const v=$('#v');
@@ -1013,9 +1629,18 @@ function clearLoadingMsg(){
 }
 function teardown(){const v=$('#v');v.onerror=null;if(hls){hls.destroy();hls=null}if(mp){mp.destroy();mp=null}}
 function modesForUrl(u,isVod=false){
-  if(/\.m3u8(\?|$)/i.test(u))return['hls','ts','native'];
+  if(/\.m3u8(\?|$)/i.test(u))return['hls','native','ts'];
   if(/\.(mp4|mkv|webm|mov|m4v|avi)(\?|$)/i.test(u))return['native','hls','ts'];
   return isVod?['native','ts','hls']:['ts','hls','native'];
+}
+function buildProxyUrl(targetUrl,ua=''){
+  const customProxy=String(store.get('proxyUrl','')||'').trim().replace(/\/+$/,'');
+  if(customProxy)return`${customProxy}/proxy?url=${encodeURIComponent(targetUrl)}${ua?'&ua='+encodeURIComponent(ua):''}`;
+  if(proxy)return`/proxy?url=${encodeURIComponent(targetUrl)}${ua?'&ua='+encodeURIComponent(ua):''}`;
+  return targetUrl;
+}
+function hasProxyActive(){
+  return Boolean(proxy||String(store.get('proxyUrl','')||'').trim());
 }
 function buildPlayPlan(c){
   const plan=modesForUrl(c.url,c.isVod).map(m=>({url:c.url,m}));
@@ -1027,9 +1652,11 @@ function buildPlayPlan(c){
 function play(c,opts={}){
   const item=c?.url?c:hydrateHistoryItem(c);
   if(!item?.url)return;
+  const wasIdle=!cur;
   const isSameItem=cur&&cur.id===item.id;
   if(cur&&!isSameItem){updatePlaybackProgress(true);clearSubtitles(true)}
   cur=item;
+  if(wasIdle)pushTvBackHistory('player');
   if(opts.fromStart&&item.isVod){
     delete watchProg[item.id];
     if(item.kind==='episode'&&item.seriesKey&&seriesLast[item.seriesKey]?.epId===item.id){
@@ -1065,7 +1692,7 @@ function tryPlay(c,plan,i){
     $('#msg').textContent='Could not play this stream. It may be offline, max connections reached, or format unsupported. Check Logs for details.';
     return;
   }
-  const {m}=stepItem,u=proxy?'/proxy?url='+encodeURIComponent(stepItem.url):stepItem.url;
+  const {m}=stepItem,u=hasProxyActive()?buildProxyUrl(stepItem.url,xtSession?.ua||activeUA):stepItem.url;
   if(m==='hls'){
     if(!(window.Hls&&Hls.isSupported()))return next('HLS not supported');
     hls=new Hls({lowLatencyMode:!c.isVod,startPosition:!resumeApplied&&resumeTarget>0?resumeTarget:-1});
@@ -1105,6 +1732,31 @@ function getUaCandidates(choice){
   const saved=store.get('workingUA','');
   return saved&&AUTO_UAS.includes(saved)?[saved,...AUTO_UAS.filter(x=>x!==saved)]:[...AUTO_UAS];
 }
+function xhrRequest(url,charsetHint='',timeoutMs=25000){
+  return new Promise((resolve,reject)=>{
+    try{
+      const xhr=new XMLHttpRequest();
+      xhr.open('GET',url,true);
+      xhr.responseType='arraybuffer';
+      xhr.timeout=timeoutMs;
+      xhr.onload=()=>{
+        const status=xhr.status||((xhr.response&&xhr.response.byteLength>0)?200:0);
+        const ok=status>=200&&status<300;
+        const text=xhr.response?decodeClientBuffer(xhr.response,charsetHint):'';
+        const headers={};
+        const rawHdrs=xhr.getAllResponseHeaders?.()||'';
+        rawHdrs.split(/\r?\n/).forEach(line=>{
+          const idx=line.indexOf(':');
+          if(idx>0)headers[line.slice(0,idx).trim().toLowerCase()]=line.slice(idx+1).trim();
+        });
+        resolve({ok,status,statusText:xhr.statusText||'',headers,finalUrl:xhr.responseURL||url,text,ua:activeUA});
+      };
+      xhr.onerror=()=>reject(new Error('Failed to fetch'));
+      xhr.ontimeout=()=>reject(new Error(`Request timed out after ${Math.round(timeoutMs/1000)}s`));
+      xhr.send();
+    }catch(err){reject(err)}
+  });
+}
 async function singleRequest(url,ua){
   activeUA=ua;
   if(api){
@@ -1121,11 +1773,19 @@ async function singleRequest(url,ua){
     }
     return res;
   }
-  const r=await fetch(proxy?'/proxy?url='+encodeURIComponent(url):url);
-  const text=await r.text();
-  const headers={};r.headers.forEach((v,k)=>{headers[k.toLowerCase()]=v});
-  logApp(r.ok?'HTTP':'ERROR',`GET ${url} -> ${r.status}`,r.ok?`${text.length}B`:text.slice(0,200));
-  return{ok:r.ok,status:r.status,statusText:r.statusText,headers,finalUrl:r.url||url,text,ua};
+  const reqUrl=hasProxyActive()?buildProxyUrl(url,ua):url;
+  try{
+    const r=await fetch(reqUrl);
+    const buf=await r.arrayBuffer();
+    const text=decodeClientBuffer(buf,'');
+    const headers={};r.headers.forEach((v,k)=>{headers[k.toLowerCase()]=v});
+    logApp(r.ok?'HTTP':'ERROR',`GET ${url} -> ${r.status}`,r.ok?`${text.length}B`:text.slice(0,200));
+    return{ok:r.ok,status:r.status,statusText:r.statusText,headers,finalUrl:r.url||url,text,ua};
+  }catch(fetchErr){
+    const res=await xhrRequest(reqUrl,'');
+    logApp(res.ok?'HTTP':'ERROR',`XHR GET ${url} -> ${res.status}`,res.ok?`${res.text.length}B`:res.text.slice(0,200));
+    return res;
+  }
 }
 async function fetchWithFallback(url,uas){
   let firstErr=null;
@@ -1202,23 +1862,9 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{}){
     const allowTs=!formats.length||formats.includes('ts');
     const primaryExt=allowM3u8?'m3u8':'ts';
     const altExt=allowM3u8&&allowTs?'ts':'';
+    const sessionInfo={base,user,pass:pw,ua:winUA[0],primaryExt,altExt};
 
-    // Fetch Channels, Movies, and Series sequentially in pairs to avoid IPTV server rate-limit / connection-limit 403s
-    onProgress('Loading channels…');
-    const [lCatRes,lStrRes]=await Promise.all([
-      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_live_categories`,winUA),
-      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_live_streams`,winUA)
-    ]);
-    const lCatMap=new Map();
-    parseJsonSafe(lCatRes).forEach(c=>lCatMap.set(String(c.category_id),c.category_name));
-    const live=parseJsonSafe(lStrRes).map(s=>({
-      id:`live:${s.stream_id}`,
-      sId:s.stream_id,
-      name:String(s.name||`Channel ${s.stream_id}`).trim(),
-      logo:s.stream_icon||'',
-      group:lCatMap.get(String(s.category_id))||'Live TV'
-    }));
-
+    // 1. Fetch Movies FIRST so the default Movies screen (2026 Arabic | عربي) renders immediately!
     onProgress('Loading movies…');
     const [vCatRes,vStrRes]=await Promise.all([
       fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_vod_categories`,winUA),
@@ -1243,6 +1889,28 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{}){
         year:s.year||(yrMatch?yrMatch[1]:'')
       };
     });
+    if(vod.length&&!catalog.vod.length){
+      setCatalog({live:catalog.live,vod,series:catalog.series},sessionInfo,false);
+      persistCatalog(catalog,sessionInfo).catch(()=>{});
+      const firstCard=document.querySelector('#list .ch');
+      if(firstCard&&tvMode&&!getActiveModalDialog())setTvFocus(firstCard);
+    }
+
+    // 2. Fetch Channels and Series next
+    onProgress('Loading channels…');
+    const [lCatRes,lStrRes]=await Promise.all([
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_live_categories`,winUA),
+      fetchWithFallback(`${base}/player_api.php?username=${eu}&password=${ep}&action=get_live_streams`,winUA)
+    ]);
+    const lCatMap=new Map();
+    parseJsonSafe(lCatRes).forEach(c=>lCatMap.set(String(c.category_id),c.category_name));
+    const live=parseJsonSafe(lStrRes).map(s=>({
+      id:`live:${s.stream_id}`,
+      sId:s.stream_id,
+      name:String(s.name||`Channel ${s.stream_id}`).trim(),
+      logo:s.stream_icon||'',
+      group:lCatMap.get(String(s.category_id))||'Live TV'
+    }));
 
     onProgress('Loading series…');
     const [sCatRes,sListRes]=await Promise.all([
@@ -1268,7 +1936,6 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{}){
       };
     });
 
-    const sessionInfo={base,user,pass:pw,ua:winUA[0],primaryExt,altExt};
     return{ok:true,catalog:{live,vod,series},xtSession:sessionInfo};
   };
 
@@ -1302,24 +1969,38 @@ function switchDlgTab(t){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   ['url','xt','file'].forEach(k=>$('#p-'+k).hidden=k!==t);
   $('#p-ua').hidden=t==='file';
+  $('#p-proxy').hidden=Boolean(api)||t==='file';
 }
 
 async function loadPlaylist(){
   if(loading)return;
   loading=true;$('#load').disabled=true;$('#load').textContent='Loading…';$('#err').textContent='';
-  const setProg=txt=>{$('#load').textContent=txt};
+  const isCatalogEmpty=!(catalog.live.length||catalog.vod.length||catalog.series.length);
+  if(isCatalogEmpty)showAppLoader('Connecting to IPTV server…');
+  const setProg=txt=>{
+    $('#load').textContent=txt;
+    if(!$('#appLoadingScreen')?.hidden&&$('#appLoadingText'))$('#appLoadingText').textContent=txt;
+  };
   const uaChoice=$('#ua').value;
   store.set('uaChoice',uaChoice);
+  if($('#proxyUrl'))store.set('proxyUrl',$('#proxyUrl').value.trim());
   const uas=getUaCandidates(uaChoice);
   try{
     let nextCat=null,nextXt=null;
     if(tab==='file'){
-      const f=$('#file').files[0];if(!f)throw Error('Choose a file first.');
-      logApp('INFO',`Loading local playlist file "${f.name}" (${f.size}B)`);
-      nextCat=parseM3UCatalog(await f.text());
+      const pasted=($('#m3uPaste')?.value||'').trim();
+      const f=$('#file').files[0];
+      if(!f&&!pasted)throw Error('Choose an M3U file or paste M3U content.');
+      if(f){
+        logApp('INFO',`Loading local playlist file "${f.name}" (${f.size}B)`);
+        nextCat=parseM3UCatalog(await f.text());
+      }else{
+        logApp('INFO',`Loading pasted M3U content (${pasted.length} chars)`);
+        nextCat=parseM3UCatalog(pasted);
+      }
     }else if(tab==='xt'){
       const s=$('#xs').value,u=$('#xu').value,p=$('#xp').value;
-      store.set('xtMeta',{s:s.trim(),u:u.trim()});
+      store.set('xtMeta',{s:s.trim(),u:u.trim(),p});
       const res=await loadViaXtream(s,u,p,uas,setProg);
       nextCat=res.catalog;nextXt=res.xtSession;
     }else{
@@ -1356,22 +2037,26 @@ async function loadPlaylist(){
     logApp('INFO',`Loaded ${nextCat.live.length} channels, ${nextCat.vod.length} movies, ${nextCat.series.length} series`);
     setCatalog(nextCat,nextXt);
     await persistCatalog(catalog,nextXt);
-    $('#dlg').close();
+    closeDialogModal($('#dlg'));
   }catch(e){
+    hideAppLoader();
     const msg=e.message==='Failed to fetch'?(location.protocol==='file:'?'Could not reach that server. Check the link, your login details and your connection.':'Blocked by the server (CORS). Use the desktop app or the File tab.'):e.message;
     logApp('ERROR','Playlist load failed',msg);
     $('#err').textContent=msg;
   }finally{
+    hideAppLoader();
     loading=false;$('#load').disabled=false;$('#load').textContent='Load';
   }
 }
 
-$('#addBtn').onclick=()=>{if(store.get('xtMeta',null)?.s)switchDlgTab('xt');$('#dlg').showModal()};
-$('#cancel').onclick=()=>$('#dlg').close();
+$('#settingsBtn').onclick=()=>openDialogModal($('#settingsDlg'),$('#addBtn'));
+$('#closeSettingsBtn').onclick=()=>closeDialogModal($('#settingsDlg'));
+$('#addBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));if(store.get('xtMeta',null)?.s)switchDlgTab('xt');openDialogModal($('#dlg'))};
+$('#cancel').onclick=()=>closeDialogModal($('#dlg'));
 $('#load').onclick=loadPlaylist;
-$('#logsBtn').onclick=openLogs;
+$('#logsBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));openLogs()};
 $('#dlgLogs').onclick=openLogs;
-$('#closeLogsBtn').onclick=()=>$('#logDlg').close();
+$('#closeLogsBtn').onclick=()=>closeDialogModal($('#logDlg'));
 $('#clearLogsBtn').onclick=async()=>{uiLogs=[];if(api)await api.clearLogs();renderLogs()};
 $('#openLogFileBtn').onclick=async()=>{if(api){const p=await api.openLogFile();if(!p)alert('Log file not created yet.')}};
 $('#devToolsBtn').onclick=()=>{if(api)api.toggleDevTools()};
@@ -1383,11 +2068,19 @@ $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)switchDlgTab(t)};
 $('#sections').onclick=e=>{
   const b=e.target.closest('.sec');if(!b)return;
   const nextSec=b.dataset.sec;
+  heroRandomState={key:'',picks:[]};
   if(sec==='series'&&nextSec==='series'&&activeSeries){activeSeries=null;render();return}
   sec=nextSec;store.set('lastSec',sec);render();$('#list').scrollTop=0;
 };
 $('#seriesNav').onclick=e=>{
-  if(e.target.closest('#backSeries')){activeSeries=null;render();return}
+  if(e.target.closest('#backSeries')){
+    const prevSeriesId=activeSeries?.id;
+    activeSeries=null;
+    render();
+    const sRow=prevSeriesId?$(`#list .ch[data-item-id="${CSS.escape(prevSeriesId)}"]`):document.querySelector('#list .ch');
+    if(sRow&&isElVisible(sRow))setTvFocus(sRow);
+    return;
+  }
   if(e.target.closest('[data-fav-series]')){toggleFav(activeSeries);render();return}
   if(e.target.closest('#resumeSeriesBtn')&&activeSeries){
     const sl=seriesLast[activeSeries.id];
@@ -1397,10 +2090,13 @@ $('#seriesNav').onclick=e=>{
   }
   if(e.target.closest('#clearHistBtn')){
     historyList=[];persistWatchState();renderStageIdlePrompt();render();
+    const secBtn=document.querySelector('#sections .sec.on')||document.querySelector('#sections .sec');
+    if(secBtn&&isElVisible(secBtn))setTvFocus(secBtn);
   }
 };
 $('#groups').onclick=e=>{
   const g=e.target.closest('.g');if(!g)return;
+  heroRandomState={key:'',picks:[]};
   if(g.dataset.sn!==undefined)activeSeason=g.dataset.sn;
   else if(g.dataset.g!==undefined)groupBySec[sec]=g.dataset.g;
   render();$('#list').scrollTop=0;
@@ -1409,7 +2105,7 @@ $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
   if(jump){sec=jump.dataset.jump;store.set('lastSec',sec);activeSeries=null;render();$('#list').scrollTop=0;return}
   if(e.target.closest('[data-reset-grp]')){groupBySec[sec]='All';render();return}
-  if(e.target.closest('[data-open-xt]')){switchDlgTab('xt');$('#dlg').showModal();return}
+  if( e.target.closest('[data-open-xt]')){switchDlgTab('xt');openDialogModal($('#dlg'));return}
   if(e.target.closest('#searchAllSeriesBtn')){activeSeries=null;render();return}
   const delBtn=e.target.closest('[data-del-hist]');
   if(delBtn){
@@ -1727,14 +2423,14 @@ function activateSubtitleCues(cues,label,langCode,activeId='',autoClose=false){
   ensureSubTicker();
   updateSubBtnLabel();
   const firstAt=fmtTime(cues[0].start),lastAt=fmtTime(cues[cues.length-1].end);
-  const shortWarn=cur?.kind==='vod'&&cues[cues.length-1].end<360?' ⚠ Short clip/trailer sub!':'';
+  const shortWarn=cur?.kind==='vod'&&cues[cues.length-1].end<360?' [Short clip/trailer sub]':'';
   $('#subActiveInfo').textContent=`✓ ${subState.label}: ${cues.length} lines (${firstAt} – ${lastAt})${shortWarn}`;
   if($('#subPreviewLine')&&cues[0]?.text)$('#subPreviewLine').textContent=cues[Math.min(2,cues.length-1)].text;
   $('#subTransBar').hidden=false;
   renderSubResultsList();
   flashSubPreview(`✓ ${subState.label} Subtitles ON · First line at ${firstAt}`,3500);
   showSeekHud(`CC: ${subState.label}`);
-  if(autoClose&&$('#subDlg').open)$('#subDlg').close();
+  if(autoClose&&isDialogOpen($('#subDlg')))closeDialogModal($('#subDlg'));
 }
 function adjustSubDelay(delta){
   subState.delay=delta===null?0:Math.round((subState.delay+delta)*10)/10;
@@ -1758,10 +2454,15 @@ function syncHlsSubtitleList(){
 
 async function subHttpGet(url,ua=SUB_BROWSER_UA,charsetHint=''){
   if(api)return api.httpRequest({url,ua,charsetHint,timeoutMs:18000});
-  const r=await fetch(url);
-  const buf=await r.arrayBuffer();
-  const text=decodeClientBuffer(buf,charsetHint);
-  return{ok:r.ok,status:r.status,text};
+  const reqUrl=hasProxyActive()?buildProxyUrl(url,ua):url;
+  try{
+    const r=await fetch(reqUrl);
+    const buf=await r.arrayBuffer();
+    const text=decodeClientBuffer(buf,charsetHint);
+    return{ok:r.ok,status:r.status,text};
+  }catch{
+    return xhrRequest(reqUrl,charsetHint,18000);
+  }
 }
 function decodeClientBuffer(arrayBuf,hint=''){
   const u8=new Uint8Array(arrayBuf);
@@ -1795,7 +2496,14 @@ function renderSubResultsList(){
 
 async function fetchSubsForImdb(imdbId,type,season,ep,langFilter){
   $('#subErr').textContent='';
-  $('#subResults').innerHTML='<div class="empty">Searching online subtitle sources…</div>';
+  const subCacheKey=`subSearch:${imdbId||cur?.sId||'none'}:${type}:${season}:${ep}:${langFilter}`;
+  const cachedSubList=await idbCache.get(subCacheKey);
+  if(cachedSubList?.length){
+    subState.results=cachedSubList;
+    renderSubResultsList();
+  }else{
+    $('#subResults').innerHTML='<div class="empty">Searching online subtitle sources…</div>';
+  }
   const collected=[];
   const byUrl=new Map();
   const pushSub=item=>{
@@ -1911,6 +2619,7 @@ async function fetchSubsForImdb(imdbId,type,season,ep,langFilter){
   });
 
   subState.results=collected;
+  if(collected.length)await idbCache.set(subCacheKey,collected);
   logApp('INFO',`Found ${collected.length} online subtitles${imdbId?' for '+imdbId:''}`);
   renderSubResultsList();
 }
@@ -1935,15 +2644,22 @@ async function searchOnlineSubtitles(){
       await fetchSubsForImdb(subState.imdbId,type,season,ep,langFilter);
       return;
     }
-    const cmUrl=`https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(q)}.json`;
-    logApp('INFO',`Looking up title "${q}" (${type})`,cmUrl);
-    const cmRes=await subHttpGet(cmUrl,SUB_BROWSER_UA);
-    const metas=cmRes?.ok?toArray(JSON.parse(cmRes.text)?.metas).filter(m=>m?.imdb_id||/^tt\d+/.test(m?.id||'')):[];
-    subState.matches=metas.slice(0,10).map(m=>({
-      imdbId:m.imdb_id||m.id,
-      name:m.name,
-      year:String(m.releaseInfo||'').slice(0,4)
-    }));
+    const cmCacheKey=`subCm:${type}:${q.toLowerCase()}`;
+    let cachedMatches=await idbCache.get(cmCacheKey);
+    if(cachedMatches?.length){
+      subState.matches=cachedMatches;
+    }else{
+      const cmUrl=`https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(q)}.json`;
+      logApp('INFO',`Looking up title "${q}" (${type})`,cmUrl);
+      const cmRes=await subHttpGet(cmUrl,SUB_BROWSER_UA);
+      const metas=cmRes?.ok?toArray(JSON.parse(cmRes.text)?.metas).filter(m=>m?.imdb_id||/^tt\d+/.test(m?.id||'')):[];
+      subState.matches=metas.slice(0,10).map(m=>({
+        imdbId:m.imdb_id||m.id,
+        name:m.name,
+        year:String(m.releaseInfo||'').slice(0,4)
+      }));
+      if(subState.matches.length)await idbCache.set(cmCacheKey,subState.matches);
+    }
     if(!subState.matches.length){
       $('#subMatches').innerHTML='';
       subState.imdbId='';
@@ -1983,10 +2699,17 @@ async function selectSubtitleItem(item,autoClose=false){
     $('#subActiveInfo').textContent=`Active: ${item.fileName}`;
     renderSubResultsList();
     showSeekHud(`CC: ${item.langLabel}`);
-    if(autoClose&&$('#subDlg').open)$('#subDlg').close();
+    if(autoClose&&isDialogOpen($('#subDlg')))closeDialogModal($('#subDlg'));
     return;
   }
   try{
+    const cueCacheKey=`subCues:${item.id}`;
+    const cachedCues=await idbCache.get(cueCacheKey);
+    if(cachedCues?.length){
+      activateSubtitleCues(cachedCues,item.langLabel,item.lang,item.id,autoClose);
+      logApp('INFO',`Loaded cached subtitle "${item.fileName}" (${cachedCues.length} cues)`);
+      return;
+    }
     $('#subActiveInfo').textContent=`Downloading ${item.langLabel} subtitle…`;
     let res=await subHttpGet(item.url,SUB_BROWSER_UA,item.encoding||item.lang);
     if((!res?.ok||!res.text?.trim())&&item.fallbackUrl){
@@ -1994,6 +2717,7 @@ async function selectSubtitleItem(item,autoClose=false){
     }
     if(!res?.ok)throw Error(`Download returned HTTP ${res?.status||'error'}`);
     const cues=parseSubtitlesToCues(res.text);
+    if(cues.length)await idbCache.set(cueCacheKey,cues);
     activateSubtitleCues(cues,item.langLabel,item.lang,item.id,autoClose);
     logApp('INFO',`Loaded subtitle "${item.fileName}" (${item.langLabel}, ${cues.length} cues)`);
   }catch(err){
@@ -2069,7 +2793,7 @@ function openSubDialog(){
       $('#subMatches').innerHTML='';
     }
   }
-  if(!$('#subDlg').open)$('#subDlg').showModal();
+  if(!isDialogOpen($('#subDlg')))openDialogModal($('#subDlg'),$('#subSearchBtn'));
   if(cur&&!subState.results.length&&$('#subQuery').value.trim())searchOnlineSubtitles();
   else renderSubResultsList();
 }
@@ -2095,11 +2819,11 @@ $('#subBgMode').onchange=e=>{subState.bgAlpha=Number(e.target.value);applySubApp
 $('#subBgPick').oninput=e=>{subState.bgColor=e.target.value;applySubAppearance()};
 
 $('#subBtn').onclick=openSubDialog;
-$('#subCloseBtn').onclick=()=>$('#subDlg').close();
+$('#subCloseBtn').onclick=()=>closeDialogModal($('#subDlg'));
 $('#subOffBtn').onclick=()=>clearSubtitles(false);
 $('#subType').onchange=()=>{const isS=$('#subType').value==='series';$('#subSeRow').hidden=!isS};
 $('#subSearchBtn').onclick=searchOnlineSubtitles;
-$('#subQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchOnlineSubtitles()}};
+$('#subQuery').onkeydown=e=>{if(e.key==='Enter'&&!tvMode){e.preventDefault();searchOnlineSubtitles()}};
 $('#subLang').onchange=async()=>{
   const lf=$('#subLang').value;
   store.set('subLang',lf);
@@ -2148,6 +2872,12 @@ $('#subFileInput').onchange=async e=>{
   e.target.value='';
 };
 
+$('#playPauseBtn').onclick=()=>{
+  if(!cur)return;
+  const v=$('#v');
+  if(v.paused){v.play().catch(()=>{});showSeekHud('▶ Playing')}
+  else{v.pause();showSeekHud('II Paused')}
+};
 $('#seekBackBtn').onclick=()=>seekBy(-10);
 $('#seekFwdBtn').onclick=()=>seekBy(10);
 $('#restartBtn').onclick=()=>{
@@ -2159,34 +2889,1020 @@ $('#openSeriesCurBtn').onclick=()=>{
   const parent=catalog.series.find(s=>s.id===cur.seriesKey||(cur.seriesId&&String(s.seriesId)===String(cur.seriesId))||s.name===cur.seriesName);
   if(parent){sec='series';store.set('lastSec','series');openSeries(parent)}
 };
+function closePlayer(){
+  if(!cur)return;
+  updatePlaybackProgress(true);
+  if(isFullscreen())exitFullscreenMode();
+  const prevId=cur.id;
+  teardown();
+  const v=$('#v');
+  try{v.pause();v.removeAttribute('src');v.load()}catch{}
+  clearSubtitles(true);
+  cur=null;
+  isStreamLoading=false;
+  renderStageIdlePrompt();
+  render();
+  const row=prevId?$(`#list .ch[data-item-id="${CSS.escape(prevId)}"]`):document.querySelector('#list .ch');
+  if(row&&isElVisible(row))setTvFocus(row);
+}
+$('#closePlayerBtn').onclick=closePlayer;
+function isFsCtrlVisible(){
+  return Boolean(isFullscreen()&&$('#fsCtrlBar')?.classList.contains('show'));
+}
+function updateFsCtrlUI(){
+  const bar=$('#fsCtrlBar');
+  if(!bar)return;
+  const v=$('#v');
+  $('#fsTitle').textContent=cur?(cur.seriesName?`${cur.seriesName} — ${cur.name}`:cur.name):'Nothing selected';
+  const paused=Boolean(v?.paused);
+  $('#fsPlayBtn').textContent=paused?'▶ Play':'II Pause';
+  $('#fsRestartBtn').hidden=!cur?.isVod;
+  $('#fsSubBtn').textContent=subState.enabled&&(subState.cues.length||subState.activeId?.startsWith('hls:'))?`CC · ${subState.label||'ON'}`:'CC Subtitles';
+  const pos=seekBurstTarget!==null&&(Date.now()-lastSeekAt)<750?seekBurstTarget:(Number(v?.currentTime)||0);
+  const dur=Number(v?.duration)||0;
+  if(Number.isFinite(dur)&&dur>0){
+    const pct=Math.min(100,Math.max(0,(pos/dur)*100));
+    $('#fsProgBar').style.width=`${pct}%`;
+    $('#fsTime').textContent=`${fmtTime(pos)} / ${fmtTime(dur)}`;
+  }else{
+    $('#fsProgBar').style.width=cur?'100%':'0%';
+    $('#fsTime').textContent=cur?.isVod?fmtTime(pos):'LIVE';
+  }
+}
+function hideFsCtrlBar(){
+  clearTimeout(fsCtrlTimer);
+  $('#fsCtrlBar')?.classList.remove('show');
+  if(isFullscreen()&&tvFocusedEl&&$('#fsCtrlBar')?.contains(tvFocusedEl)){
+    tvFocusedEl.classList.remove('tv-focus');
+    tvFocusedEl=$('#stage');
+  }
+}
+function showFsCtrlBar(focusMode='keep'){
+  if(!isFullscreen())return;
+  updateFsCtrlUI();
+  const bar=$('#fsCtrlBar');
+  if(!bar)return;
+  bar.classList.add('show');
+  if(focusMode==='timeline'){
+    setTvFocus($('#fsProgWrap'));
+  }else if(focusMode==='play'){
+    setTvFocus($('#fsPlayBtn'));
+  }else if(!tvFocusedEl||!bar.contains(tvFocusedEl)){
+    setTvFocus($('#fsProgWrap'));
+  }
+  clearTimeout(fsCtrlTimer);
+  const v=$('#v');
+  if(v&&!v.paused){
+    fsCtrlTimer=setTimeout(()=>{
+      if(!$('#v')?.paused)hideFsCtrlBar();
+    },4000);
+  }
+}
+function toggleFsPlayAndBar(){
+  if(!cur)return;
+  const v=$('#v');
+  if(v.paused){
+    v.play().catch(()=>{});
+    showSeekHud('▶ Playing');
+  }else{
+    v.pause();
+    showSeekHud('II Paused');
+  }
+  showFsCtrlBar('play');
+}
+function isFullscreen(){
+  return Boolean(document.fullscreenElement||document.webkitFullscreenElement||document.body.classList.contains('stage-fs'));
+}
+function exitFullscreenMode(){
+  lastFsToggleAt=Date.now();
+  hideFsCtrlBar();
+  document.body.classList.remove('stage-fs');
+  if(document.fullscreenElement){try{document.exitFullscreen()}catch{}}
+  else if(document.webkitFullscreenElement&&document.webkitExitFullscreen){try{document.webkitExitFullscreen()}catch{}}
+  $('#fs').textContent='Fullscreen';
+  if(tvMode)setTvFocus($('#stage'));
+  showSeekHud('← Minimized');
+  renderSubOverlayNow();
+}
+function toggleFullscreen(){
+  if(Date.now()-lastFsToggleAt<300)return;
+  lastFsToggleAt=Date.now();
+  if(isFullscreen()){
+    exitFullscreenMode();
+  }else{
+    pushTvBackHistory('fullscreen');
+    document.body.classList.add('stage-fs');
+    $('#fs').textContent='Exit Fullscreen';
+    if(!tvMode&&$('.stage').requestFullscreen){
+      $('.stage').requestFullscreen().catch(()=>{});
+    }
+    showFsCtrlBar('timeline');
+    showSeekHud('Fullscreen · Left/Right Seek Timeline · OK Pause/Controls · BACK Minimize');
+    renderSubOverlayNow();
+  }
+}
 {
   const v=$('#v');
   const initVol=Number(store.get('vol',1));
   if(Number.isFinite(initVol))v.volume=Math.max(0,Math.min(1,initVol));
   v.addEventListener('volumechange',()=>{if(!v.muted&&Number.isFinite(v.volume))store.set('vol',Math.round(v.volume*100)/100)});
-  v.addEventListener('loadedmetadata',()=>{applyResumeIfNeeded();renderSubOverlayNow()});
-  v.addEventListener('loadeddata',()=>{applyResumeIfNeeded();clearLoadingMsg();renderSubOverlayNow()});
-  v.addEventListener('canplay',()=>{applyResumeIfNeeded();clearLoadingMsg();renderSubOverlayNow()});
-  v.addEventListener('timeupdate',()=>{if(!v.paused&&v.readyState>=2)clearLoadingMsg();updatePlaybackProgress(false);renderSubOverlayNow()});
-  v.addEventListener('play',()=>{ensureSubTicker();renderSubOverlayNow()});
-  v.addEventListener('playing',()=>{applyResumeIfNeeded();clearLoadingMsg();ensureSubTicker();renderSubOverlayNow()});
-  v.addEventListener('pause',()=>{updatePlaybackProgress(true);renderSubOverlayNow();render()});
-  v.addEventListener('seeked',()=>{if(v.currentTime>=1)resumeApplied=true;updatePlaybackProgress(true);renderSubOverlayNow()});
+  v.addEventListener('loadedmetadata',()=>{applyResumeIfNeeded();updateFsCtrlUI();renderSubOverlayNow()});
+  v.addEventListener('loadeddata',()=>{applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();renderSubOverlayNow()});
+  v.addEventListener('canplay',()=>{applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();renderSubOverlayNow()});
+  v.addEventListener('timeupdate',()=>{if(!v.paused&&v.readyState>=2)clearLoadingMsg();updatePlaybackProgress(false);if(isFsCtrlVisible())updateFsCtrlUI();renderSubOverlayNow()});
+  v.addEventListener('play',()=>{if($('#playPauseBtn'))$('#playPauseBtn').textContent='II Pause';updateFsCtrlUI();if(isFsCtrlVisible())showFsCtrlBar(false);ensureSubTicker();renderSubOverlayNow()});
+  v.addEventListener('playing',()=>{if($('#playPauseBtn'))$('#playPauseBtn').textContent='II Pause';applyResumeIfNeeded();clearLoadingMsg();updateFsCtrlUI();ensureSubTicker();renderSubOverlayNow()});
+  v.addEventListener('pause',()=>{if($('#playPauseBtn'))$('#playPauseBtn').textContent='▶ Play';updatePlaybackProgress(true);updateFsCtrlUI();if(isFullscreen())showFsCtrlBar(false);renderSubOverlayNow();render()});
+  v.addEventListener('seeked',()=>{if(v.currentTime>=1)resumeApplied=true;updatePlaybackProgress(true);updateFsCtrlUI();renderSubOverlayNow()});
   v.addEventListener('ended',()=>{onPlaybackEnded()});
   document.addEventListener('fullscreenchange',()=>{
+    if(!document.fullscreenElement&&!tvMode)document.body.classList.remove('stage-fs');
+    $('#fs').textContent=isFullscreen()?'Exit Fullscreen':'Fullscreen';
     if(slTextTrack)slTextTrack.mode=document.fullscreenElement===v&&subState.enabled&&subState.cues.length?'showing':'hidden';
     renderSubOverlayNow();
   });
   window.addEventListener('beforeunload',()=>updatePlaybackProgress(true));
 }
-$('#list').onkeydown=e=>{if(e.key==='Enter'&&e.target.classList.contains('ch'))e.target.click()};
-$('#q').oninput=()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{render();$('#list').scrollTop=0},70)};
-$('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('.stage').requestFullscreen();
+$('#q').oninput=()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{render();$('#list').scrollTop=0},1000)};
+$('#fs').onclick=toggleFullscreen;
+$('#fsPlayBtn').onclick=e=>{e.stopPropagation();toggleFsPlayAndBar()};
+$('#fsBackBtn').onclick=e=>{e.stopPropagation();seekBy(-10,false);showFsCtrlBar('keep')};
+$('#fsFwdBtn').onclick=e=>{e.stopPropagation();seekBy(10,false);showFsCtrlBar('keep')};
+$('#fsSubBtn').onclick=e=>{e.stopPropagation();openSubDialog()};
+$('#fsRestartBtn').onclick=e=>{e.stopPropagation();if(cur?.isVod){play(cur,{fromStart:true});showFsCtrlBar('play')}};
+$('#fsExitBtn').onclick=e=>{e.stopPropagation();exitFullscreenMode()};
+$('#fsProgWrap').onclick=e=>{
+  e.stopPropagation();
+  const v=$('#v');
+  if(!cur||!Number.isFinite(v.duration)||v.duration<=0)return;
+  const r=e.currentTarget.getBoundingClientRect();
+  const pct=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  v.currentTime=pct*v.duration;
+  updateFsCtrlUI();
+  showFsCtrlBar('timeline');
+};
+$('#stage').addEventListener('mousemove',()=>{if(isFullscreen())showFsCtrlBar('keep')});
+$('#stage').onclick=e=>{
+  if(e.target.closest('button')||e.target.closest('#fsCtrlBar'))return;
+  if(isFullscreen()){toggleFsPlayAndBar();return}
+  if(tvMode&&cur)toggleFullscreen();
+};
+
+// --- On-Screen Virtual Keyboard & TV Select Option Picker ---
+const vkState={target:null,mode:'lower',lang:'en',showPw:false};
+const VK_ROWS={
+  en_lower:[
+    ['1','2','3','4','5','6','7','8','9','0'],
+    ['q','w','e','r','t','y','u','i','o','p'],
+    ['a','s','d','f','g','h','j','k','l','_'],
+    ['z','x','c','v','b','n','m','.','-','/']
+  ],
+  en_upper:[
+    ['1','2','3','4','5','6','7','8','9','0'],
+    ['Q','W','E','R','T','Y','U','I','O','P'],
+    ['A','S','D','F','G','H','J','K','L','_'],
+    ['Z','X','C','V','B','N','M','.','-','/']
+  ],
+  sym:[
+    ['!','@','#','$','%','^','&','*','(',')'],
+    ['-','_','=','+','[',']','{','}','\\','|'],
+    [';',':',"'",'"',',','.','<','>','/','?'],
+    ['~','`','http://','https://',':8080',':80','.m3u8','.m3u','.com','.net']
+  ],
+  ar:[
+    ['1','2','3','4','5','6','7','8','9','0'],
+    ['ض','ص','ث','ق','ف','غ','ع','ه','خ','ح','ج','د'],
+    ['ش','س','ي','ب','ل','ا','ت','ن','م','ك','ط'],
+    ['ئ','ء','ؤ','ر','لا','ى','ة','و','ز','ظ','ذ']
+  ]
+};
+function getQuickChipsForInput(el){
+  if(!el)return[];
+  const id=el.id||'';
+  if(id==='xs'){
+    return[DEFAULT_XT_SERVER,'http://','https://',':2095',':8080',':80',':8880',':25461','.pro','.com','.net','.org','.tv','/',':','.','-','_'];
+  }
+  if(id==='url'||id==='proxyUrl'){
+    return['http://','https://',':8080',':80',':8880',':25461','.com','.net','.org','.tv','.m3u8','.m3u','/',':','.','-','_','?','=','&'];
+  }
+  if(id==='xu'){
+    return[DEFAULT_XT_USER,'@','.','_','-','!','#','$','%','&','*','+'];
+  }
+  if(id==='xp'){
+    return['@','.','_','-','!','#','$','%','&','*','+','123'];
+  }
+  if(id==='m3uPaste'){
+    return['#EXTM3U\n','#EXTINF:-1,','http://','https://','.m3u8','.ts','\n',':','/','.','-'];
+  }
+  return['4K','FHD','HD','AR','EN','VIP','SPORT','MOVIES','SERIES','2025','2026'];
+}
+function getLabelForInput(el){
+  if(!el)return'Input';
+  if(el.id==='q')return'Search Library';
+  const wrap=el.closest('.input-with-kbd')||el;
+  const prev=wrap.previousElementSibling;
+  if(prev&&prev.tagName==='LABEL')return prev.textContent.trim();
+  const parentLbl=el.closest('div')?.querySelector('label');
+  if(parentLbl)return parentLbl.textContent.trim();
+  return el.placeholder||el.getAttribute('aria-label')||'Input';
+}
+const SVG_IC={
+  bksp:'<svg class="ic" viewBox="0 0 24 24"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>',
+  clear:'<svg class="ic" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+  space:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 13v4h16v-4"/></svg>',
+  shift:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 9h-5v8H9v-8H4l8-9z"/></svg>',
+  globe:'<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>'
+};
+function updateVkPreview(){
+  const el=vkState.target;
+  if(!el)return;
+  const val=String(el.value||'');
+  const isPw=el.type==='password';
+  $('#vkTogglePw').hidden=!isPw;
+  if(isPw)$('#vkTogglePw').textContent=vkState.showPw?'Hide':'Show';
+  const disp=isPw&&!vkState.showPw?'•'.repeat(val.length):val;
+  $('#vkPreviewTxt').textContent=disp;
+}
+function applyVkInputChange(nextVal){
+  const el=vkState.target;
+  if(!el)return;
+  if(el.type==='number'){
+    const n= parseInt(String(nextVal).replace(/[^\d-]/g,''),10);
+    el.value=Number.isFinite(n)?String(Math.max(Number(el.min)||1,n)):'1';
+  }else{
+    el.value=nextVal;
+  }
+  updateVkPreview();
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+  el.dispatchEvent(new Event('change',{bubbles:true}));
+}
+function renderVirtualKeyboard(preserveKeyId=''){
+  const el=vkState.target;
+  if(!el)return;
+  $('#vkTitle').textContent=getLabelForInput(el);
+  updateVkPreview();
+  const isNum=el.type==='number';
+  const quickRow=$('#vkQuickRow');
+  if(isNum){
+    quickRow.innerHTML=['1','2','3','4','5','6','7','8','9','10','12','15','20'].map(c=>`<button type="button" class="vk-btn chip" data-vk-set="${esc(c)}">#${esc(c)}</button>`).join('');
+    $('#vkGrid').innerHTML=`
+      <div class="vk-row">
+        ${['1','2','3','4','5'].map(k=>`<button type="button" class="vk-btn" data-vk-char="${k}">${k}</button>`).join('')}
+      </div>
+      <div class="vk-row">
+        ${['6','7','8','9','0'].map(k=>`<button type="button" class="vk-btn" data-vk-char="${k}">${k}</button>`).join('')}
+      </div>
+      <div class="vk-row">
+        <button type="button" class="vk-btn act" data-vk-act="dec">-1</button>
+        <button type="button" class="vk-btn act" data-vk-act="inc">+1</button>
+        <button type="button" class="vk-btn act" data-vk-act="bksp">${SVG_IC.bksp}Backspace</button>
+        <button type="button" class="vk-btn act" data-vk-act="clear">${SVG_IC.clear}Clear</button>
+        <button type="button" class="vk-btn pri wide" data-vk-act="done">✓ Done</button>
+      </div>`;
+  }else{
+    const chips=getQuickChipsForInput(el);
+    quickRow.innerHTML=chips.map(c=>`<button type="button" class="vk-btn chip" data-vk-char="${esc(c)}">${esc(c.replace(/\n/g,'\\n'))}</button>`).join('');
+    const layoutKey=vkState.mode==='sym'?'sym':(vkState.lang==='ar'?'ar':(vkState.mode==='upper'?'en_upper':'en_lower'));
+    const rows=VK_ROWS[layoutKey]||VK_ROWS.en_lower;
+    const rowsHtml=rows.map(r=>`<div class="vk-row">${r.map(k=>`<button type="button" class="vk-btn" data-vk-char="${esc(k)}">${esc(k)}</button>`).join('')}</div>`).join('');
+    const shiftLbl=vkState.mode==='upper'?`${SVG_IC.shift}CAPS ON`:`${SVG_IC.shift}Shift`;
+    const symLbl=vkState.mode==='sym'?'ABC':'#+= Symbols';
+    const langLbl=vkState.lang==='ar'?`${SVG_IC.globe}EN`:`${SVG_IC.globe}العربية`;
+    const bottomRow=`<div class="vk-row">
+      <button type="button" class="vk-btn act" data-vk-act="shift">${shiftLbl}</button>
+      <button type="button" class="vk-btn act" data-vk-act="sym">${symLbl}</button>
+      <button type="button" class="vk-btn act" data-vk-act="lang">${langLbl}</button>
+      <button type="button" class="vk-btn xwide" data-vk-char=" ">${SVG_IC.space}Space</button>
+      ${el.tagName==='TEXTAREA'?'<button type="button" class="vk-btn act" data-vk-char="\n">Enter</button>':''}
+      <button type="button" class="vk-btn act" data-vk-act="bksp">${SVG_IC.bksp}Delete</button>
+      <button type="button" class="vk-btn act" data-vk-act="clear">${SVG_IC.clear}Clear</button>
+      <button type="button" class="vk-btn pri wide" data-vk-act="done">✓ Done</button>
+    </div>`;
+    $('#vkGrid').innerHTML=rowsHtml+bottomRow;
+  }
+  if(preserveKeyId){
+    const btn=$(`#vkbdDlg [data-vk-act="${preserveKeyId}"]`)||$('#vkbdDlg .vk-btn');
+    if(btn)setTvFocus(btn);
+  }
+}
+function openVirtualKeyboard(el){
+  if(!el)return;
+  vkState.target=el;
+  vkState.showPw=false;
+  if(vkState.mode==='sym')vkState.mode='lower';
+  renderVirtualKeyboard();
+  const initialBtn=$('#vkGrid .vk-row .vk-btn')||$('#vkDoneTopBtn');
+  openDialogModal($('#vkbdDlg'),initialBtn);
+}
+function closeVirtualKeyboard(submit=false){
+  const target=vkState.target;
+  closeDialogModal($('#vkbdDlg'));
+  if(target&&isElVisible(target))setTvFocus(target);
+  if(submit&&target&&target.id==='q'){
+    clearTimeout(qTimer);
+    render();
+    $('#list').scrollTop=0;
+    const firstMatch=document.querySelector('#list .ch');
+    if(firstMatch&&isElVisible(firstMatch))setTvFocus(firstMatch);
+  }else if(submit&&target&&target.id==='subQuery'){
+    searchOnlineSubtitles();
+  }
+}
+$('#vkTogglePw').onclick=()=>{vkState.showPw=!vkState.showPw;updateVkPreview()};
+$('#vkDoneTopBtn').onclick=()=>closeVirtualKeyboard(true);
+$('#vkNativeBtn').onclick=()=>{
+  const target=vkState.target;
+  closeDialogModal($('#vkbdDlg'));
+  if(target){
+    allowNativeInputFocus=true;
+    target.focus();
+    try{target.click()}catch{}
+    setTimeout(()=>{allowNativeInputFocus=false},400);
+  }
+};
+$('#vkbdDlg').onclick=e=>{
+  const b=e.target.closest('button');
+  if(!b||!vkState.target)return;
+  const curVal=String(vkState.target.value||'');
+  if(b.dataset.vkSet!==undefined){
+    applyVkInputChange(b.dataset.vkSet);
+    setTvFocus(b);
+    return;
+  }
+  if(b.dataset.vkChar!==undefined){
+    const ch=b.dataset.vkChar;
+    applyVkInputChange(vkState.target.type==='number'?curVal+ch:curVal+ch);
+    setTvFocus(b);
+    return;
+  }
+  const act=b.dataset.vkAct;
+  if(!act)return;
+  if(act==='bksp'){applyVkInputChange(curVal.slice(0,-1));setTvFocus(b)}
+  else if(act==='clear'){applyVkInputChange('');setTvFocus(b)}
+  else if(act==='inc'){applyVkInputChange(String((Number(curVal)||1)+1));setTvFocus(b)}
+  else if(act==='dec'){applyVkInputChange(String(Math.max(1,(Number(curVal)||1)-1)));setTvFocus(b)}
+  else if(act==='shift'){vkState.mode=vkState.mode==='upper'?'lower':'upper';renderVirtualKeyboard('shift')}
+  else if(act==='sym'){vkState.mode=vkState.mode==='sym'?'lower':'sym';renderVirtualKeyboard('sym')}
+  else if(act==='lang'){vkState.lang=vkState.lang==='ar'?'en':'ar';vkState.mode='lower';renderVirtualKeyboard('lang')}
+  else if(act==='done'){closeVirtualKeyboard(true)}
+};
+$('#qKbdBtn').onclick=()=>openVirtualKeyboard($('#q'));
+document.querySelectorAll('[data-kbd-for]').forEach(btn=>{
+  btn.onclick=()=>{
+    const el=document.getElementById(btn.dataset.kbdFor);
+    if(el)openVirtualKeyboard(el);
+  };
+});
+
+// Intercept text input clicks when TV Mode is active to show On-Screen Keyboard
+document.addEventListener('click',e=>{
+  if(!tvMode||allowNativeInputFocus)return;
+  const inp=e.target.closest('input,textarea');
+  if(inp&&!['file','color','checkbox','radio','hidden'].includes(inp.type)&&!isDialogOpen($('#vkbdDlg'))){
+    e.preventDefault();
+    inp.blur();
+    openVirtualKeyboard(inp);
+    return;
+  }
+  const sel=e.target.closest('select');
+  if(sel&&!isDialogOpen($('#tvSelectDlg'))){
+    e.preventDefault();
+    sel.blur();
+    openTvSelectPicker(sel);
+  }
+},true);
+document.addEventListener('mousedown',e=>{
+  if(!tvMode)return;
+  const sel=e.target.closest('select');
+  if(sel&&!isDialogOpen($('#tvSelectDlg'))){
+    e.preventDefault();
+    openTvSelectPicker(sel);
+  }
+},true);
+
+let activeSelectEl=null;
+function openTvSelectPicker(sel){
+  if(!sel)return;
+  activeSelectEl=sel;
+  const lbl=getLabelForInput(sel)||sel.getAttribute('aria-label')||'Select Option';
+  $('#tvSelectTitle').textContent=lbl;
+  const opts=[...sel.options];
+  $('#tvSelectList').innerHTML=opts.map((o,i)=>`<button type="button" class="tv-opt ${o.value===sel.value?'on':''}" data-tv-opt-idx="${i}"><span>${esc(o.textContent)}</span>${o.value===sel.value?'<span>✓</span>':''}</button>`).join('');
+  const activeBtn=$('#tvSelectList .tv-opt.on')||$('#tvSelectList .tv-opt')||$('#tvSelectClose');
+  openDialogModal($('#tvSelectDlg'),activeBtn);
+}
+$('#tvSelectList').onclick=e=>{
+  const b=e.target.closest('[data-tv-opt-idx]');
+  if(!b||!activeSelectEl)return;
+  const opt=activeSelectEl.options[Number(b.dataset.tvOptIdx)];
+  if(opt){
+    activeSelectEl.value=opt.value;
+    activeSelectEl.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  const prevSel=activeSelectEl;
+  activeSelectEl=null;
+  closeDialogModal($('#tvSelectDlg'));
+  if(prevSel&&isElVisible(prevSel))setTvFocus(prevSel);
+};
+$('#tvSelectClose').onclick=()=>{
+  const prevSel=activeSelectEl;
+  activeSelectEl=null;
+  closeDialogModal($('#tvSelectDlg'));
+  if(prevSel&&isElVisible(prevSel))setTvFocus(prevSel);
+};
+$('#tvExitCancel').onclick=()=>closeDialogModal($('#tvExitDlg'));
+$('#tvExitConfirm').onclick=()=>{
+  closeDialogModal($('#tvExitDlg'));
+  if(window.webOS&&typeof window.webOS.platformBack==='function')window.webOS.platformBack();
+  else window.close();
+};
+
+// --- TV Mode & 5-Way Spatial D-Pad Remote Controller Navigation ---
+function isElVisible(el){
+  if(!el||el.disabled||el.hidden)return false;
+  if(el.closest('[hidden]'))return false;
+  const st=getComputedStyle(el);
+  if(st.display==='none'||st.visibility==='hidden')return false;
+  const r=el.getBoundingClientRect();
+  return r.width>0&&r.height>0;
+}
+function getDefaultFocusInDialog(d){
+  if(!d)return null;
+  if(d.id==='vkbdDlg')return $('#vkGrid .vk-row .vk-btn')||$('#vkDoneTopBtn');
+  if(d.id==='tvSelectDlg')return $('#tvSelectList .tv-opt.on')||$('#tvSelectList .tv-opt')||$('#tvSelectClose');
+  if(d.id==='dlg'){
+    if(tab==='url')return $('#url')?.value.trim()?$('#load'):$('#url');
+    if(tab==='xt'){
+      if(!$('#xs')?.value.trim())return $('#xs');
+      if(!$('#xu')?.value.trim())return $('#xu');
+      if(!$('#xp')?.value)return $('#xp');
+      return $('#load');
+    }
+    return $('#m3uPaste')||$('#load');
+  }
+  if(d.id==='subDlg')return $('#subResults .subitem.on')||$('#subResults .subitem')||$('#subSearchBtn');
+  if(d.id==='logDlg')return $('#closeLogsBtn');
+  if(d.id==='settingsDlg')return $('#addBtn')||$('#closeSettingsBtn');
+  if(d.id==='tvExitDlg')return $('#tvExitCancel');
+  return d.querySelector('button,input,select');
+}
+function setTvFocus(el){
+  if(!el||!isElVisible(el))return false;
+  if(tvFocusedEl&&tvFocusedEl!==el)tvFocusedEl.classList.remove('tv-focus');
+  document.querySelectorAll('.tv-focus').forEach(x=>{if(x!==el)x.classList.remove('tv-focus')});
+  tvFocusedEl=el;
+  el.classList.add('tv-focus');
+  try{el.scrollIntoView({block:'nearest',inline:'nearest'})}catch{try{el.scrollIntoView(false)}catch{}}
+  const tag=el.tagName;
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'){
+    if(document.activeElement&&document.activeElement!==document.body&&!allowNativeInputFocus){
+      try{document.activeElement.blur()}catch{}
+    }
+  }else{
+    try{el.focus({preventScroll:true})}catch{try{el.focus()}catch{}}
+  }
+  return true;
+}
+function getActiveModalDialog(){
+  for(const id of ['vkbdDlg','tvSelectDlg','tvExitDlg','logDlg','subDlg','dlg','settingsDlg']){
+    const d=document.getElementById(id);
+    if(isDialogOpen(d))return d;
+  }
+  return null;
+}
+function getFocusableCandidates(){
+  const activeDlg=getActiveModalDialog();
+  if(activeDlg){
+    const sel='button:not([disabled]),input:not([type="hidden"]):not([type="file"]):not([disabled]),textarea:not([disabled]),select:not([disabled]),.subitem,.tv-opt,#logBox';
+    return[...activeDlg.querySelectorAll(sel)].filter(isElVisible);
+  }
+  const sel=[
+    'header input','header button',
+    '#stage','#continueStageBtn',
+    '.acts button',
+    '#sections .sec',
+    '#seriesNav button',
+    '#groups .g',
+    '#list .ch','#list .star','#list .del-h','#list .empty button'
+  ].join(',');
+  return[...document.querySelectorAll(sel)].filter(isElVisible);
+}
+function moveTvFocus(dir){
+  const activeDlg=getActiveModalDialog();
+  // Zone-specific fast paths for lists, horizontal bars, and virtual keyboard
+  if(tvFocusedEl&&isElVisible(tvFocusedEl)&&(!activeDlg||activeDlg.contains(tvFocusedEl))){
+    // 1. Virtual Keyboard rows
+    if(activeDlg?.id==='vkbdDlg'){
+      const allRows=[...activeDlg.querySelectorAll('.vk-head,.vk-row')].map(r=>[...r.querySelectorAll('button')].filter(isElVisible)).filter(r=>r.length>0);
+      const rIdx=allRows.findIndex(r=>r.includes(tvFocusedEl));
+      if(rIdx>=0){
+        const row=allRows[rIdx];
+        const cIdx=row.indexOf(tvFocusedEl);
+        if(dir==='left')return setTvFocus(row[(cIdx-1+row.length)%row.length]);
+        if(dir==='right')return setTvFocus(row[(cIdx+1)%row.length]);
+        const nextRowIdx=dir==='up'?rIdx-1:rIdx+1;
+        if(nextRowIdx>=0&&nextRowIdx<allRows.length){
+          const curRect=tvFocusedEl.getBoundingClientRect();
+          const curCx=curRect.left+curRect.width/2;
+          const targetRow=allRows[nextRowIdx];
+          let best=targetRow[0],bestDist=Infinity;
+          for(const cand of targetRow){
+            const cr=cand.getBoundingClientRect();
+            const d=Math.abs((cr.left+cr.width/2)-curCx);
+            if(d<bestDist){bestDist=d;best=cand}
+          }
+          return setTvFocus(best);
+        }
+        return true;
+      }
+    }
+    // 2. TV Select Option Picker
+    if(activeDlg?.id==='tvSelectDlg'){
+      const opts=[...activeDlg.querySelectorAll('.tv-opt,#tvSelectClose')].filter(isElVisible);
+      const idx=opts.indexOf(tvFocusedEl);
+      if(idx>=0){
+        if(dir==='up'&&idx>0)return setTvFocus(opts[idx-1]);
+        if(dir==='down'&&idx<opts.length-1)return setTvFocus(opts[idx+1]);
+        return true;
+      }
+    }
+    // 3. Log box scrolling
+    if(tvFocusedEl.id==='logBox'){
+      if(dir==='up'&&tvFocusedEl.scrollTop>0){tvFocusedEl.scrollTop-=120;return true}
+      if(dir==='down'&&tvFocusedEl.scrollTop+tvFocusedEl.clientHeight<tvFocusedEl.scrollHeight-4){tvFocusedEl.scrollTop+=120;return true}
+    }
+    // 4. Subtitle results list
+    if($('#subResults')?.contains(tvFocusedEl)&&tvFocusedEl.classList.contains('subitem')){
+      const items=[...document.querySelectorAll('#subResults .subitem')].filter(isElVisible);
+      const idx=items.indexOf(tvFocusedEl);
+      if(dir==='down'&&idx<items.length-1)return setTvFocus(items[idx+1]);
+      if(dir==='up'&&idx>0)return setTvFocus(items[idx-1]);
+    }
+    // 5. Main channel/movie/series list (#list) — supports Netflix Top 5 .hero-card row + normal vertical list below
+    if(!activeDlg&&$('#list')?.contains(tvFocusedEl)){
+      const rows=[...document.querySelectorAll('#list .ch')].filter(isElVisible);
+      const heroCards=rows.filter(r=>r.classList.contains('hero-card'));
+      const parentRow=tvFocusedEl.closest('.ch');
+      const rIdx=parentRow?rows.indexOf(parentRow):-1;
+      const isHero=parentRow?.classList.contains('hero-card');
+      if(tvFocusedEl.classList.contains('ch')&&rIdx>=0){
+        if(isHero){
+          if(dir==='right'){
+            if(rIdx<heroCards.length-1)return setTvFocus(heroCards[rIdx+1]);
+            return true;
+          }
+          if(dir==='left'){
+            if(rIdx>0)return setTvFocus(heroCards[rIdx-1]);
+            if(isElVisible($('#stage')))return setTvFocus($('#stage'));
+            return true;
+          }
+          if(dir==='down'){
+            if(rows[heroCards.length])return setTvFocus(rows[heroCards.length]);
+            return true;
+          }
+          if(dir==='up'){
+            const grp=document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#seriesNav button')||document.querySelector('#sections .sec.on');
+            if(grp&&isElVisible(grp))return setTvFocus(grp);
+          }
+        }else{
+          if(dir==='down'){
+            if(rIdx<rows.length-1)return setTvFocus(rows[rIdx+1]);
+            return true;
+          }
+          if(dir==='up'){
+            if(heroCards.length&&rIdx===heroCards.length)return setTvFocus(heroCards[0]);
+            if(rIdx>0)return setTvFocus(rows[rIdx-1]);
+            const grp=document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#seriesNav button')||document.querySelector('#sections .sec.on');
+            if(grp&&isElVisible(grp))return setTvFocus(grp);
+          }
+          if(dir==='right'){
+            const star=tvFocusedEl.querySelector('.star');
+            if(star&&isElVisible(star))return setTvFocus(star);
+          }
+          if(dir==='left'){
+            if(isElVisible($('#stage')))return setTvFocus($('#stage'));
+          }
+        }
+      }else if(parentRow&&rIdx>=0){
+        const star=parentRow.querySelector('.star');
+        const del=parentRow.querySelector('.del-h');
+        if(dir==='left'){
+          if(tvFocusedEl===del&&star)return setTvFocus(star);
+          return setTvFocus(parentRow);
+        }
+        if(dir==='right'&&tvFocusedEl===star&&del)return setTvFocus(del);
+        if(dir==='down'&&rIdx<rows.length-1)return setTvFocus(rows[rIdx+1]);
+        if(dir==='up'&&rIdx>0)return setTvFocus(rows[rIdx-1]);
+      }
+    }
+    // 5b. Video Player Stage (#stage) -> Right returns to active list item, Down moves to action buttons
+    if(!activeDlg&&tvFocusedEl.id==='stage'){
+      if(dir==='right'){
+        const activeRow=document.querySelector('#list .ch.on')||document.querySelector('#list .ch');
+        if(activeRow&&isElVisible(activeRow))return setTvFocus(activeRow);
+      }
+      if(dir==='down'){
+        const actBtn=document.querySelector('.acts button:not([hidden])');
+        if(actBtn&&isElVisible(actBtn))return setTvFocus(actBtn);
+      }
+      if(dir==='up'){
+        return setTvFocus($('#q')||$('#settingsBtn'));
+      }
+    }
+    // 5c. Series & History Navigation Bar (#seriesNav: ← Series, ▶ Resume, ★, Clear All)
+    if(!activeDlg&&$('#seriesNav')&&!$('#seriesNav').hidden&&$('#seriesNav').contains(tvFocusedEl)){
+      const sBtns=[...document.querySelectorAll('#seriesNav button')].filter(isElVisible);
+      const idx=sBtns.indexOf(tvFocusedEl);
+      if(idx>=0){
+        if(dir==='right'){
+          if(idx<sBtns.length-1)return setTvFocus(sBtns[idx+1]);
+          return true;
+        }
+        if(dir==='left'){
+          if(idx>0)return setTvFocus(sBtns[idx-1]);
+          if(isElVisible($('#stage')))return setTvFocus($('#stage'));
+          return true;
+        }
+        if(dir==='down'){
+          const downEl=document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#list .ch');
+          if(downEl&&isElVisible(downEl))return setTvFocus(downEl);
+        }
+        if(dir==='up'){
+          const upEl=document.querySelector('#sections .sec.on')||document.querySelector('#sections .sec');
+          if(upEl&&isElVisible(upEl))return setTvFocus(upEl);
+        }
+      }
+    }
+    // 6. Horizontal group/season chips (#groups)
+    if(!activeDlg&&$('#groups')?.contains(tvFocusedEl)){
+      const chips=[...document.querySelectorAll('#groups .g')].filter(isElVisible);
+      const idx=chips.indexOf(tvFocusedEl);
+      if(idx>=0){
+        if(dir==='right'&&idx<chips.length-1)return setTvFocus(chips[idx+1]);
+        if(dir==='left'){
+          if(idx>0)return setTvFocus(chips[idx-1]);
+          if(isElVisible($('#stage')))return setTvFocus($('#stage'));
+          return true;
+        }
+        if(dir==='down'){
+          const firstRow=document.querySelector('#list .ch')||document.querySelector('#list .empty button');
+          if(firstRow&&isElVisible(firstRow))return setTvFocus(firstRow);
+        }
+        if(dir==='up'){
+          const upEl=document.querySelector('#seriesNav:not([hidden]) button')||document.querySelector('#sections .sec.on')||document.querySelector('#sections .sec');
+          if(upEl&&isElVisible(upEl))return setTvFocus(upEl);
+        }
+      }
+    }
+    // 7. Sidebar section tabs (#sections)
+    if(!activeDlg&&$('#sections')?.contains(tvFocusedEl)){
+      const tabs=[...document.querySelectorAll('#sections .sec')].filter(isElVisible);
+      const idx=tabs.indexOf(tvFocusedEl);
+      if(idx>=0){
+        if(dir==='right'&&idx<tabs.length-1)return setTvFocus(tabs[idx+1]);
+        if(dir==='left'){
+          if(idx>0)return setTvFocus(tabs[idx-1]);
+          return setTvFocus($('#stage'));
+        }
+        if(dir==='down'){
+          const downEl=document.querySelector('#seriesNav:not([hidden]) button')||document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#list .ch');
+          if(downEl&&isElVisible(downEl))return setTvFocus(downEl);
+        }
+        if(dir==='up'){
+          return setTvFocus($('#settingsBtn')||$('#q'));
+        }
+      }
+    }
+  }
+
+  const cands=getFocusableCandidates();
+  if(!cands.length)return false;
+  if(!tvFocusedEl||!isElVisible(tvFocusedEl)||!cands.includes(tvFocusedEl)){
+    const def=activeDlg?getDefaultFocusInDialog(activeDlg):(document.querySelector('#list .ch.on')||document.querySelector('#list .ch')||$('#settingsBtn')||cands[0]);
+    return setTvFocus(def||cands[0]);
+  }
+
+  const r1=tvFocusedEl.getBoundingClientRect();
+  const cx1=r1.left+r1.width/2,cy1=r1.top+r1.height/2;
+  let best=null,bestScore=Infinity;
+  for(const el of cands){
+    if(el===tvFocusedEl)continue;
+    const r2=el.getBoundingClientRect();
+    const cx2=r2.left+r2.width/2,cy2=r2.top+r2.height/2;
+    const dx=cx2-cx1,dy=cy2-cy1;
+    let primary=0,perp=0,overlap=false;
+    if(dir==='right'){if(dx<=4)continue;primary=dx;perp=Math.abs(dy);overlap=r2.bottom>=r1.top&&r2.top<=r1.bottom}
+    else if(dir==='left'){if(dx>=-4)continue;primary=-dx;perp=Math.abs(dy);overlap=r2.bottom>=r1.top&&r2.top<=r1.bottom}
+    else if(dir==='down'){if(dy<=4)continue;primary=dy;perp=Math.abs(dx);overlap=r2.right>=r1.left&&r2.left<=r1.right}
+    else if(dir==='up'){if(dy>=-4)continue;primary=-dy;perp=Math.abs(dx);overlap=r2.right>=r1.left&&r2.left<=r1.right}
+    const score=primary+(overlap?perp*0.45:perp*2.8+120);
+    if(score<bestScore){bestScore=score;best=el}
+  }
+  if(best)return setTvFocus(best);
+  return true;
+}
+function activateTvFocused(){
+  if(!tvFocusedEl||!isElVisible(tvFocusedEl)){
+    const cands=getFocusableCandidates();
+    if(cands.length)setTvFocus(cands[0]);
+    return;
+  }
+  const el=tvFocusedEl;
+  const tag=el.tagName;
+  if((tag==='INPUT'&&!['file','color','checkbox','radio','hidden'].includes(el.type))||tag==='TEXTAREA'){
+    openVirtualKeyboard(el);
+    return;
+  }
+  if(tag==='SELECT'){
+    openTvSelectPicker(el);
+    return;
+  }
+  if(el.id==='stage'){
+    const contBtn=$('#continueStageBtn');
+    if(!cur&&contBtn&&isElVisible(contBtn)){contBtn.click();return}
+    if(cur){toggleFullscreen();return}
+    $('#addBtn').click();
+    return;
+  }
+  el.click();
+}
+function handleTvBack(){
+  const now=Date.now();
+  if(now-lastBackHandledAt<250)return true;
+  lastBackHandledAt=now;
+  if(isDialogOpen($('#vkbdDlg'))){closeVirtualKeyboard(false);pushTvBackHistory('guard');return true}
+  if(isDialogOpen($('#tvSelectDlg'))){$('#tvSelectClose').click();pushTvBackHistory('guard');return true}
+  if(isDialogOpen($('#tvExitDlg'))){closeDialogModal($('#tvExitDlg'));pushTvBackHistory('guard');return true}
+  if(isDialogOpen($('#logDlg'))){closeDialogModal($('#logDlg'));pushTvBackHistory('guard');return true}
+  if(isDialogOpen($('#subDlg'))){closeDialogModal($('#subDlg'));pushTvBackHistory('guard');return true}
+  if(isDialogOpen($('#dlg'))){closeDialogModal($('#dlg'));pushTvBackHistory('guard');return true}
+  if(isDialogOpen($('#settingsDlg'))){closeDialogModal($('#settingsDlg'));pushTvBackHistory('guard');return true}
+  if(isFullscreen()){exitFullscreenMode();pushTvBackHistory('guard');return true}
+  if(sec==='series'&&activeSeries){
+    const prevSeriesId=activeSeries.id;
+    activeSeries=null;
+    render();
+    const sRow=prevSeriesId?$(`#list .ch[data-item-id="${CSS.escape(prevSeriesId)}"]`):document.querySelector('#list .ch');
+    if(sRow)setTvFocus(sRow);
+    pushTvBackHistory('guard');
+    return true;
+  }
+  if(cur){closePlayer();pushTvBackHistory('guard');return true}
+  if(isSmartTvUA){
+    openDialogModal($('#tvExitDlg'),$('#tvExitCancel'));
+    return true;
+  }
+  if(window.webOS&&typeof window.webOS.platformBack==='function'){
+    window.webOS.platformBack();
+    return true;
+  }
+  return false;
+}
+window.addEventListener('popstate',()=>{
+  handleTvBack();
+});
+function cycleSectionTab(){
+  const order=['live','vod','series','history'];
+  const nextSec=order[(order.indexOf(sec)+1)%order.length];
+  activeSeries=null;
+  sec=nextSec;
+  store.set('lastSec',sec);
+  render();
+  $('#list').scrollTop=0;
+  const secBtn=$(`#sections .sec[data-sec="${sec}"]`);
+  if(secBtn)setTvFocus(secBtn);
+  showSeekHud(`Section: ${secBtn?secBtn.textContent.trim():sec}`);
+}
+function applyTvModeState(enabled){
+  tvMode=Boolean(enabled);
+  store.set('tvMode',tvMode);
+  document.body.classList.toggle('tv-mode',tvMode);
+  const v=$('#v');
+  if(v)v.controls=!tvMode;
+  $('#tvModeBtn').classList.toggle('pri',tvMode);
+  $('#tvModeBtn').textContent=tvMode?'TV Mode: ON':'TV Mode';
+  if(!cur){
+    $('#sub').textContent=tvMode
+      ?'Remote D-Pad navigate · OK select/keyboard · CH± channel · BACK return · Red/Green/Yellow/Blue shortcuts'
+      :'Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen';
+  }
+  if(tvMode&&(!tvFocusedEl||!isElVisible(tvFocusedEl))){
+    const initial=document.querySelector('#list .ch.on')||document.querySelector('#list .ch')||$('#settingsBtn');
+    if(initial)setTvFocus(initial);
+  }else if(!tvMode&&tvFocusedEl){
+    tvFocusedEl.classList.remove('tv-focus');
+  }
+}
+$('#tvModeBtn').onclick=()=>applyTvModeState(!tvMode);
+$('#tvRemoteBar').onclick=e=>{
+  const b=e.target.closest('[data-rm]');if(!b)return;
+  const act=b.dataset.rm;
+  if(act==='red')$('#addBtn').click();
+  else if(act==='green'){setTvFocus($('#q'));openVirtualKeyboard($('#q'))}
+  else if(act==='yellow')openSubDialog();
+  else if(act==='blue')cycleSectionTab();
+  else if(act==='chprev')step(1);
+  else if(act==='ok')activateTvFocused();
+  else if(act==='back')handleTvBack();
+};
+
+// LG webOS system events (virtual keyboard visibility & cursor state)
+document.addEventListener('keyboardStateChange',e=>{
+  webosKeyboardVisible=Boolean(e?.detail?.visibility);
+});
+
 window.addEventListener('keydown',e=>{
-  if($('#dlg').open||$('#logDlg').open||$('#subDlg').open||/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName))return;
-  if(e.key==='ArrowRight'&&cur){e.preventDefault();e.stopPropagation();seekBy(10)}
-  else if(e.key==='ArrowLeft'&&cur){e.preventDefault();e.stopPropagation();seekBy(-10)}
-  else if((e.key==='c'||e.key==='C')&&cur){
+  const kc=e.keyCode||e.which||0;
+  const key=e.key||'';
+  const isBackKey=kc===461||key==='GoBack'||key==='XF86Back'||key==='BrowserBack'||key==='Escape';
+  const inNativeInput=/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName)&&document.activeElement===e.target&&!isDialogOpen($('#vkbdDlg'));
+
+  // 1. Handle LG webOS Back key (461) / Escape / Backspace
+  if(isBackKey||(key==='Backspace'&&!inNativeInput&&!isDialogOpen($('#vkbdDlg')))){
+    if(handleTvBack()){
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    return;
+  }
+
+  // 2. If Virtual Keyboard is open, allow remote color shortcuts, physical keyboard typing + D-Pad navigation
+  if(isDialogOpen($('#vkbdDlg'))){
+    const curVal=String(vkState.target?.value||'');
+    if(kc===403||key==='ColorF0Red'){
+      e.preventDefault();e.stopPropagation();
+      if(vkState.target)applyVkInputChange(curVal.slice(0,-1));
+      return;
+    }
+    if(kc===404||key==='ColorF1Green'){
+      e.preventDefault();e.stopPropagation();
+      closeVirtualKeyboard(true);
+      return;
+    }
+    if(kc===405||key==='ColorF2Yellow'){
+      e.preventDefault();e.stopPropagation();
+      if(vkState.target&&vkState.target.type!=='number')applyVkInputChange(curVal+' ');
+      return;
+    }
+    if(kc===406||key==='ColorF3Blue'){
+      e.preventDefault();e.stopPropagation();
+      vkState.lang=vkState.lang==='ar'?'en':'ar';
+      vkState.mode='lower';
+      renderVirtualKeyboard('lang');
+      return;
+    }
+    if(kc===412||key==='MediaRewind'){
+      e.preventDefault();e.stopPropagation();
+      if(vkState.target)applyVkInputChange('');
+      return;
+    }
+    if(kc===427||key==='ChannelUp'||key==='PageUp'){
+      e.preventDefault();e.stopPropagation();
+      vkState.mode=vkState.mode==='upper'?'lower':'upper';
+      renderVirtualKeyboard('shift');
+      return;
+    }
+    if(kc===428||key==='ChannelDown'||key==='PageDown'){
+      e.preventDefault();e.stopPropagation();
+      vkState.mode=vkState.mode==='sym'?'lower':'sym';
+      renderVirtualKeyboard('sym');
+      return;
+    }
+    if(key==='ArrowUp'||kc===38){e.preventDefault();e.stopPropagation();moveTvFocus('up');return}
+    if(key==='ArrowDown'||kc===40){e.preventDefault();e.stopPropagation();moveTvFocus('down');return}
+    if(key==='ArrowLeft'||kc===37){e.preventDefault();e.stopPropagation();moveTvFocus('left');return}
+    if(key==='ArrowRight'||kc===39){e.preventDefault();e.stopPropagation();moveTvFocus('right');return}
+    if(key==='Enter'||kc===13){
+      e.preventDefault();e.stopPropagation();
+      if(tvFocusedEl&&$('#vkbdDlg').contains(tvFocusedEl))tvFocusedEl.click();
+      else closeVirtualKeyboard(true);
+      return;
+    }
+    if(key==='Backspace'&&vkState.target){
+      e.preventDefault();e.stopPropagation();
+      applyVkInputChange(String(vkState.target.value||'').slice(0,-1));
+      return;
+    }
+    if(key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&vkState.target){
+      e.preventDefault();e.stopPropagation();
+      applyVkInputChange(String(vkState.target.value||'')+key);
+      return;
+    }
+    return;
+  }
+
+  // 3. If user explicitly activated native IME on an input, let them type until Enter/Escape
+  if(inNativeInput){
+    if(key==='Enter'||kc===13){
+      e.preventDefault();
+      const t=e.target;
+      t.blur();
+      setTvFocus(t);
+      if(t.id==='subQuery')searchOnlineSubtitles();
+    }
+    return;
+  }
+  if(webosKeyboardVisible)return;
+
+  // 4. LG Remote Color Buttons & Dedicated Media Keys
+  if(kc===403||key==='ColorF0Red'){e.preventDefault();$('#addBtn').click();return}
+  if(kc===404||key==='ColorF1Green'){e.preventDefault();setTvFocus($('#q'));openVirtualKeyboard($('#q'));return}
+  if(kc===405||key==='ColorF2Yellow'){e.preventDefault();openSubDialog();return}
+  if(kc===406||key==='ColorF3Blue'){e.preventDefault();cycleSectionTab();return}
+  if(kc===415||key==='MediaPlay'){e.preventDefault();$('#v').play().catch(()=>{});showSeekHud('▶ Playing');return}
+  if(kc===19||key==='MediaPause'){e.preventDefault();$('#v').pause();showSeekHud('II Paused');return}
+  if(key==='MediaPlayPause'){e.preventDefault();const v=$('#v');v.paused?v.play().catch(()=>{}):v.pause();return}
+  if(kc===413||key==='MediaStop'){e.preventDefault();closePlayer();showSeekHud('Stopped');return}
+  if(kc===412||key==='MediaRewind'){e.preventDefault();seekBy(-10,true);if(isFullscreen())showFsCtrlBar('timeline');return}
+  if(kc===417||key==='MediaFastForward'){e.preventDefault();seekBy(10,true);if(isFullscreen())showFsCtrlBar('timeline');return}
+  if(kc===427||key==='ChannelUp'||key==='PageUp'){e.preventDefault();e.stopPropagation();step(-1);return}
+  if(kc===428||key==='ChannelDown'||key==='PageDown'){e.preventDefault();e.stopPropagation();step(1);return}
+
+  // 5. Fullscreen Video Playback Mode:
+  //    - Left/Right on Timeline (or when bar is hidden) continually seeks along the timeline without jumping to buttons!
+  //    - Down from Timeline moves to Control Buttons; Up from Control Buttons moves back to Timeline!
+  //    - OK pauses/plays film & shows control bar (or clicks the focused control button)
+  if(isFullscreen()&&!getActiveModalDialog()){
+    const barBtns=[...document.querySelectorAll('#fsCtrlBar .fs-btns button')].filter(isElVisible);
+    const onBtnRow=isFsCtrlVisible()&&tvFocusedEl&&barBtns.includes(tvFocusedEl);
+    if(key==='Enter'||kc===13||key===' '){
+      e.preventDefault();e.stopPropagation();
+      if(onBtnRow&&tvFocusedEl.id!=='fsPlayBtn'){
+        tvFocusedEl.click();
+      }else{
+        toggleFsPlayAndBar();
+      }
+      return;
+    }
+    if(key==='ArrowRight'||kc===39){
+      e.preventDefault();e.stopPropagation();
+      if(onBtnRow){
+        const idx=barBtns.indexOf(tvFocusedEl);
+        setTvFocus(barBtns[(idx+1)%barBtns.length]);
+        showFsCtrlBar('keep');
+      }else{
+        seekBy(10,true);
+        showFsCtrlBar('timeline');
+      }
+      return;
+    }
+    if(key==='ArrowLeft'||kc===37){
+      e.preventDefault();e.stopPropagation();
+      if(onBtnRow){
+        const idx=barBtns.indexOf(tvFocusedEl);
+        setTvFocus(barBtns[(idx-1+barBtns.length)%barBtns.length]);
+        showFsCtrlBar('keep');
+      }else{
+        seekBy(-10,true);
+        showFsCtrlBar('timeline');
+      }
+      return;
+    }
+    if(key==='ArrowUp'||kc===38){
+      e.preventDefault();e.stopPropagation();
+      if(onBtnRow){
+        showFsCtrlBar('timeline');
+        return;
+      }
+      if(!isFsCtrlVisible()){
+        showFsCtrlBar('timeline');
+        return;
+      }
+      if(!tvMode)adjustVolume(0.05);
+      return;
+    }
+    if(key==='ArrowDown'||kc===40){
+      e.preventDefault();e.stopPropagation();
+      if(isFsCtrlVisible()&&tvFocusedEl?.id==='fsProgWrap'){
+        showFsCtrlBar('play');
+        return;
+      }
+      if(isFsCtrlVisible()){hideFsCtrlBar();return}
+      if(!tvMode)adjustVolume(-0.05);
+      return;
+    }
+  }
+
+  // 6. 5-Way D-Pad Navigation in TV Mode or inside any open Modal Dialog
+  if(tvMode||getActiveModalDialog()){
+    if(key==='ArrowUp'||kc===38){e.preventDefault();e.stopPropagation();moveTvFocus('up');return}
+    if(key==='ArrowDown'||kc===40){e.preventDefault();e.stopPropagation();moveTvFocus('down');return}
+    if(key==='ArrowLeft'||kc===37){e.preventDefault();e.stopPropagation();moveTvFocus('left');return}
+    if(key==='ArrowRight'||kc===39){e.preventDefault();e.stopPropagation();moveTvFocus('right');return}
+    if(key==='Enter'||kc===13){
+      e.preventDefault();e.stopPropagation();
+      activateTvFocused();
+      return;
+    }
+  }
+
+  // 7. Standard Desktop Keyboard Shortcuts
+  if(getActiveModalDialog())return;
+  if(key==='ArrowRight'&&cur){e.preventDefault();e.stopPropagation();seekBy(10)}
+  else if(key==='ArrowLeft'&&cur){e.preventDefault();e.stopPropagation();seekBy(-10)}
+  else if(key==='ArrowUp'){e.preventDefault();e.stopPropagation();adjustVolume(0.05)}
+  else if(key==='ArrowDown'){e.preventDefault();e.stopPropagation();adjustVolume(-0.05)}
+  else if((key==='c'||key==='C')&&cur){
     e.preventDefault();
     if(!subState.cues.length&&!subState.activeId?.startsWith('hls:'))openSubDialog();
     else{
@@ -2196,25 +3912,53 @@ window.addEventListener('keydown',e=>{
       showSeekHud(`CC: ${subState.enabled?(subState.label||'ON'):'Off'}`);
     }
   }
-  else if(e.key==='['&&subState.cues.length){e.preventDefault();adjustSubDelay(-0.5)}
-  else if(e.key===']'&&subState.cues.length){e.preventDefault();adjustSubDelay(0.5)}
-  else if(e.key==='/'){e.preventDefault();$('#q').focus();$('#q').select()}
-  else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();adjustVolume(0.05)}
-  else if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();adjustVolume(-0.05)}
-  else if(e.key==='PageDown'){e.preventDefault();e.stopPropagation();step(1)}
-  else if(e.key==='PageUp'){e.preventDefault();e.stopPropagation();step(-1)}
-  else if(e.key==='Backspace'&&sec==='series'&&activeSeries){e.preventDefault();activeSeries=null;render()}
-  else if(e.key==='f'||e.key==='F'){e.preventDefault();$('#fs').click()}
-  else if(e.key==='m'||e.key==='M'){
+  else if(key==='['&&subState.cues.length){e.preventDefault();adjustSubDelay(-0.5)}
+  else if(key===']'&&subState.cues.length){e.preventDefault();adjustSubDelay(0.5)}
+  else if(key==='/'){
+    e.preventDefault();
+    if(tvMode){setTvFocus($('#q'));openVirtualKeyboard($('#q'))}
+    else{$('#q').focus();$('#q').select()}
+  }
+  else if(key==='f'||key==='F'){e.preventDefault();toggleFullscreen()}
+  else if(key==='m'||key==='M'){
     e.preventDefault();
     const v=$('#v');v.muted=!v.muted;
-    showSeekHud(v.muted?'🔇 Muted':`🔊 Volume: ${Math.round(v.volume*100)}%`);
+    showSeekHud(v.muted?'Muted':`Volume: ${Math.round(v.volume*100)}%`);
   }
-  else if(e.key===' '&&e.target?.tagName!=='BUTTON'&&e.target?.tagName!=='VIDEO'){e.preventDefault();const v=$('#v');v.paused?v.play():v.pause()}
+  else if(key===' '&&e.target?.tagName!=='BUTTON'&&e.target?.tagName!=='VIDEO'){
+    e.preventDefault();
+    const v=$('#v');v.paused?v.play().catch(()=>{}):v.pause();
+  }
 },true);
+
+window.addEventListener('keyup',e=>{
+  const kc=e.keyCode||e.which||0;
+  const key=e.key||'';
+  if(kc===461||key==='GoBack'||key==='XF86Back'||key==='BrowserBack'){
+    if(handleTvBack()){
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+},true);
+
 if(location.protocol!=='file:')fetch('/ping').then(r=>r.text()).then(t=>{proxy=t==='ok'}).catch(()=>{});
 if(!api){$('#openLogFileBtn').hidden=true;$('#devToolsBtn').hidden=true}
-const savedXt=store.get('xtMeta',null);if(savedXt){$('#xs').value=savedXt.s||'';$('#xu').value=savedXt.u||'';if(savedXt.s)switchDlgTab('xt')}
+const savedXt=store.get('xtMeta',null);
+if(savedXt){
+  $('#xs').value=savedXt.s!==undefined?savedXt.s:DEFAULT_XT_SERVER;
+  $('#xu').value=savedXt.u!==undefined?savedXt.u:DEFAULT_XT_USER;
+  if(savedXt.p)$('#xp').value=savedXt.p;
+}else{
+  $('#xs').value=DEFAULT_XT_SERVER;
+  $('#xu').value=DEFAULT_XT_USER;
+}
+switchDlgTab('xt');
+const saveXtDraft=()=>store.set('xtMeta',{s:$('#xs').value,u:$('#xu').value.trim(),p:$('#xp').value});
+$('#xs').addEventListener('input',saveXtDraft);
+$('#xu').addEventListener('input',saveXtDraft);
+$('#xp').addEventListener('input',saveXtDraft);
+const savedProxyUrl=store.get('proxyUrl','');if(savedProxyUrl&&$('#proxyUrl'))$('#proxyUrl').value=savedProxyUrl;
 const savedUaChoice=store.get('uaChoice','auto');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
 const THEMES=[['yt-dark','YouTube Dark','#ff0000','#0f0f0f'],['yt-light','YouTube Light','#ff0000','#ffffff'],['netflix','Netflix','#e50914','#141414'],['twitch','Twitch','#9146ff','#0e0e10'],['spotify','Spotify','#1db954','#121212'],['ocean','Ocean','#29b6f6','#0a1929']];
 $('#themes').innerHTML=THEMES.map(([k,n,a,b])=>`<button class="sw" data-th="${k}" title="${n}" aria-label="${n} theme" style="--a:${a};--b:${b}"></button>`).join('');
@@ -2224,24 +3968,85 @@ applyTheme(store.get('theme',matchMedia('(prefers-color-scheme: light)').matches
 $('#favCur').onclick=()=>{if(!cur)return;toggleFav(cur);render()};
 
 (async()=>{
-  if(api){
+  let loadedFromCache=false;
+  let cacheSavedAt=0;
+  // 1. Instant 0ms synchronous Fast-Boot render from localStorage if available
+  const fastBoot=store.get('fastBootV1',null);
+  if(fastBoot&&fastBoot.vod?.length){
+    sec=historyList.length?'history':'vod';
+    setCatalog(fastBoot,fastBoot.xtSession||null,false);
+    loadedFromCache=true;
+  }
+  applyTvModeState(tvMode);
+
+  // 2. Hydrate full catalog from IndexedDB or Electron disk cache
+  const idbCat=await idbCache.get('catalogV3');
+  if(idbCat&&(idbCat.live?.length||idbCat.vod?.length||idbCat.series?.length)){
+    cacheSavedAt=Number(idbCat.savedAt)||0;
+    setCatalog(idbCat,idbCat.xtSession||null,loadedFromCache);
+    loadedFromCache=true;
+  }else if(api){
     const diskCat=await api.loadCatalog();
     if(diskCat&&(diskCat.live?.length||diskCat.vod?.length||diskCat.series?.length)){
-      setCatalog(diskCat,diskCat.xtSession||null);
-      return;
+      cacheSavedAt=diskCat.savedAt?new Date(diskCat.savedAt).getTime():0;
+      setCatalog(diskCat,diskCat.xtSession||null,loadedFromCache);
+      await idbCache.set('catalogV3',{...diskCat,savedAt:cacheSavedAt||Date.now()});
+      loadedFromCache=true;
     }
   }
-  const v2=store.get('cacheV2',null);
-  if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
-    setCatalog(v2,v2.xtSession||null);
-    return;
+  if(xtSession?.pass&&!$('#xp').value){
+    $('#xp').value=xtSession.pass;
+    saveXtDraft();
   }
-  const legacy=store.get('cache',[]);
-  if(legacy.length){
-    const migratedM3u=legacy.map(c=>`#EXTINF:-1 tvg-logo="${c.logo||''}" group-title="${c.group||'Other'}",${c.name}\n${c.url}`).join('\n');
-    setCatalog(parseM3UCatalog(migratedM3u),null);
+  if(!loadedFromCache){
+    const v2=store.get('cacheV2',null);
+    if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
+      sec=historyList.length?'history':'vod';
+      setCatalog(v2,v2.xtSession||null,false);
+      await idbCache.set('catalogV3',{...v2,savedAt:Date.now()});
+      loadedFromCache=true;
+    }else{
+      const legacy=store.get('cache',[]);
+      if(legacy.length){
+        const migratedM3u=legacy.map(c=>`#EXTINF:-1 tvg-logo="${c.logo||''}" group-title="${c.group||'Other'}",${c.name}\n${c.url}`).join('\n');
+        setCatalog(parseM3UCatalog(migratedM3u),null,false);
+        loadedFromCache=true;
+      }else{
+        render();
+      }
+    }
+  }
+  applyTvModeState(tvMode);
+
+  // 3. If no cache exists yet, show loading screen until fetched; if cache is stale (> 4h), refresh in background while keeping cached UI live!
+  const needsFullFetch=!loadedFromCache||(!idbCat&&!api);
+  const isStale=cacheSavedAt>0&&(Date.now()-cacheSavedAt)>4*3600*1000;
+  if((needsFullFetch||isStale)&&$('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value){
+    tab='xt';
+    if(!loadedFromCache){
+      showAppLoader('Loading 2026 Arabic | عربي Movies & Catalog…');
+    }
+    try{
+      const uas=getUaCandidates($('#ua').value);
+      const res=await loadViaXtream($('#xs').value,$('#xu').value,$('#xp').value,uas,txt=>{
+        if(!loadedFromCache)showAppLoader(txt);
+      });
+      if(res?.catalog){
+        setCatalog(res.catalog,res.xtSession,loadedFromCache);
+        await persistCatalog(catalog,res.xtSession);
+      }
+    }catch(err){
+      logApp('WARN','Background catalog refresh failed',err.message);
+    }finally{
+      hideAppLoader();
+    }
+    const firstFilm=document.querySelector('#list .ch');
+    if(firstFilm&&tvMode&&!tvFocusedEl)setTvFocus(firstFilm);
   }else{
-    render();
+    hideAppLoader();
+    if(!loadedFromCache){
+      openDialogModal($('#dlg'));
+    }
   }
 })();
 </script>
