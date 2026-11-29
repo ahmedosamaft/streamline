@@ -54,7 +54,14 @@ body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:10px 0 8px;font-siz
 body.tv-mode #rail .sec svg,body.tv-mode #rail .rail-btn svg{width:84px;height:52px;padding:10px 27px}
 body.tv-mode #rail .sec span{font-size:13px;padding:1px 10px}
 body.tv-mode #rail .sections{gap:10px;padding:18px 0;margin:8px 0}
-body:not(.tv-mode) #railSearchBtn{display:none}
+body:not(.tv-mode) #railSearchBtn,body:not(.tv-mode) #qKbdBtn{display:none}
+.hero-nav{position:absolute;top:50%;z-index:3;display:grid;place-items:center;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;opacity:0;transition:opacity .2s,background .2s}
+.hero-nav.prev{left:14px}.hero-nav.next{right:14px}
+.hero-nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.hero-banner:hover .hero-nav{opacity:1}
+.hero-nav:hover{background:rgba(0,0,0,.75)}
+body.tv-mode .hero-nav{display:none}
+.hero-banner{touch-action:pan-y;cursor:grab}
 .sw{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:linear-gradient(135deg,var(--b) 50%,var(--a) 50%);padding:0}
 .sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
 .pill{padding:8px 16px;min-height:var(--ctl-h);border-radius:999px;background:var(--surf);font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
@@ -1496,7 +1503,7 @@ function heroInner(it,i,n){
         <button type="button" class="pill" data-hero="fav">${isFav(it)?'★ In Favorites':'☆ Favorite'}</button>
       </div>
       ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
-    </div>${poster}`;
+    </div>${poster}${n>1?'<button type="button" class="hero-nav prev" data-hero-nav="-1" aria-label="Previous pick"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="hero-nav next" data-hero-nav="1" aria-label="Next pick"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>':''}`;
 }
 function drawHero(animate=false){
   const el=$('#heroBanner');
@@ -2456,6 +2463,23 @@ $('#groups').onclick=e=>{
   else if(g.dataset.g!==undefined)groupBySec[sec]=g.dataset.g;
   render();$('#list').scrollTop=0;
 };
+// Desktop/mobile only: swipe or drag the hero banner to switch picks
+{
+  let sx=null,sy=0;
+  const list=$('#list');
+  list.addEventListener('pointerdown',e=>{
+    if(tvMode||!e.target.closest('.hero-banner')||e.target.closest('button'))return;
+    sx=e.clientX;sy=e.clientY;
+  });
+  const end=e=>{
+    if(sx===null)return;
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    sx=null;
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)heroStep(dx<0?1:-1);
+  };
+  list.addEventListener('pointerup',end);
+  list.addEventListener('pointercancel',()=>{sx=null});
+}
 $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
   if(jump){sec=jump.dataset.jump;store.set('lastSec',sec);activeSeries=null;render();$('#list').scrollTop=0;return}
@@ -2472,6 +2496,8 @@ $('#list').onclick=e=>{
   }
   const star=e.target.closest('[data-star-idx]');
   if(star){e.stopPropagation();const it=shownItems[Number(star.dataset.starIdx)];toggleFav(it);render();return}
+  const navBtn=e.target.closest('[data-hero-nav]');
+  if(navBtn){heroStep(Number(navBtn.dataset.heroNav));return}
   const heroBtn=e.target.closest('[data-hero]');
   if(heroBtn){heroAction(heroBtn.dataset.hero);return}
   const row=e.target.closest('.ch');
