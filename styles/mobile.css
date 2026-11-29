@@ -77,3 +77,77 @@ body.mobile .page-back svg{width:24px;height:24px;fill:none;stroke:currentColor;
 body.mobile .page-title{font-size:18px;font-weight:700}
 body.mobile #logDlg .logbox{height:calc(100dvh - 190px)}
 body.mobile #subDlg .sublist{height:34dvh}
+/* ---------- YouTube-style shell (mobile only; every rule is scoped to body.mobile) ---------- */
+body.mobile{--card-gap:12px;--r-card:12px;--r-hero:0px}
+body.mobile>header{gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--bg);transition:margin-top .22s ease,opacity .22s ease;z-index:6}
+body.mobile.m-bar-hidden>header{margin-top:calc(-56px - env(safe-area-inset-top));opacity:0;pointer-events:none}
+body.mobile .m-logo{display:flex;flex-direction:column;flex:none;line-height:.92;font-weight:900;letter-spacing:-.05em;font-size:13px}
+body.mobile .m-logo span:first-child{color:var(--text)}
+body.mobile .m-logo span:last-child{color:var(--acc);font-style:italic}
+body.mobile .m-icon-btn{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;color:var(--text);background:var(--surf)}
+body.mobile .m-icon-btn:active{background:var(--hover)}
+body.mobile .m-icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .search{flex:1;min-width:0}
+body.mobile .search input{padding:9px 16px;font-size:15px;border-radius:999px;background:var(--surf);border-color:transparent}
+
+/* chips: YouTube style (neutral pills, inverted when selected) */
+body.mobile .groups{gap:8px;padding:6px 12px 10px;margin:0 -12px}
+body.mobile .g{min-height:32px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:600;background:var(--surf)}
+body.mobile .g.on{background:var(--chipon);color:var(--chipont)}
+body.mobile .g span{display:none}
+body.mobile .g.danger{background:rgba(224,49,49,.16);color:#ff6b6b}
+
+/* feed: full-bleed thumbnails with title underneath */
+body.mobile>.wrap{padding:0;gap:0}
+body.mobile aside{padding:0}
+body.mobile .list{padding:0 0 12px;gap:0}
+body.mobile #list.rows-mode{gap:6px;padding:0 0 12px}
+body.mobile .hero-banner{height:clamp(200px,32vh,280px);border-radius:0;padding:0 16px;margin:0}
+body.mobile .row-sec{padding-top:10px;border-top:8px solid var(--surf)}
+body.mobile .row-head{padding:0 12px}
+body.mobile .row-title{font-size:17px}
+body.mobile .row-strip{padding:10px 12px 12px;margin:0;gap:var(--card-gap)}
+body.mobile .ch.card{width:140px}
+body.mobile .card .thumb{border-radius:var(--r-card);box-shadow:none}
+body.mobile .card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px;padding:10px 12px}
+body.mobile .card-grid .ch.card{width:auto}
+body.mobile .card b{font-size:13.5px;font-weight:600;line-height:1.3;-webkit-line-clamp:2;line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+body.mobile .card .gr{font-size:12px;color:var(--mute)}
+body.mobile .card-rate,body.mobile .card-fav{top:8px}
+
+/* up-next / history rows (video list) */
+body.mobile .ch{padding:6px 12px;gap:12px;border-radius:0}
+body.mobile .ch.on{background:var(--surf);box-shadow:none}
+body.mobile .thumb img,body.mobile .thumb i{width:128px;height:72px;border-radius:var(--r-card)}
+body.mobile .ch.poster .thumb img,body.mobile .ch.poster .thumb i{width:72px;height:104px}
+body.mobile .ch b{font-size:14px;font-weight:600}
+body.mobile .ch .gr{font-size:12px}
+body.mobile .star,body.mobile .del-h{align-self:flex-start;padding:8px 10px}
+
+/* watch page: player pinned on top, title block and swipeable action chips below */
+body.mobile .stage{border-radius:0;border:0;box-shadow:none;aspect-ratio:16/9}
+body.mobile main{gap:0}
+body.mobile .info{padding:12px 12px 4px;gap:10px;border:0;background:transparent;border-radius:0}
+body.mobile .np-kicker{display:none}
+body.mobile .info h2{font-size:17px;font-weight:700;line-height:1.3}
+body.mobile .info p{margin:2px 0 0;font-size:12.5px;color:var(--mute)}
+body.mobile .acts{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:6px 12px 10px;margin:0 -12px;border:0;scrollbar-width:none}
+body.mobile .act-grp,body.mobile .act-grp.end{flex:none;margin:0;gap:8px}
+body.mobile .act-grp.transport{padding:0;background:none;border-radius:0}
+body.mobile .acts .pill{min-height:36px;border-radius:18px;background:var(--surf);white-space:nowrap}
+body.mobile .acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn){font-size:13px;width:auto;padding:0 14px}
+body.mobile .acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn)::before{margin-right:6px}
+body.mobile .acts .pill::before{width:18px;height:18px}
+body.mobile .acts #playPauseBtn,body.mobile .acts #playPauseBtn:hover{min-width:0;padding:0 16px;background:var(--text);color:var(--bg)}
+body.mobile .act-grp.transport .pill{background:var(--surf)}
+body.mobile #closePlayerBtn{color:#ff6b6b}
+
+/* bottom navigation: icon over label, selected = bold white icon (no pill tile) */
+body.mobile #rail{background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:7}
+body.mobile #rail .sec,body.mobile #rail .rail-btn{padding:6px 0 2px;gap:2px;font-size:10px;font-weight:500;color:var(--mute)}
+body.mobile #rail .sec svg{width:28px;height:28px;padding:2px;border-radius:0;background:none}
+body.mobile #rail .sec.on{color:var(--text)}
+body.mobile #rail .sec.on svg{background:none;color:var(--text);stroke-width:2.6}
+body.mobile #rail .sec .rl{font-weight:600}
+body.mobile #rail .sec:hover svg{background:none}
+body.mobile #rail #settingsBtn{display:none!important}

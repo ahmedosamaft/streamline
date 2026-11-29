@@ -316,6 +316,7 @@ The UI is split into small files with explicit patterns so new platforms and fea
 - **Chain of Responsibility**: every closable layer (keyboard, dialogs, fullscreen, series view, player) registers a handler with `BackNavigator`; the first that applies consumes Back.
 - **Adapter**: `NativeBridge` hides Capacitor/native APIs (orientation lock, hardware back) behind one interface.
 - **Observer**: `Events` is a tiny pub/sub bus for decoupled features.
+- **Mobile UI** is YouTube-style (top bar with search, chip row, thumbnail feed, watch page with swipeable action chips, bottom navigation). All of its styles are scoped to `body.mobile` in `styles/mobile.css` and its behaviour lives in `js/mobile.js`, which exits immediately on desktop/TV.
 - Force a platform for previews with `?mobile=1`, `?tv=1` or `?desktop=1`.
 
 ### Android (Capacitor)

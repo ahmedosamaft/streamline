@@ -401,3 +401,6 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
  header{flex-wrap:wrap;padding:10px 12px;gap:10px}.search{order:3;flex:1 1 100%;max-width:none}
  .wrap,body.tv-mode .wrap{grid-template-columns:1fr;padding:12px}.stage{flex:none;aspect-ratio:16/9}main{min-height:0}aside{height:70vh}
  .hero-poster{display:none}}
+
+/* Mobile-only header pieces; shown by styles/mobile.css */
+.m-logo,.m-icon-btn{display:none}
