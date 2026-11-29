@@ -3866,6 +3866,32 @@ function moveInCards(dir){
 }
 function moveTvFocus(dir){
   const activeDlg=getActiveModalDialog();
+  // Subtitles dialog: row-based navigation so the colour swatches/pickers are reachable
+  if(activeDlg?.id==='subDlg'&&tvFocusedEl&&activeDlg.contains(tvFocusedEl)&&!tvFocusedEl.classList.contains('subitem')&&tvFocusedEl.id!=='logBox'){
+    const els=getFocusableCandidates().filter(e=>!e.classList.contains('subitem'));
+    const rows=[];
+    for(const e of els.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left)){
+      const r=e.getBoundingClientRect();
+      const row=rows.find(x=>Math.abs(x.cy-(r.top+r.height/2))<r.height*0.6);
+      if(row)row.items.push(e);else rows.push({cy:r.top+r.height/2,items:[e]});
+    }
+    rows.forEach(r=>r.items.sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left));
+    const ri=rows.findIndex(r=>r.items.includes(tvFocusedEl));
+    if(ri>=0){
+      const items=rows[ri].items,ci=items.indexOf(tvFocusedEl);
+      if(dir==='left')return ci>0?setTvFocus(items[ci-1]):true;
+      if(dir==='right')return ci<items.length-1?setTvFocus(items[ci+1]):true;
+      const nr=rows[ri+(dir==='down'?1:-1)];
+      if(!nr){
+        if(dir==='down'){const l=$('#subResults .subitem');if(l&&isElVisible(l))return setTvFocus(l)}
+        return true;
+      }
+      const fr=tvFocusedEl.getBoundingClientRect(),cx=fr.left+fr.width/2;
+      let best=nr.items[0],bd=Infinity;
+      for(const c of nr.items){const cr=c.getBoundingClientRect();const d=Math.abs(cr.left+cr.width/2-cx);if(d<bd){bd=d;best=c}}
+      return setTvFocus(best);
+    }
+  }
   // Zone-specific fast paths for lists, horizontal bars, and virtual keyboard
   if(tvFocusedEl&&isElVisible(tvFocusedEl)&&(!activeDlg||activeDlg.contains(tvFocusedEl))){
     // 1. Virtual Keyboard rows
@@ -4079,6 +4105,13 @@ function activateTvFocused(){
   const tag=el.tagName;
   if((tag==='INPUT'&&!['file','color','checkbox','radio','hidden'].includes(el.type))||tag==='TEXTAREA'){
     openVirtualKeyboard(el);
+    return;
+  }
+  if(tag==='INPUT'&&el.type==='color'){
+    const pal=['#ffffff','#ffeb3b','#00e5ff','#69f0ae','#ff9100','#ff80ab','#b388ff','#ff5252','#000000','#333333'];
+    const i=pal.indexOf(el.value.toLowerCase());
+    el.value=pal[(i+1)%pal.length];
+    el.dispatchEvent(new Event('input',{bubbles:true}));
     return;
   }
   if(tag==='SELECT'){
