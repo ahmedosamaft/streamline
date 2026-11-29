@@ -28,25 +28,28 @@ header{display:flex;align-items:center;gap:16px;padding:10px 24px;min-height:60p
 .search input{width:100%;padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:var(--surf);outline:0}
 .search input:focus{border-color:var(--acc)}
 #themes{display:flex;gap:6px}
-#rail{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;align-items:center;gap:var(--gutter);padding:18px 10px;background:var(--surf);min-height:0;overflow-y:auto;scrollbar-width:none;z-index:5}
-.rail-logo{flex:none;display:grid;place-items:center;width:52px;height:52px;margin-bottom:12px}
+#rail{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 8px;background:linear-gradient(180deg,var(--surf),var(--bg) 140%);border-right:1px solid var(--line);min-height:0;overflow-y:auto;scrollbar-width:none;z-index:5}
+.rail-logo{flex:none;display:grid;place-items:center;width:48px;height:48px;margin-bottom:6px}
 .rail-logo img{width:100%;height:100%;object-fit:contain}
 .rail-spacer{flex:1}
-#rail .sections{display:flex;flex-direction:column;gap:var(--gutter);width:100%;padding:0;background:none;border-radius:0}
-#rail .sec,#rail .rail-btn{position:relative;width:100%;flex-direction:column;gap:5px;padding:12px 2px;border-radius:var(--r-panel);color:var(--mute);font-size:12px;font-weight:600;line-height:1.15;display:flex;align-items:center;justify-content:center;background:none}
-#rail .sec svg,#rail .rail-btn svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#rail .sec:hover,#rail .rail-btn:hover{color:var(--text);background:var(--hover)}
-#rail .sec.on{color:var(--text);background:var(--bg)}
-#rail .sec.on svg{color:var(--acc)}
-#rail .sec.on::before{content:"";position:absolute;left:-10px;top:22%;bottom:22%;width:4px;border-radius:0 4px 4px 0;background:var(--acc)}
-#rail .sec span{font-size:10.5px;font-weight:600;opacity:.75;background:none;padding:0}
-#rail .rail-btn .badge{position:absolute;top:6px;right:14px;margin:0}
+#rail .sections{display:flex;flex-direction:column;gap:6px;width:100%;padding:14px 0;margin:6px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:none;border-radius:0}
+#rail .sec,#rail .rail-btn{position:relative;width:100%;flex-direction:column;gap:6px;padding:8px 0 6px;border-radius:var(--r-panel);color:var(--mute);font-size:12px;font-weight:600;line-height:1.1;display:flex;align-items:center;justify-content:center;background:none;transition:color .15s}
+#rail .sec svg,#rail .rail-btn svg{box-sizing:border-box;width:56px;height:34px;padding:6px 17px;border-radius:999px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;transition:background .15s,color .15s}
+#rail .sec:hover,#rail .rail-btn:hover{color:var(--text);background:none}
+#rail .sec:hover svg,#rail .rail-btn:hover svg{background:var(--hover)}
+#rail .sec.on{color:var(--text);background:none}
+#rail .sec.on svg{background:var(--acc);color:var(--acct)}
+#rail .sec .rl{font-weight:700}
+#rail .sec span{font-size:10.5px;font-weight:700;color:var(--mute);background:var(--bg);padding:1px 8px;border-radius:999px;opacity:1;margin-top:1px}
+#rail .sec.on span{color:var(--text)}
+#rail .rail-btn .badge{position:absolute;top:2px;left:50%;margin:0 0 0 8px}
 body.tv-mode header{display:none}
-body.tv-mode #rail{padding:24px 12px;gap:12px}
-body.tv-mode .rail-logo{width:64px;height:64px;margin-bottom:18px}
-body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:16px 2px;font-size:17px;gap:7px}
-body.tv-mode #rail .sec svg,body.tv-mode #rail .rail-btn svg{width:38px;height:38px}
-body.tv-mode #rail .sec span{font-size:14px}
+body.tv-mode #rail{padding:26px 10px;gap:8px}
+body.tv-mode .rail-logo{width:64px;height:64px;margin-bottom:8px}
+body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:10px 0 8px;font-size:16px;gap:8px}
+body.tv-mode #rail .sec svg,body.tv-mode #rail .rail-btn svg{width:84px;height:52px;padding:10px 27px}
+body.tv-mode #rail .sec span{font-size:13px;padding:1px 10px}
+body.tv-mode #rail .sections{gap:10px;padding:18px 0;margin:8px 0}
 body:not(.tv-mode) #railSearchBtn{display:none}
 .sw{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:linear-gradient(135deg,var(--b) 50%,var(--a) 50%);padding:0}
 .sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
