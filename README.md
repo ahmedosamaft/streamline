@@ -323,7 +323,7 @@ The UI is split into small files with explicit patterns so new platforms and fea
 
 The Android app wraps the same `index.html` in a native WebView using [Capacitor](https://capacitorjs.com/). On a phone the UI switches to a **mobile layout** (`body.mobile`): search bar on top, bottom navigation bar, touch-scrollable poster rows, swipeable hero banner, native soft keyboard, and landscape lock in fullscreen. The Android **Back** gesture closes dialogs/fullscreen/player first and exits at the root. You can preview the layout in any browser with `index.html?mobile=1`.
 
-Requirements: JDK 17+ and the Android SDK (Android Studio installs both).
+Requirements: Node.js 22+, JDK 21 and the Android SDK (Platform 36). Android Studio installs the JDK and SDK for you.
 
 ```powershell
 npm install
@@ -334,6 +334,19 @@ npm run android:open      # opens the project in Android Studio -> Run, or Build
 Command-line debug APK (after setting `ANDROID_HOME`): `cd android; .\gradlew assembleDebug` → `android\app\build\outputs\apk\debug\app-debug.apk`.
 
 Notes: the app is configured for cleartext HTTP (most IPTV servers are plain HTTP) and uses Capacitor's native HTTP layer so Xtream requests are not blocked by CORS.
+
+#### Testing the mobile app
+
+Three levels, from quickest to most complete:
+
+1. **Desktop browser preview (no install).** Open `index.html?mobile=1` in Chrome/Edge, press `F12`, toggle the device toolbar (`Ctrl+Shift+M`) and pick a phone. This checks layout, touch gestures (swipe the hero, scroll the feed) and the full-screen dialog pages. It does not exercise the native Back button, landscape lock or native HTTP.
+2. **Real phone over Wi-Fi (no Android Studio).** On the PC run `npm run tv-server`, then open the printed `http://<pc-ip>:8787` in the phone's browser (same Wi-Fi). A phone user agent selects the mobile UI automatically, and the server's `/proxy` is used automatically, so CORS and `User-Agent` restrictions do not get in the way. Add your login with the profile button (top right) → **+ Playlist / Server**.
+3. **Android emulator or device (the real app).**
+   - `npm run android:sync`, then `npm run android:open` and press **Run** in Android Studio (pick an emulator from Device Manager, or a phone with USB debugging enabled). Or, with a device/emulator attached: `npx cap run android`.
+   - Inspect the running WebView from desktop Chrome at `chrome://inspect/#devices`; read native logs with `adb logcat`.
+   - Re-run `npm run android:sync` after every change to `index.html`, `js/` or `styles/`.
+
+What to check on a real device: Xtream login over plain HTTP; inline playback and fullscreen (rotates to landscape and back); Android Back closing the settings page, fullscreen, series and player in turn before exiting; the soft keyboard not covering the search box; the notch/status-bar safe areas; swiping the hero; the top bar hiding while scrolling. If the catalog loads but streams do not play inside the app, try `"CapacitorHttp": { "enabled": false }` in `capacitor.config.json` and sync again (the Xtream API then needs CORS or the proxy).
 
 ## Project Structure
 
