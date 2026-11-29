@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Streamline</string>
+    <string name="title_activity_main">Streamline</string>
+    <string name="package_name">com.streamline.iptv</string>
+    <string name="custom_url_scheme">com.streamline.iptv</string>
+</resources>

@@ -308,6 +308,22 @@ This generates:
      ```
    - Open the printed LAN URL (`http://<your-pc-ip>:8787`) directly in the LG TV Web Browser, or enter it in **+ Playlist → TV Companion Proxy** inside the webOS app if your IPTV provider requires custom `User-Agent` spoofing (`IPTVSmartersPlayer`) or blocks cross-origin requests.
 
+### Android (Capacitor)
+
+The Android app wraps the same `index.html` in a native WebView using [Capacitor](https://capacitorjs.com/). On a phone the UI switches to a **mobile layout** (`body.mobile`): search bar on top, bottom navigation bar, touch-scrollable poster rows, swipeable hero banner, native soft keyboard, and landscape lock in fullscreen. The Android **Back** gesture closes dialogs/fullscreen/player first and exits at the root. You can preview the layout in any browser with `index.html?mobile=1`.
+
+Requirements: JDK 17+ and the Android SDK (Android Studio installs both).
+
+```powershell
+npm install
+npm run android:sync      # stages www/ and runs "cap sync android" (creates android/ on first run)
+npm run android:open      # opens the project in Android Studio -> Run, or Build > Build APK(s)
+```
+
+Command-line debug APK (after setting `ANDROID_HOME`): `cd android; .\gradlew assembleDebug` → `android\app\build\outputs\apk\debug\app-debug.apk`.
+
+Notes: the app is configured for cleartext HTTP (most IPTV servers are plain HTTP) and uses Capacitor's native HTTP layer so Xtream requests are not blocked by CORS.
+
 ## Project Structure
 
 ```text
@@ -315,6 +331,10 @@ streamline-desktop/
 |-- README.md                Project documentation
 |-- appinfo.json             LG webOS TV application manifest
 |-- build-lg-tv.js           LG webOS bundle and .ipk package builder
+|-- build-android.js         Stages www/ and syncs it into the Capacitor Android project
+|-- capacitor.config.json    Capacitor (Android) configuration
+|-- android/                 Generated Android Studio project
+
 |-- server.js                LAN Smart TV web server and IPTV User-Agent/CORS proxy
 |-- index.html               UI, player, catalog, history, subtitles, TV mode, and virtual keyboard
 |-- main.js                  Electron window, IPC, HTTP, logs, cache, and headers

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Streamline IPTV</title>
 <link rel="icon" type="image/x-icon" href="icon.ico">
 <script src="node_modules/hls.js/dist/hls.min.js"></script>
@@ -411,6 +411,73 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
  header{flex-wrap:wrap;padding:10px 12px;gap:10px}.search{order:3;flex:1 1 100%;max-width:none}
  .wrap,body.tv-mode .wrap{grid-template-columns:1fr;padding:12px}.stage{flex:none;aspect-ratio:16/9}main{min-height:0}aside{height:70vh}
  .hero-poster{display:none}}
+
+/* ---------- Mobile (Android / touch) layout ---------- */
+body.mobile{--card-w:112px;--card-gap:10px;--r-hero:18px;--ctl-h:40px;--dlg-pad:18px;font-size:14px;height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body.mobile input,body.mobile textarea{user-select:text;-webkit-user-select:text}
+body.mobile>header{grid-column:1;grid-row:1;display:flex;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;min-height:0}
+body.mobile .search{max-width:none;margin:0}
+body.mobile .search input{padding:11px 18px;font-size:16px}
+body.mobile .kbd-btn,body.mobile #railSearchBtn,body.mobile #tvModeBtn,body.mobile #tvRemoteBar,body.mobile .rail-logo,body.mobile .rail-spacer,body.mobile .set-row:has(#tvModeBtn),body.mobile .set-row:has(#footerBtn),body.mobile .stage-hint,body.mobile .hero-nav{display:none!important}
+body.mobile>.wrap{grid-column:1;grid-row:2;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr);gap:10px;padding:0 12px;overflow:hidden;min-height:0}
+body.mobile.no-media>.wrap{grid-template-rows:minmax(0,1fr)}
+body.mobile main{gap:10px}
+body.mobile .stage{flex:none;aspect-ratio:16/9;width:100%;border-radius:var(--r-card)}
+body.mobile .info{padding:12px 14px;gap:10px;border-radius:var(--r-card)}
+body.mobile .info h2{font-size:17px}
+body.mobile .info p{font-size:12px}
+body.mobile .np-kicker{font-size:10px}
+body.mobile .acts{flex-wrap:wrap;gap:8px;padding-top:10px}
+body.mobile .act-grp.end{margin-left:0}
+body.mobile .acts .pill{min-height:38px}
+body.mobile aside{height:auto;margin:0;padding:0;min-height:0}
+body.mobile .list{margin:0;padding:6px 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+body.mobile .groups{margin:0 -12px;padding:4px 12px;scrollbar-width:none}
+body.mobile .g{min-height:34px;padding:4px 12px;font-size:13px}
+body.mobile .snav{padding:8px 10px}
+body.mobile .ch{padding:6px 4px;min-height:0}
+body.mobile .thumb img,body.mobile .thumb i{width:84px;height:50px}
+body.mobile .ch.poster .thumb img,body.mobile .ch.poster .thumb i{width:46px;height:66px}
+body.mobile .ch b{font-size:14px}
+body.mobile .star{font-size:20px;padding:10px 12px}
+body.mobile .del-h{padding:10px 12px}
+body.mobile .hero-banner{height:clamp(190px,30vh,260px);padding:0 18px;gap:12px;border-radius:var(--r-hero)}
+body.mobile .hero-title{font-size:22px}
+body.mobile .hero-plot,body.mobile .hero-kicker{display:none}
+body.mobile .hero-chip{font-size:11px;padding:3px 10px}
+body.mobile .hero-actions{gap:8px}
+body.mobile .hero-actions .pill{padding:0 18px}
+body.mobile .hero-poster{display:block;height:calc(100% - 36px)}
+body.mobile .hero-dots{padding:10px 4px}
+body.mobile #list.rows-mode{gap:16px;padding:6px 0 12px}
+body.mobile .row-strip{padding:10px 12px 12px;margin:0 -12px;gap:var(--card-gap)}
+body.mobile .row-title{font-size:16px}
+body.mobile .card-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 10px;padding:10px 0}
+body.mobile .card b{font-size:12.5px}
+body.mobile .card .gr{font-size:11px}
+body.mobile #rail{grid-column:1;grid-row:3;flex-direction:row;justify-content:space-around;align-items:stretch;gap:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);background:var(--surf);overflow:visible}
+body.mobile #rail .sections{flex-direction:row;flex:1;width:auto;gap:0;padding:0;margin:0;border:0}
+body.mobile #rail .sec,body.mobile #rail .rail-btn{flex:1;width:auto;padding:4px 0;font-size:11px;gap:3px}
+body.mobile #rail .sec svg,body.mobile #rail .rail-btn svg{width:52px;height:30px;padding:5px 15px}
+body.mobile #rail .sec span{display:none}
+body.mobile #rail .rail-btn{flex:0 0 64px}
+body.mobile dialog{width:94vw;max-height:92dvh;overflow:auto}
+body.mobile #settingsDlg{width:94vw;padding:18px}
+body.mobile .set-grid{grid-template-columns:1fr}
+body.mobile .set-row,body.mobile .set-row.wide{flex-direction:column;align-items:stretch;padding:14px;gap:12px}
+body.mobile .set-row .pill{min-width:0;width:100%}
+body.mobile .subgrid{grid-template-columns:1fr 1fr}
+body.mobile .tv-focus{outline:none!important;box-shadow:none!important;transform:none!important}
+body.mobile .app-loader{padding-top:env(safe-area-inset-top)}
+body.mobile.stage-fs .stage{border-radius:0}
+body.mobile .stage:fullscreen video::-webkit-media-controls,body.mobile.stage-fs video::-webkit-media-controls{display:none!important}
+body.mobile .fs-ctrl{padding:28px 20px 18px;gap:10px}
+body.mobile .fs-title{font-size:18px}
+body.mobile .fs-time{font-size:14px}
+body.mobile .fs-hint{display:none}
+body.mobile .fs-btns{gap:8px}
+body.mobile .fs-btns .pill{font-size:14px;padding:8px 14px;min-height:38px}
+body.mobile .seekhud{font-size:13px;padding:6px 14px;max-width:86%;text-align:center}
 </style>
 </head>
 <body>
@@ -709,7 +776,9 @@ let resumeTarget=0,resumeApplied=true,lastProgSaveTs=0,isStreamLoading=false;
 const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
 const DEFAULT_XT_USER='392849864';
 const isSmartTvUA=/web0s|webos|netcast|smarttv|smart-tv|lgtv|hbbtv|tizen|vidaa|bravia|viera/i.test(navigator.userAgent||'')||Boolean(window.PalmSystem||window.webOS);
-let tvMode=Boolean(store.get('tvMode',true)||isSmartTvUA||new URLSearchParams(location.search).get('tv')==='1');
+const isMobile=Boolean(window.Capacitor?.isNativePlatform?.())||new URLSearchParams(location.search).get('mobile')==='1'||(/android|iphone|ipad/i.test(navigator.userAgent||'')&&!/tv|aft[a-z]|bravia|crkey/i.test(navigator.userAgent||'')&&!window.PalmSystem);
+let tvMode=!isMobile&&Boolean(store.get('tvMode',true)||isSmartTvUA||new URLSearchParams(location.search).get('tv')==='1');
+document.body.classList.toggle('mobile',isMobile);
 let tvFocusedEl=null,allowNativeInputFocus=false,webosKeyboardVisible=false;
 let lastBackHandledAt=0,lastFsToggleAt=0,fsCtrlTimer=null;
 let heroRandomState={key:'',picks:[]};
@@ -3353,10 +3422,19 @@ function toggleFsPlayAndBar(){
 function isFullscreen(){
   return Boolean(document.fullscreenElement||document.webkitFullscreenElement||document.body.classList.contains('stage-fs'));
 }
+function setMobileLandscape(on){
+  if(!isMobile)return;
+  const so=window.Capacitor?.Plugins?.ScreenOrientation||screen.orientation;
+  try{
+    if(on)(so.lock?.({orientation:'landscape'})||so.lock?.('landscape'))?.catch?.(()=>{});
+    else(so.unlock?.())?.catch?.(()=>{});
+  }catch{}
+}
 function exitFullscreenMode(){
   lastFsToggleAt=Date.now();
   hideFsCtrlBar();
   document.body.classList.remove('stage-fs');
+  setMobileLandscape(false);
   if(document.fullscreenElement){try{document.exitFullscreen()}catch{}}
   else if(document.webkitFullscreenElement&&document.webkitExitFullscreen){try{document.webkitExitFullscreen()}catch{}}
   $('#fs').textContent='Fullscreen';
@@ -3373,6 +3451,7 @@ function toggleFullscreen(){
     pushTvBackHistory('fullscreen');
     document.body.classList.add('stage-fs');
     $('#fs').textContent='Exit Fullscreen';
+    setMobileLandscape(true);
     if(!tvMode&&$('.stage').requestFullscreen){
       $('.stage').requestFullscreen().catch(()=>{});
     }
@@ -4188,6 +4267,11 @@ function handleTvBack(){
 window.addEventListener('popstate',()=>{
   handleTvBack();
 });
+// Android (Capacitor): hardware/gesture back goes through the same handler, then exits the app at the root
+if(window.Capacitor?.isNativePlatform?.()){
+  const capApp=window.Capacitor.Plugins?.App;
+  capApp?.addListener?.('backButton',()=>{if(!handleTvBack())capApp.exitApp()});
+}
 function cycleSectionTab(){
   const order=['history','vod','series','live'];
   const nextSec=order[(order.indexOf(sec)+1)%order.length];
@@ -4201,8 +4285,8 @@ function cycleSectionTab(){
   showSeekHud(`Section: ${secBtn?secBtn.querySelector('.rl').textContent:sec}`);
 }
 function applyTvModeState(enabled){
-  tvMode=Boolean(enabled);
-  store.set('tvMode',tvMode);
+  tvMode=isMobile?false:Boolean(enabled);
+  if(!isMobile)store.set('tvMode',tvMode);
   document.body.classList.toggle('tv-mode',tvMode);
   const v=$('#v');
   if(v)v.controls=!tvMode;
@@ -4418,7 +4502,7 @@ window.addEventListener('keydown',e=>{
   }
 
   // 6. 5-Way D-Pad Navigation in TV Mode or inside any open Modal Dialog
-  if(tvMode||getActiveModalDialog()){
+  if((tvMode||getActiveModalDialog())&&!isMobile){
     if(key==='ArrowUp'||kc===38){e.preventDefault();e.stopPropagation();moveTvFocus('up');return}
     if(key==='ArrowDown'||kc===40){e.preventDefault();e.stopPropagation();moveTvFocus('down');return}
     if(key==='ArrowLeft'||kc===37){e.preventDefault();e.stopPropagation();moveTvFocus('left');return}

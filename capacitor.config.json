@@ -1,0 +1,17 @@
+{
+  "appId": "com.streamline.iptv",
+  "appName": "Streamline",
+  "webDir": "www",
+  "backgroundColor": "#0f0f0f",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0f0f0f", "overlaysWebView": false }
+  }
+}

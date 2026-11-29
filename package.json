@@ -8,13 +8,21 @@
     "start": "electron .",
     "dist": "electron-builder",
     "build:lg": "node build-lg-tv.js",
+    "android:sync": "node build-android.js",
+    "android:open": "npx cap open android",
     "tv-server": "node server.js"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/screen-orientation": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
     "hls.js": "1.5.17",
     "mpegts.js": "1.7.3"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
     "electron": "latest",
     "electron-builder": "latest"
   },
@@ -22,10 +30,35 @@
     "appId": "com.streamline.iptv",
     "productName": "Streamline",
     "icon": "icon.ico",
-    "files": ["main.js", "preload.js", "index.html", "icon.ico", "package.json"],
-    "win": { "icon": "icon.ico", "target": ["nsis", "portable"] },
-    "nsis": { "installerIcon": "icon.ico", "uninstallerIcon": "icon.ico", "installerHeaderIcon": "icon.ico" },
-    "mac": { "target": "dmg", "category": "public.app-category.video" },
-    "linux": { "target": ["AppImage", "deb"], "category": "AudioVideo" }
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "AudioVideo"
+    }
   }
 }
