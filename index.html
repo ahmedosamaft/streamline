@@ -29,8 +29,10 @@ header{display:flex;align-items:center;gap:16px;padding:10px 24px;min-height:60p
 .search input:focus{border-color:var(--acc)}
 #themes{display:flex;gap:6px}
 #rail{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 8px;background:linear-gradient(180deg,var(--surf),var(--bg) 140%);border-right:1px solid var(--line);min-height:0;overflow-y:auto;scrollbar-width:none;z-index:5}
-.rail-logo{flex:none;display:grid;place-items:center;width:48px;height:48px;margin-bottom:6px}
-.rail-logo img{width:100%;height:100%;object-fit:contain}
+.rail-logo{flex:none;display:flex;flex-direction:column;align-items:center;width:100%;margin-bottom:6px;padding:4px 0 2px;line-height:.95;font-weight:900;letter-spacing:-.04em;user-select:none}
+.rail-logo .wm-a{font-size:17px;color:var(--text)}
+.rail-logo .wm-b{position:relative;font-size:17px;color:var(--acc);font-style:italic}
+.rail-logo .wm-b i{display:block;height:3px;width:100%;margin-top:3px;border-radius:3px;background:var(--acc);opacity:.85}
 .rail-spacer{flex:1}
 #rail .sections{display:flex;flex-direction:column;gap:6px;width:100%;padding:14px 0;margin:6px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:none;border-radius:0}
 #rail .sec,#rail .rail-btn{position:relative;width:100%;flex-direction:column;gap:6px;padding:8px 0 6px;border-radius:var(--r-panel);color:var(--mute);font-size:12px;font-weight:600;line-height:1.1;display:flex;align-items:center;justify-content:center;background:none;transition:color .15s}
@@ -45,7 +47,9 @@ header{display:flex;align-items:center;gap:16px;padding:10px 24px;min-height:60p
 #rail .rail-btn .badge{position:absolute;top:2px;left:50%;margin:0 0 0 8px}
 body.tv-mode header{display:none}
 body.tv-mode #rail{padding:26px 10px;gap:8px}
-body.tv-mode .rail-logo{width:64px;height:64px;margin-bottom:8px}
+body.tv-mode .rail-logo{margin-bottom:10px}
+body.tv-mode .rail-logo .wm-a,body.tv-mode .rail-logo .wm-b{font-size:25px}
+body.tv-mode .rail-logo .wm-b i{height:4px}
 body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:10px 0 8px;font-size:16px;gap:8px}
 body.tv-mode #rail .sec svg,body.tv-mode #rail .rail-btn svg{width:84px;height:52px;padding:10px 27px}
 body.tv-mode #rail .sec span{font-size:13px;padding:1px 10px}
@@ -412,7 +416,7 @@ dialog textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid 
   <div class="search"><input id="q" type="search" placeholder="Search channel, movie, series, or file name…" aria-label="Search channels, movies, series, or file name"><button class="kbd-btn" id="qKbdBtn" type="button" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
 </header>
 <nav id="rail" aria-label="Primary navigation">
-  <div class="rail-logo" aria-hidden="true"><img src="icon.ico" alt=""></div>
+  <div class="rail-logo" aria-label="Streamline"><span class="wm-a">stream</span><span class="wm-b">line<i></i></span></div>
   <button class="rail-btn" id="railSearchBtn" type="button" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Search</button>
   <div class="sections" id="sections" role="tablist" aria-label="Media sections">
     <button class="sec" data-sec="history" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b class="rl">History</b><span id="cnt-history">0</span></button>
