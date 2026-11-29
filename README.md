@@ -339,7 +339,7 @@ Notes: the app is configured for cleartext HTTP (most IPTV servers are plain HTT
 
 Three levels, from quickest to most complete:
 
-1. **Desktop browser preview (no install).** Open `index.html?mobile=1` in Chrome/Edge, press `F12`, toggle the device toolbar (`Ctrl+Shift+M`) and pick a phone. This checks layout, touch gestures (swipe the hero, scroll the feed) and the full-screen dialog pages. It does not exercise the native Back button, landscape lock or native HTTP.
+1. **Desktop browser preview (no install).** Open `index.html?mobile=1` in Chrome/Edge, or start `npm run tv-server` and open `http://localhost:8787/?mobile=1` (that URL only responds while the server is running, and it also routes requests through the CORS-free proxy). Press `F12`, toggle the device toolbar (`Ctrl+Shift+M`) and pick a phone. This checks layout, touch gestures (swipe the hero, scroll the feed) and the full-screen dialog pages. It does not exercise the native Back button, landscape lock or native HTTP.
 2. **Real phone over Wi-Fi (no Android Studio).** On the PC run `npm run tv-server`, then open the printed `http://<pc-ip>:8787` in the phone's browser (same Wi-Fi). A phone user agent selects the mobile UI automatically, and the server's `/proxy` is used automatically, so CORS and `User-Agent` restrictions do not get in the way. Add your login with the profile button (top right) → **+ Playlist / Server**.
 3. **Android emulator or device (the real app).**
    - `npm run android:sync`, then `npm run android:open` and press **Run** in Android Studio (pick an emulator from Device Manager, or a phone with USB debugging enabled). Or, with a device/emulator attached: `npx cap run android`.
