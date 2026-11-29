@@ -78,7 +78,7 @@ body.mobile .page-title{font-size:18px;font-weight:700}
 body.mobile #logDlg .logbox{height:calc(100dvh - 190px)}
 body.mobile #subDlg .sublist{height:34dvh}
 /* ---------- YouTube-style shell (mobile only; every rule is scoped to body.mobile) ---------- */
-body.mobile{--card-gap:12px;--r-card:12px;--r-hero:0px}
+body.mobile{--card-gap:12px;--r-card:12px;--r-hero:20px}
 body.mobile>header{gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--bg);transition:margin-top .22s ease,opacity .22s ease;z-index:6}
 body.mobile.m-bar-hidden>header{margin-top:calc(-56px - env(safe-area-inset-top));opacity:0;pointer-events:none}
 body.mobile .m-logo{display:flex;flex-direction:column;flex:none;line-height:.92;font-weight:900;letter-spacing:-.05em;font-size:13px}
@@ -102,8 +102,9 @@ body.mobile>.wrap{padding:0;gap:0}
 body.mobile aside{padding:0}
 body.mobile .list{padding:0 0 12px;gap:0}
 body.mobile #list.rows-mode{gap:6px;padding:0 0 12px}
-body.mobile .hero-banner{height:clamp(200px,32vh,280px);border-radius:0;padding:0 16px;margin:0}
+body.mobile .hero-banner{height:clamp(200px,32vh,280px);border-radius:var(--r-hero);padding:0 16px;margin:8px 12px 0}
 body.mobile .row-sec{padding-top:10px;border-top:8px solid var(--surf)}
+body.mobile .hero-banner+.row-sec{border-top:0;padding-top:14px}
 body.mobile .row-head{padding:0 12px}
 body.mobile .row-title{font-size:17px}
 body.mobile .row-strip{padding:10px 12px 12px;margin:0;gap:var(--card-gap)}
