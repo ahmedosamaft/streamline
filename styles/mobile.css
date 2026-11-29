@@ -39,9 +39,6 @@ body.mobile #rail .sec,body.mobile #rail .rail-btn{flex:1;width:auto;padding:4px
 body.mobile #rail .sec svg,body.mobile #rail .rail-btn svg{width:52px;height:30px;padding:5px 15px}
 body.mobile #rail .sec span{display:none}
 body.mobile #rail .rail-btn{flex:0 0 64px}
-body.mobile .set-grid{grid-template-columns:1fr}
-body.mobile .set-row,body.mobile .set-row.wide{flex-direction:column;align-items:stretch;padding:14px;gap:12px}
-body.mobile .set-row .pill{min-width:0;width:100%}
 body.mobile .subgrid{grid-template-columns:1fr 1fr}
 body.mobile .tv-focus{outline:none!important;box-shadow:none!important;transform:none!important}
 body.mobile .app-loader{padding-top:env(safe-area-inset-top)}
@@ -56,7 +53,9 @@ body.mobile .fs-btns .pill{font-size:14px;padding:8px 14px;min-height:38px}
 body.mobile .seekhud{font-size:13px;padding:6px 14px;max-width:86%;text-align:center}
 
 /* Dialogs become full-screen pages on mobile (see js/dialogs.js "page" presenter) */
-body.mobile dialog.page{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+body.mobile dialog.page{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+/* the desktop sizes of these dialogs use id selectors, so they need an equally specific reset */
+body.mobile #settingsDlg.page,body.mobile #subDlg.page,body.mobile #logDlg.page{width:100%;max-height:none}
 body.mobile dialog.page:not([open]){display:none}
 body.mobile dialog.page::backdrop{background:var(--bg)}
 body.mobile dialog.page>h3,body.mobile dialog.page>.set-head{display:none}
@@ -162,3 +161,49 @@ body.mobile #rail .sec.on svg{background:none;color:var(--text);stroke-width:2.6
 body.mobile #rail .sec .rl{font-weight:600}
 body.mobile #rail .sec:hover svg{background:none}
 body.mobile #rail #settingsBtn{display:none!important}
+
+/* ---------- Settings page: grouped cards, live playlist summary, theme previews ---------- */
+body.mobile #settingsDlg{--chev:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E");--tick:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+body.mobile #settingsDlg .set-grid{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+body.mobile #settingsDlg .set-section{display:block;margin:16px 6px -4px;font-size:13px;font-weight:700;letter-spacing:.03em;color:var(--mute)}
+body.mobile #settingsDlg .set-row{position:relative;flex-direction:column;align-items:stretch;gap:16px;padding:14px 16px;border:0;border-radius:18px;background:var(--surf)}
+body.mobile #settingsDlg .set-txt{gap:14px}
+body.mobile #settingsDlg .set-txt>div{min-width:0}
+body.mobile #settingsDlg .set-ic{width:44px;height:44px;border-radius:14px}
+body.mobile #settingsDlg .set-ic svg{width:22px;height:22px}
+body.mobile #settingsDlg .set-row.wide .set-ic{background:var(--acc);color:var(--acct)}
+body.mobile #settingsDlg .set-lbl{font-size:16px;font-weight:600;line-height:1.25}
+body.mobile #settingsDlg .set-sub{margin-top:2px;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+
+/* tappable rows: the original button becomes an invisible overlay, a chevron marks navigation */
+body.mobile #settingsDlg .set-link{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 10px}
+body.mobile #settingsDlg .set-link>.set-txt{grid-column:1;grid-row:1}
+body.mobile #settingsDlg .set-link::after{content:"";grid-column:2;grid-row:1;width:22px;height:22px;background:var(--mute);-webkit-mask:var(--chev) center/contain no-repeat;mask:var(--chev) center/contain no-repeat}
+body.mobile #settingsDlg .set-link>.set-stats{grid-column:1/-1;grid-row:2}
+body.mobile #settingsDlg .set-link>.pill{position:absolute;inset:0;z-index:1;width:100%;height:100%;min-width:0;min-height:0;padding:0;border-radius:inherit;background:transparent;color:transparent;font-size:0}
+body.mobile #settingsDlg .set-link>.pill:focus-visible{outline:none}
+body.mobile #settingsDlg .set-link:has(>.pill:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+body.mobile #settingsDlg .set-link:active{background:var(--hover)}
+
+/* playlist summary: movies / series / channels in the connected catalog */
+body.mobile #settingsDlg .set-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+body.mobile #settingsDlg .set-stats>div{padding:10px 4px 9px;border-radius:12px;background:var(--bg);text-align:center}
+body.mobile #settingsDlg .set-stats b{display:block;font-size:17px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+body.mobile #settingsDlg .set-stats span{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--mute)}
+
+/* theme picker: a miniature home screen per theme, name underneath, ring + tick on the active one */
+body.mobile #settingsDlg #themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}
+body.mobile #settingsDlg .sw{--ln:rgba(127,127,127,.5);--bx:rgba(127,127,127,.26);position:relative;width:auto;height:64px;margin-bottom:26px;padding:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(var(--a),var(--a)) 9px 9px/28px 7px no-repeat,linear-gradient(var(--ln),var(--ln)) 9px 23px/52px 4px no-repeat,linear-gradient(var(--ln),var(--ln)) 9px 31px/36px 4px no-repeat,linear-gradient(var(--bx),var(--bx)) 9px 42px/18px 14px no-repeat,linear-gradient(var(--bx),var(--bx)) 31px 42px/18px 14px no-repeat,linear-gradient(var(--bx),var(--bx)) 53px 42px/18px 14px no-repeat,var(--b)}
+body.mobile #settingsDlg .sw::after{content:attr(title);position:absolute;top:calc(100% + 7px);left:-6px;right:-6px;overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;color:var(--mute)}
+body.mobile #settingsDlg .sw.on{box-shadow:0 0 0 2px var(--surf),0 0 0 4px var(--acc)}
+body.mobile #settingsDlg .sw.on::before{content:"";position:absolute;top:-8px;right:-8px;width:20px;height:20px;border-radius:50%;background:var(--acc) var(--tick) center/12px no-repeat;box-shadow:0 0 0 2px var(--surf)}
+body.mobile #settingsDlg .sw.on::after{color:var(--text)}
+body.mobile #settingsDlg .sw:active{transform:scale(.97)}
+
+body.mobile #settingsDlg .set-about{display:block;margin:26px auto 0;text-align:center;font-size:12px;color:var(--mute)}
+body.mobile #settingsDlg>.row{display:none}
+
+/* pages slide up; a programmatically focused back button must not draw a ring on touch */
+body.mobile .page-back:focus-visible{outline:none;background:var(--hover)}
+@keyframes pageIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:no-preference){body.mobile dialog.page[open]{animation:pageIn .2s ease-out}}

@@ -222,10 +222,16 @@
 <dialog id="settingsDlg" aria-label="Settings">
   <div class="set-head"><h3>Settings</h3><p>Playlist, appearance and remote options</p></div>
   <div class="set-grid">
-    <div class="set-row wide">
-      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span><div><span class="set-lbl">Playlist &amp; Xtream Server</span><span class="set-sub">Configure IPTV server URL, account, or M3U playlist</span></div></div>
+    <div class="set-row wide set-link">
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span><div><span class="set-lbl">Playlist &amp; Xtream Server</span><span class="set-sub" id="setPlaylistSub">Configure IPTV server URL, account, or M3U playlist</span></div></div>
+      <div class="set-stats" id="setStats" hidden>
+        <div><b data-stat="vod">0</b><span>Movies</span></div>
+        <div><b data-stat="series">0</b><span>Series</span></div>
+        <div><b data-stat="live">0</b><span>Channels</span></div>
+      </div>
       <button type="button" class="pill pri" id="addBtn">+ Playlist / Server</button>
     </div>
+    <h4 class="set-section">Appearance</h4>
     <div class="set-row">
       <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M12 21a2 2 0 0 1 0-4h2a3 3 0 0 0 3-3"/></svg></span><div><span class="set-lbl">App Theme</span><span class="set-sub">Choose color theme</span></div></div>
       <div id="themes" role="group" aria-label="Theme"></div>
@@ -238,11 +244,13 @@
       <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/></svg></span><div><span class="set-lbl">Remote Help Footer</span><span class="set-sub">Show the colour-button shortcut bar (TV mode)</span></div></div>
       <button type="button" class="pill" id="footerBtn">Footer: Shown</button>
     </div>
-    <div class="set-row">
+    <h4 class="set-section">Support</h4>
+    <div class="set-row set-link">
       <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8"/></svg></span><div><span class="set-lbl">Connection &amp; Playback Logs</span><span class="set-sub">Inspect server requests and stream errors</span></div></div>
       <button type="button" class="pill" id="logsBtn">View Logs</button>
     </div>
   </div>
+  <p class="set-about" id="setAbout">Streamline</p>
   <div class="row"><button type="button" class="pill pri" id="closeSettingsBtn">Done</button></div>
 </dialog>
 

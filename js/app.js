@@ -709,6 +709,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
+  Events.emit('catalog:change',{server:xtSession?.base||'',live:catalog.live.length,vod:catalog.vod.length,series:catalog.series.length});
   if(catalog.live.length||catalog.vod.length||catalog.series.length){
     hideAppLoader();
   }

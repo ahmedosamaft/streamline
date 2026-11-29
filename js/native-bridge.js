@@ -12,7 +12,8 @@
       }catch{}
     },
     onHardwareBack(){},
-    exitApp(){}
+    exitApp(){},
+    appVersion(){return Promise.resolve('')}
   };
 
   const capacitorAdapter=()=>{
@@ -27,7 +28,10 @@
         }catch{}
       },
       onHardwareBack(cb){plugins.App?.addListener?.('backButton',cb)},
-      exitApp(){plugins.App?.exitApp?.()}
+      exitApp(){plugins.App?.exitApp?.()},
+      appVersion(){
+        return Promise.resolve(plugins.App?.getInfo?.()).then(info=>String(info?.version||'')).catch(()=>'');
+      }
     };
   };
 
