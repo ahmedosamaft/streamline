@@ -27,11 +27,13 @@ Streamline is a modern IPTV player for Windows, macOS, Linux, and **LG Smart TVs
 - **Exact-Match-First Search Ranking**: Exact title matches are ranked first, followed by prefix matches, whole-word phrase matches, and remaining matches.
 - **Arabic Smart Alef Expansion**: Searching for an Arabic word containing `"ا"` at a non-initial position (`index > 0`) automatically searches for `"ا"`, `"أ"`, and `"إ"` variants and deduplicates results by item ID.
 - **1-Second Search Debounce**: Waits 1 second after typing before filtering so you can comfortably enter multi-word queries on a TV remote (or filters immediately when pressing **Green / ✓ Done** on the virtual keyboard).
-- **Streaming-App Home Layout**: A slim left navigation rail (Search, History, Movies, Series, Channels, Settings) sits beside a full-width home screen with a **hero banner** (blurred artwork, rating/year/category chips, **Play / Favorite / Next** buttons, auto-rotating through 5 random picks) followed by horizontal **poster carousels** (Continue Watching, My Favorites, then one row per category). Focused posters zoom with an accent ring; choosing a category chip switches to a poster grid.
+- **Streaming-App Home Layout**: A slim left navigation rail (Search, History, Movies, Series, Channels, Settings) sits beside a full-width home screen with a **hero banner** (blurred artwork, rating/year/category chips, **Play / ♥ Favorite / Next** buttons, auto-rotating through 5 random picks) followed by horizontal **poster carousels** (Continue Watching, My Favorites, then one row per category). Focused posters zoom with an accent ring; choosing a category chip switches to a poster grid.
+- **Heart for Favorites**: Favorites are marked with a ♥ heart (outline = not saved, filled = saved) everywhere; the ★ star is only used for ratings.
+- **Clean Titles**: The release year is dropped from movie and series names (`Hatred (2016)`, `The Last Giant 2026` → `Hatred`, `The Last Giant`). The year is still shown as metadata (hero chip, card subtitle) and stays searchable. Dates (`28.11.2026`), out-of-range numbers (`Blade Runner 2049`) and names that are only a year (`1917`) are left untouched.
 - **Full-Screen Playback**: Selecting a title on a TV opens the full-screen player; **BACK** minimizes it into the inline player with the list beside it.
 - **Full-Screen Catalog Before Playback (`no-media` Mode)**: Hides the video player placeholder until a channel, movie, or episode is selected so the library uses the full screen width.
-- **Smart Default Home View**: Opens directly to **History** if watch history exists, or defaults to **Movies (`2026 Arabic | عربي`)** when history is empty.
-- Filter channels, movies, and series by category or favorites, with **`2026 Arabic | عربي`** and **`Top 100 IMDB | افضل 100 فيلم`** pinned first.
+- **Smart Default Home View**: Opens directly to **History** if watch history exists, or defaults to **Movies (`2026 Arabic | عربي`)** when history is empty. **Series** opens on **`EG | مسلسلات مصرية`**.
+- Filter channels, movies, and series by category or favorites, with **`2026 Arabic | عربي`** and **`Top 100 IMDB | افضل 100 فيلم`** pinned first for Movies, and **`EG | مسلسلات مصرية`** and **`مسلسلات عربية تعرض الأن`** pinned first for Series.
 - Use **Continue** filters to find partially watched movies and series.
 - Jump directly to matching Channels, Movies, Series, or History results.
 
@@ -147,7 +149,7 @@ When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggl
 | `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play/Pause`, `10s`, `CC Subtitles`, `Start Over`, `Minimize`) |
 | `OK / Enter (Wheel Click)` | Activate focused item, open **On-Screen Virtual Keyboard** on inputs, open **TV Option Picker** on dropdowns, enter Fullscreen on the video frame, or pause/resume & show the **Fullscreen Control Bar** in Fullscreen |
 | `BACK` (`Keycode 461` / `Escape`) | Close Virtual Keyboard / Option Picker / Dialogs, exit Fullscreen, return from Series episode view, close the active player to return to the full-screen catalog, or prompt to exit to webOS Home |
-| `🔴 Red Button` (`403`) | Add / remove the focused or currently playing item to **★ Favorites** (or **Delete** when inside the Virtual Keyboard) |
+| `🔴 Red Button` (`403`) | Add / remove the focused or currently playing item to **♥ Favorites** (or **Delete** when inside the Virtual Keyboard) |
 | `🟢 Green Button` (`404`) | Focus **Search** and open the **On-Screen Virtual Keyboard** (or **✓ Done / Submit** when inside the Virtual Keyboard) |
 | `🟡 Yellow Button` (`405`) | Open **CC Subtitles** dialog (or **Insert Space** when inside the Virtual Keyboard) |
 | `🔵 Blue Button` (`406`) | Cycle library sections (**History** → **Movies** → **Series** → **Channels**) (or **Switch EN / العربية** when inside the Virtual Keyboard) |
@@ -312,11 +314,11 @@ This generates:
 
 The UI is split into small files with explicit patterns so new platforms and features are additive:
 
-- **Strategy**: `Platform.profile` (`js/platform.js`) describes what each platform does (D-pad navigation, on-screen keyboard, dialog presentation). Dialogs are shown by `DialogManager` as centered modals on desktop/TV and as **full-screen pages with a back bar on mobile**.
+- **Strategy**: `Platform.profile` (`js/platform.js`) describes what each platform does (D-pad navigation, on-screen keyboard, dialog presentation, which meta chips the hero shows). Dialogs are shown by `DialogManager` as centered modals on desktop/TV and as **full-screen pages with a back bar on mobile**.
 - **Chain of Responsibility**: every closable layer (keyboard, dialogs, fullscreen, series view, player) registers a handler with `BackNavigator`; the first that applies consumes Back.
 - **Adapter**: `NativeBridge` hides Capacitor/native APIs (orientation lock, hardware back) behind one interface.
 - **Observer**: `Events` is a tiny pub/sub bus for decoupled features.
-- **Mobile UI** is YouTube-style (top bar with search, chip row, thumbnail feed, watch page with swipeable action chips, bottom navigation). All of its styles are scoped to `body.mobile` in `styles/mobile.css` and its behaviour lives in `js/mobile.js`, which exits immediately on desktop/TV.
+- **Mobile UI** is YouTube-style (top bar with search, chip row, thumbnail feed, watch page with swipeable action chips, bottom navigation). The hero is a compact card (small poster, two-line title, one rating/year line, Play and ♥). Every bar shares one side gutter (`--m-pad` in `styles/mobile.css`). All of its styles are scoped to `body.mobile` in `styles/mobile.css` and its behaviour lives in `js/mobile.js`, which exits immediately on desktop/TV.
 - Force a platform for previews with `?mobile=1`, `?tv=1` or `?desktop=1`.
 
 ### Android (Capacitor)

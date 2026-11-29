@@ -212,6 +212,38 @@ if(api){
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function norm(s){return String(s||'').toLowerCase().replace(/[._\-/|()[\]:,'"+]+/g,' ').replace(/\s+/g,' ').trim()}
+
+// Display titles: the release year is shown as metadata, so it is dropped from movie/series names.
+const TITLE_YEAR='(?:19\\d{2}|20[0-2]\\d)';
+const TITLE_YEAR_BRACKETED=new RegExp(`\\s*[(\\[{]\\s*${TITLE_YEAR}(?:\\s*[-–—]\\s*${TITLE_YEAR})?\\s*[)\\]}]`,'g');
+const TITLE_YEAR_BARE=new RegExp(`(^|[\\s\\-–—|·:,،(\\[A-Za-z\\u0600-\\u06FF])${TITLE_YEAR}(?=$|[\\s|·,،)\\]\\u0600-\\u06FF\\u200e\\u200f]|[\\-–—](?!\\d))`,'g');
+function cleanTitle(name){
+  const raw=String(name==null?'':name);
+  let out=raw.replace(TITLE_YEAR_BRACKETED,' ');
+  if(out===raw){
+    // No "(2024)" style year: drop the last stand-alone year, which is the release year ("Blade Runner 2049 2017").
+    // Dates ("28.11.2026") and ranges ("2023-24") never match.
+    let last=null,m;
+    TITLE_YEAR_BARE.lastIndex=0;
+    while((m=TITLE_YEAR_BARE.exec(raw)))last=m;
+    if(!last)return raw;
+    const at=last.index+last[1].length;
+    out=raw.slice(0,at)+raw.slice(at+4);
+  }
+  out=out
+    .replace(/([(\[{])\s+/g,'$1').replace(/\s+([)\]}])/g,'$1')
+    .replace(/[(\[{]\s*[)\]}]/g,' ')
+    .replace(/([\-–—|·:,،])(?:\s*[\-–—|·])+/g,'$1')
+    .replace(/\s{2,}/g,' ')
+    .replace(/^[\s\-–—|·:,،\u200e\u200f]+|[\s\-–—|·:,،\u200e\u200f]+$/g,'');
+  return /[^\s\-–—|·:,،()[\]{}]/.test(out)?out:raw;
+}
+function dispName(it){return it.kind==='live'?String(it.name||''):cleanTitle(it.name)}
+function itemTitle(it){return it.seriesName?`${cleanTitle(it.seriesName)} — ${it.name}`:dispName(it)}
+
+const HEART_PATH='M12 21.5C5 16.5 2 12.5 2 8.6 2 5.6 4.3 3.5 7 3.5c2 0 3.9 1.1 5 2.9 1.1-1.8 3-2.9 5-2.9 2.7 0 5 2.1 5 5.1 0 3.9-3 7.9-10 12.9z';
+function heartIcon(on){return`<svg class="ic heart${on?' on':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`}
+function favButton(it,attrs){const on=isFav(it);return`<button class="star ${on?'on':''}" ${attrs}>${heartIcon(on)}</button>`}
 function fmtCount(n){return n>=10000?(n/1000).toFixed(n>=100000?0:1).replace(/\.0$/,'')+'k':String(n)}
 function fmtTime(secVal){
   const s=Math.max(0,Math.floor(Number(secVal)||0));
@@ -312,7 +344,7 @@ function renderStageIdlePrompt(){
   const last=hydrateHistoryItem(historyList[0]);
   if(last?.url){
     const p=getProg(last);
-    const label=last.seriesName?`${last.seriesName} — ${last.name}`:last.name;
+    const label=itemTitle(last);
     const posTxt=last.isVod&&p&&!p.completed&&p.pos>=5?` (${fmtTime(p.pos)})`:'';
     $('#msg').innerHTML=`<div>Pick a channel, movie, or series to start watching.</div><button class="pill pri" id="continueStageBtn">▶ Continue: ${esc(label)}${esc(posTxt)}</button>`;
     const btn=$('#continueStageBtn');
@@ -624,7 +656,8 @@ function findPreferredVodGroup(vodList){
     ||vodList.find(m=>/\bimdb\b/i.test(m.group||''))?.group;
   return imdb||'All';
 }
-const SERIES_PIN_RES=[/مسلسلات\s*عربي[ةه]?\s*تعرض/,/(^|[^a-z])eg([^a-z]|$)|مصر/i];
+// Pinned series groups, in order. The first one doubles as the default group of the Series section.
+const SERIES_PIN_RES=[/(^|[^a-z])eg([^a-z]|$)|مصر/i,/مسلسلات\s*عربي[ةه]?\s*تعرض/];
 const SERIES_PIN_EXCLUDE=/اجنب|أجنب|foreign|english|turk|تركي/i;
 function buildCatalogGroupIndex(cat){
   const buildSec=(arr,isVod,isSeries)=>{
@@ -667,7 +700,11 @@ function hideAppLoader(){
   const el=$('#appLoadingScreen');
   if(el)el.hidden=true;
 }
+function findPreferredSeriesGroup(){
+  return catalogGroupIndex.series.pinned[0]?.[0]||'All';
+}
 function setCatalog(nextCat,nextXtSession=null,preserveState=false){
+  const hadSeries=catalog.series.length>0;
   xtSession=nextXtSession;
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
@@ -678,7 +715,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   if(!preserveState){
     activeSeries=null;activeSeason='All Seasons';
     const prefVodGrp=findPreferredVodGroup(catalog.vod);
-    groupBySec={live:'All',vod:prefVodGrp,series:catalogGroupIndex.series.pinned[0]?.[0]||'All',history:'All'};
+    groupBySec={live:'All',vod:prefVodGrp,series:findPreferredSeriesGroup(),history:'All'};
     if(historyList.length){
       sec='history';
     }else if(catalog.vod.length){
@@ -688,8 +725,10 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
     }else if(catalog.series.length){
       sec='series';
     }
-  }else if(groupBySec.vod==='All'||!catalogGroupIndex.vod.gs[groupBySec.vod]){
-    groupBySec.vod=findPreferredVodGroup(catalog.vod);
+  }else{
+    if(groupBySec.vod==='All'||!catalogGroupIndex.vod.gs[groupBySec.vod])groupBySec.vod=findPreferredVodGroup(catalog.vod);
+    // The Fast-Boot snapshot carries no series: pick the default group once the real series list first arrives.
+    if(!hadSeries&&catalog.series.length)groupBySec.series=findPreferredSeriesGroup();
   }
   renderStageIdlePrompt();
   render();
@@ -826,16 +865,17 @@ function buildCard(it,idx){
   if(sec==='series'&&Array.isArray(it.episodes))meta.push(`${it.episodes.length} eps`);
   const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
   return `<div class="ch card ${sec==='live'?'wide':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
-    ${it.rating?`<span class="card-rate">★ ${esc(it.rating)}</span>`:''}${isFav(it)?'<span class="card-fav">★</span>':''}
+    ${it.rating?`<span class="card-rate">★ ${esc(it.rating)}</span>`:''}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}
     ${renderThumb(it,badge,prog)}
-    <b>${esc(it.name)}</b><span class="gr">${lead?lead+(meta.length?' · ':''):''}${esc(meta.join(' · '))}</span></div>`;
+    <b>${esc(dispName(it))}</b><span class="gr">${lead?lead+(meta.length?' · ':''):''}${esc(meta.join(' · '))}</span></div>`;
+}
+function heroMetaHtml(it){
+  const values={rate:it.rating?`★ ${it.rating}`:'',year:it.year,genre:it.genre,group:it.group,ago:it.watchedAt?fmtAgo(it.watchedAt):''};
+  return Platform.profile.heroMeta.filter(kind=>values[kind]).map(kind=>`<span class="hero-chip ${kind}">${esc(values[kind])}</span>`).join('');
 }
 function heroInner(it,i,n){
-  const meta=[];
-  if(it.rating)meta.push(`<span class="hero-chip rate">★ ${esc(it.rating)}</span>`);
-  [it.year,it.genre,it.group].filter(Boolean).forEach(m=>meta.push(`<span class="hero-chip">${esc(m)}</span>`));
-  if(it.watchedAt)meta.push(`<span class="hero-chip">${esc(fmtAgo(it.watchedAt))}</span>`);
-  const title=it.seriesName?`${it.seriesName} — ${it.name}`:it.name;
+  const title=itemTitle(it);
+  const faved=isFav(it);
   const resume=it.isVod&&(()=>{const p=getProg(it);return p&&!p.completed&&p.pos>=5})();
   const playLbl=it.kind==='series'?'Episodes':(resume?'Resume':'Play');
   const plot=String(it.plot||'').trim();
@@ -845,11 +885,11 @@ function heroInner(it,i,n){
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
       <h2 class="hero-title" dir="auto">${esc(title)}</h2>
-      <div class="hero-meta">${meta.join('')}</div>
+      <div class="hero-meta">${heroMetaHtml(it)}</div>
       ${plot?`<p class="hero-plot" dir="auto">${esc(plot)}</p>`:''}
       <div class="hero-actions">
         <button type="button" class="pill pri" data-hero="play"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>${playLbl}</button>
-        <button type="button" class="pill" data-hero="fav">${isFav(it)?'★ In Favorites':'☆ Favorite'}</button>
+        <button type="button" class="pill" data-hero="fav" aria-label="${faved?'Remove from favorites':'Add to favorites'}">${heartIcon(faved)}<span class="lbl">${faved?'In Favorites':'Favorite'}</span></button>
       </div>
       ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
     </div>${poster}${n>1?'<button type="button" class="hero-nav prev" data-hero-nav="-1" aria-label="Previous pick"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="hero-nav next" data-hero-nav="1" aria-label="Next pick"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>':''}`;
@@ -1059,7 +1099,7 @@ function render(){
       const p=it.isVod?getProg(it):null;
       const isPoster=it.kind==='vod'||(it.kind==='episode'&&Boolean(it.logo));
       const badge=it.kind==='live'?'TV':(it.kind==='vod'?'MOV':'EP');
-      const dispTitle=it.seriesName?`${it.seriesName} — ${it.name}`:it.name;
+      const dispTitle=itemTitle(it);
       const kindLbl=it.kind==='live'?'Channel':(it.kind==='vod'?'Movie':'Series');
       const pBadge=renderProgBadge(p);
       const ago=fmtAgo(it.watchedAt);
@@ -1067,7 +1107,7 @@ function render(){
       return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
         ${renderThumb(it,badge,p)}
         <b>${esc(dispTitle)}<span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></b>
-        <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button>
+        ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">✕</button></div>`;
     }).join('');
     if(heroPicks.length){drawHero();startHeroRotation()}
@@ -1084,9 +1124,9 @@ function render(){
     const resumeLbl=resumeEp?`▶ ${resumeEp.name.split(' · ')[0]}${!sl.completed&&sl.pos>=5?' ('+fmtTime(sl.pos)+')':''}`:'';
     $('#seriesNav').hidden=false;
     $('#seriesNav').innerHTML=`<button class="back" id="backSeries">← Series</button>
-      <div class="stitle" title="${esc(s.plot||s.name)}">${esc(s.name)}<span class="smeta">${esc(subParts||'Select an episode')}</span></div>
+      <div class="stitle" title="${esc(s.plot||dispName(s))}">${esc(dispName(s))}<span class="smeta">${esc(subParts||'Select an episode')}</span></div>
       ${resumeEp?`<button class="back" id="resumeSeriesBtn" style="background:var(--acc);color:var(--acct)">${esc(resumeLbl)}</button>`:''}
-      <button class="star ${isFav(s)?'on':''}" data-fav-series="1" title="Favorite series">${isFav(s)?'★':'☆'}</button>`;
+      ${favButton(s,'data-fav-series="1" title="Favorite series" aria-label="Favorite series"')}`;
 
     if(seriesLoading){
       $('#groups').innerHTML='';
@@ -1118,9 +1158,9 @@ function render(){
       return `<div class="ch ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" data-item-id="${esc(e.id)}" role="button" tabindex="0">
         ${renderThumb(e,'EP',epProg)}
         <b>${esc(e.name)}<span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></b>
-        <button class="star ${isFav(e)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(e)?'★':'☆'}</button></div>`;
+        ${favButton(e,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
     }).join('')
-      :(hasQ?`<div class="empty"><div>No episodes in "${esc(s.name)}" match "${esc(rawQ.trim())}".</div><button class="pill" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button></div>`
+      :(hasQ?`<div class="empty"><div>No episodes in "${esc(dispName(s))}" match "${esc(rawQ.trim())}".</div><button class="pill" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button></div>`
       :'<div class="empty">No episodes found for this series.</div>');
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
@@ -1212,8 +1252,8 @@ function render(){
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
     return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
-      <b>${esc(it.name)}<span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></b>
-      <button class="star ${isFav(it)?'on':''}" data-star-idx="${idx}" aria-label="Toggle favorite">${isFav(it)?'★':'☆'}</button></div>`;
+      <b>${esc(dispName(it))}<span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></b>
+      ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
   $('#list').innerHTML=rowsHtml+moreHtml;
@@ -1380,7 +1420,7 @@ function play(c,opts={}){
   seekBurstDelta=0;seekBurstTarget=null;
   recordHistory(item);
 
-  $('#title').textContent=item.seriesName?`${item.seriesName} — ${item.name}`:item.name;
+  $('#title').textContent=itemTitle(item);
   $('#sub').textContent=(resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)} · `:'')+(item.group||'');
   isStreamLoading=true;
   $('#msg').textContent=resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…';
@@ -2642,7 +2682,7 @@ function updateFsCtrlUI(){
   const bar=$('#fsCtrlBar');
   if(!bar)return;
   const v=$('#v');
-  $('#fsTitle').textContent=cur?(cur.seriesName?`${cur.seriesName} — ${cur.name}`:cur.name):'Nothing selected';
+  $('#fsTitle').textContent=cur?itemTitle(cur):'Nothing selected';
   const paused=Boolean(v?.paused);
   $('#fsPlayBtn').textContent=paused?'▶ Play':'II Pause';
   $('#fsRestartBtn').hidden=!cur?.isVod;
@@ -3374,7 +3414,7 @@ function moveTvFocus(dir){
       }
       if(dir==='up')return true;
     }
-    // 5c. Series & History Navigation Bar (#seriesNav: ← Series, ▶ Resume, ★, Clear All)
+    // 5c. Series & History Navigation Bar (#seriesNav: ← Series, ▶ Resume, ♥, Clear All)
     if(!activeDlg&&$('#seriesNav')&&!$('#seriesNav').hidden&&$('#seriesNav').contains(tvFocusedEl)){
       const sBtns=[...document.querySelectorAll('#seriesNav button')].filter(isElVisible);
       const idx=sBtns.indexOf(tvFocusedEl);
@@ -3595,7 +3635,7 @@ function toggleFavFromRemote(){
   if(!target)return;
   toggleFav(target);
   const nowFav=isFav(target);
-  showSeekHud(`${nowFav?'★ Favorited':'☆ Unfavorited'}: ${target.name||'Item'}`);
+  showSeekHud(`${nowFav?'Added to Favorites':'Removed from Favorites'}: ${itemTitle(target)||'Item'}`);
   render();
 }
 $('#tvModeBtn').onclick=()=>applyTvModeState(!tvMode);

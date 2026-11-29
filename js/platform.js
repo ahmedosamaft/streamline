@@ -14,7 +14,8 @@
       onScreenKeyboard:false,
       dialogPresentation:'modal',
       nativeFullscreen:true,
-      lockLandscapeInFullscreen:false
+      lockLandscapeInFullscreen:false,
+      heroMeta:['rate','year','genre','group','ago']
     },
     tv:{
       id:'tv',
@@ -22,7 +23,8 @@
       onScreenKeyboard:true,
       dialogPresentation:'modal',
       nativeFullscreen:false,
-      lockLandscapeInFullscreen:false
+      lockLandscapeInFullscreen:false,
+      heroMeta:['rate','year','genre','group','ago']
     },
     mobile:{
       id:'mobile',
@@ -30,7 +32,8 @@
       onScreenKeyboard:false,    // the OS soft keyboard is used
       dialogPresentation:'page', // dialogs become full-screen pages with a back button
       nativeFullscreen:true,
-      lockLandscapeInFullscreen:true
+      lockLandscapeInFullscreen:true,
+      heroMeta:['rate','year','ago'] // the small hero card keeps a single short meta line
     }
   };
 
