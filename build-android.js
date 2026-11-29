@@ -3,21 +3,13 @@
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
+const { stageWeb } = require('./scripts/stage-web');
 
 const ROOT = __dirname;
 const WWW = path.join(ROOT, 'www');
 
 fs.rmSync(WWW, { recursive: true, force: true });
-fs.mkdirSync(path.join(WWW, 'vendor'), { recursive: true });
-
-fs.copyFileSync(path.join(ROOT, 'node_modules/hls.js/dist/hls.min.js'), path.join(WWW, 'vendor', 'hls.min.js'));
-fs.copyFileSync(path.join(ROOT, 'node_modules/mpegts.js/dist/mpegts.js'), path.join(WWW, 'vendor', 'mpegts.js'));
-fs.copyFileSync(path.join(ROOT, 'icon.ico'), path.join(WWW, 'icon.ico'));
-
-const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
-  .replace('node_modules/hls.js/dist/hls.min.js', 'vendor/hls.min.js')
-  .replace('node_modules/mpegts.js/dist/mpegts.js', 'vendor/mpegts.js');
-fs.writeFileSync(path.join(WWW, 'index.html'), html);
+stageWeb(WWW);
 console.log('✓ Staged web app into', WWW);
 
 if (!process.argv.includes('--no-sync')) {

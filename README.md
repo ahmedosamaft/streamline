@@ -288,7 +288,7 @@ npm run build:lg
 This generates:
 
 - **Staged webOS app directory:** `dist/lg-webos/` (contains `appinfo.json`, `icon.png` 80x80, `largeIcon.png` 130x130, `index.html`, and bundled `vendor/hls.min.js` + `vendor/mpegts.js`).
-- **Installable LG webOS package:** `dist/com.streamline.iptv_1.1.0_all.ipk` (uses `ares-package` when `@webos-tools/cli` is installed, or falls back to the built-in Node `.ipk` packager).
+- **Installable LG webOS package:** `dist/com.streamline.iptv_1.2.0_all.ipk` (uses `ares-package` when `@webos-tools/cli` is installed, or falls back to the built-in Node `.ipk` packager).
 
 #### Running & Installing on LG Smart TV (webOS Developer Workflow)
 
@@ -296,9 +296,9 @@ This generates:
    - Open `dist/lg-webos` in the **LG webOS TV Simulator** or **webOS Studio** VS Code extension.
 2. **Real LG Smart TV (via Developer Mode App):**
    - Install **Developer Mode** from the LG Content Store on your TV, enable Developer Mode, and turn on **Key Server**.
-   - Using **webOS Dev Manager** (desktop GUI) or **webOS CLI** (`@webos-tools/cli`), connect to your TV and install `dist/com.streamline.iptv_1.1.0_all.ipk`:
+   - Using **webOS Dev Manager** (desktop GUI) or **webOS CLI** (`@webos-tools/cli`), connect to your TV and install `dist/com.streamline.iptv_1.2.0_all.ipk`:
      ```powershell
-     ares-install --device tv dist/com.streamline.iptv_1.1.0_all.ipk
+     ares-install --device tv dist/com.streamline.iptv_1.2.0_all.ipk
      ares-launch --device tv com.streamline.iptv
      ```
 3. **Optional LAN Smart TV Server & IPTV Proxy (`npm run tv-server`):**
@@ -307,6 +307,16 @@ This generates:
      npm run tv-server
      ```
    - Open the printed LAN URL (`http://<your-pc-ip>:8787`) directly in the LG TV Web Browser, or enter it in **+ Playlist → TV Companion Proxy** inside the webOS app if your IPTV provider requires custom `User-Agent` spoofing (`IPTVSmartersPlayer`) or blocks cross-origin requests.
+
+### Code architecture
+
+The UI is split into small files with explicit patterns so new platforms and features are additive:
+
+- **Strategy**: `Platform.profile` (`js/platform.js`) describes what each platform does (D-pad navigation, on-screen keyboard, dialog presentation). Dialogs are shown by `DialogManager` as centered modals on desktop/TV and as **full-screen pages with a back bar on mobile**.
+- **Chain of Responsibility**: every closable layer (keyboard, dialogs, fullscreen, series view, player) registers a handler with `BackNavigator`; the first that applies consumes Back.
+- **Adapter**: `NativeBridge` hides Capacitor/native APIs (orientation lock, hardware back) behind one interface.
+- **Observer**: `Events` is a tiny pub/sub bus for decoupled features.
+- Force a platform for previews with `?mobile=1`, `?tv=1` or `?desktop=1`.
 
 ### Android (Capacitor)
 
@@ -336,7 +346,16 @@ streamline-desktop/
 |-- android/                 Generated Android Studio project
 
 |-- server.js                LAN Smart TV web server and IPTV User-Agent/CORS proxy
-|-- index.html               UI, player, catalog, history, subtitles, TV mode, and virtual keyboard
+|-- index.html               HTML markup only (loads the styles and scripts below)
+|-- styles/app.css           Shared + desktop + TV styles (design tokens, components)
+|-- styles/mobile.css        Mobile layout and full-screen dialog pages
+|-- js/platform.js           Platform detection and capability profiles (desktop / tv / mobile)
+|-- js/events.js             Publish/subscribe event bus
+|-- js/native-bridge.js      Adapter over native shell features (Capacitor on Android, web fallback)
+|-- js/dialogs.js            DialogManager: modal vs full-screen-page presentation strategies
+|-- js/navigation.js         BackNavigator: prioritized chain of back handlers
+|-- js/app.js                Catalog, player, history, subtitles, TV navigation and virtual keyboard
+|-- scripts/stage-web.js     Shared web-bundle staging for the LG webOS and Android builds
 |-- main.js                  Electron window, IPC, HTTP, logs, cache, and headers
 |-- preload.js               Secure renderer-to-main API bridge
 |-- package.json             npm scripts and Electron Builder configuration

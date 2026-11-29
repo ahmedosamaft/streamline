@@ -1,0 +1,79 @@
+/* ---------- Mobile (Android / touch) layout ---------- */
+body.mobile{--card-w:112px;--card-gap:10px;--r-hero:18px;--ctl-h:40px;--dlg-pad:18px;font-size:14px;height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body.mobile input,body.mobile textarea{user-select:text;-webkit-user-select:text}
+body.mobile>header{grid-column:1;grid-row:1;display:flex;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;min-height:0}
+body.mobile .search{max-width:none;margin:0}
+body.mobile .search input{padding:11px 18px;font-size:16px}
+body.mobile .kbd-btn,body.mobile #railSearchBtn,body.mobile #tvModeBtn,body.mobile #tvRemoteBar,body.mobile .rail-logo,body.mobile .rail-spacer,body.mobile .set-row:has(#tvModeBtn),body.mobile .set-row:has(#footerBtn),body.mobile .stage-hint,body.mobile .hero-nav{display:none!important}
+body.mobile>.wrap{grid-column:1;grid-row:2;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr);gap:10px;padding:0 12px;overflow:hidden;min-height:0}
+body.mobile.no-media>.wrap{grid-template-rows:minmax(0,1fr)}
+body.mobile main{gap:10px}
+body.mobile .stage{flex:none;aspect-ratio:16/9;width:100%;border-radius:var(--r-card)}
+body.mobile .info{padding:12px 14px;gap:10px;border-radius:var(--r-card)}
+body.mobile .info h2{font-size:17px}
+body.mobile .info p{font-size:12px}
+body.mobile .np-kicker{font-size:10px}
+body.mobile .acts{flex-wrap:wrap;gap:8px;padding-top:10px}
+body.mobile .act-grp.end{margin-left:0}
+body.mobile .acts .pill{min-height:38px}
+body.mobile aside{height:auto;margin:0;padding:0;min-height:0}
+body.mobile .list{margin:0;padding:6px 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+body.mobile .groups{margin:0 -12px;padding:4px 12px;scrollbar-width:none}
+body.mobile .g{min-height:34px;padding:4px 12px;font-size:13px}
+body.mobile .snav{padding:8px 10px}
+body.mobile .ch{padding:6px 4px;min-height:0}
+body.mobile .thumb img,body.mobile .thumb i{width:84px;height:50px}
+body.mobile .ch.poster .thumb img,body.mobile .ch.poster .thumb i{width:46px;height:66px}
+body.mobile .ch b{font-size:14px}
+body.mobile .star{font-size:20px;padding:10px 12px}
+body.mobile .del-h{padding:10px 12px}
+body.mobile .hero-banner{height:clamp(190px,30vh,260px);padding:0 18px;gap:12px;border-radius:var(--r-hero)}
+body.mobile .hero-title{font-size:22px}
+body.mobile .hero-plot,body.mobile .hero-kicker{display:none}
+body.mobile .hero-chip{font-size:11px;padding:3px 10px}
+body.mobile .hero-actions{gap:8px}
+body.mobile .hero-actions .pill{padding:0 18px}
+body.mobile .hero-poster{display:block;height:calc(100% - 36px)}
+body.mobile .hero-dots{padding:10px 4px}
+body.mobile #list.rows-mode{gap:16px;padding:6px 0 12px}
+body.mobile .row-strip{padding:10px 12px 12px;margin:0 -12px;gap:var(--card-gap)}
+body.mobile .row-title{font-size:16px}
+body.mobile .card-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 10px;padding:10px 0}
+body.mobile .card b{font-size:12.5px}
+body.mobile .card .gr{font-size:11px}
+body.mobile #rail{grid-column:1;grid-row:3;flex-direction:row;justify-content:space-around;align-items:stretch;gap:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);background:var(--surf);overflow:visible}
+body.mobile #rail .sections{flex-direction:row;flex:1;width:auto;gap:0;padding:0;margin:0;border:0}
+body.mobile #rail .sec,body.mobile #rail .rail-btn{flex:1;width:auto;padding:4px 0;font-size:11px;gap:3px}
+body.mobile #rail .sec svg,body.mobile #rail .rail-btn svg{width:52px;height:30px;padding:5px 15px}
+body.mobile #rail .sec span{display:none}
+body.mobile #rail .rail-btn{flex:0 0 64px}
+body.mobile .set-grid{grid-template-columns:1fr}
+body.mobile .set-row,body.mobile .set-row.wide{flex-direction:column;align-items:stretch;padding:14px;gap:12px}
+body.mobile .set-row .pill{min-width:0;width:100%}
+body.mobile .subgrid{grid-template-columns:1fr 1fr}
+body.mobile .tv-focus{outline:none!important;box-shadow:none!important;transform:none!important}
+body.mobile .app-loader{padding-top:env(safe-area-inset-top)}
+body.mobile.stage-fs .stage{border-radius:0}
+body.mobile .stage:fullscreen video::-webkit-media-controls,body.mobile.stage-fs video::-webkit-media-controls{display:none!important}
+body.mobile .fs-ctrl{padding:28px 20px 18px;gap:10px}
+body.mobile .fs-title{font-size:18px}
+body.mobile .fs-time{font-size:14px}
+body.mobile .fs-hint{display:none}
+body.mobile .fs-btns{gap:8px}
+body.mobile .fs-btns .pill{font-size:14px;padding:8px 14px;min-height:38px}
+body.mobile .seekhud{font-size:13px;padding:6px 14px;max-width:86%;text-align:center}
+
+/* Dialogs become full-screen pages on mobile (see js/dialogs.js "page" presenter) */
+body.mobile dialog.page{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+body.mobile dialog.page:not([open]){display:none}
+body.mobile dialog.page::backdrop{background:var(--bg)}
+body.mobile dialog.page>h3,body.mobile dialog.page>.set-head{display:none}
+body.mobile dialog.page>*:not(.page-bar){max-width:720px;margin-left:auto;margin-right:auto}
+.page-bar{display:none}
+body.mobile .page-bar{display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:5;margin:0 -16px 12px;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
+body.mobile .page-back{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--text)}
+body.mobile .page-back:active{background:var(--hover)}
+body.mobile .page-back svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .page-title{font-size:18px;font-weight:700}
+body.mobile #logDlg .logbox{height:calc(100dvh - 190px)}
+body.mobile #subDlg .sublist{height:34dvh}

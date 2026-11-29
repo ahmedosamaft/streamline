@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { execSync } = require('child_process');
+const { stageWeb } = require('./scripts/stage-web');
 
 const ROOT = __dirname;
 const OUT_DIR = path.join(ROOT, 'dist', 'lg-webos');
@@ -315,19 +316,8 @@ function main() {
   const appInfo = JSON.parse(fs.readFileSync(appInfoPath, 'utf8'));
   fs.copyFileSync(appInfoPath, path.join(OUT_DIR, 'appinfo.json'));
 
-  // 3. Copy playback libraries into vendor/
-  const hlsSrc = path.join(ROOT, 'node_modules', 'hls.js', 'dist', 'hls.min.js');
-  const mpegtsSrc = path.join(ROOT, 'node_modules', 'mpegts.js', 'dist', 'mpegts.js');
-  fs.copyFileSync(hlsSrc, path.join(OUT_DIR, 'vendor', 'hls.min.js'));
-  fs.copyFileSync(mpegtsSrc, path.join(OUT_DIR, 'vendor', 'mpegts.js'));
-
-  // 4. Write webOS-ready index.html (referencing vendor/ scripts and icon.png)
-  let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  html = html
-    .replace('node_modules/hls.js/dist/hls.min.js', 'vendor/hls.min.js')
-    .replace('node_modules/mpegts.js/dist/mpegts.js', 'vendor/mpegts.js');
-  fs.writeFileSync(path.join(OUT_DIR, 'index.html'), html, 'utf8');
-
+  // 3. Stage the web bundle (index.html, styles/, js/, vendor libraries)
+  stageWeb(OUT_DIR);
   // 5. Build .ipk package
   const ipkName = `${appInfo.id}_${appInfo.version}_all.ipk`;
   const ipkPath = path.join(DIST_DIR, ipkName);
