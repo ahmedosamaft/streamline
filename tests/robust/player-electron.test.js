@@ -78,7 +78,8 @@ describe('Electron main process', { skip: available ? false : 'Electron is not i
     mockUrl = (await mock.listen(0)).url;
 
     userData = path.join(ROOT, 'tests', '.cache', `electron-profile-${process.pid}`);
-    // A loaded machine now and then starts a window whose preload API never shows up; one more launch fixes that
+    // Playwright's launcher now and then yields a first document without the preload API (a native launch never does, and
+    // any later navigation has it): reload once, and only then launch again
     for (let attempt = 1; !win; attempt++) {
       fs.rmSync(userData, { recursive: true, force: true });
       fs.mkdirSync(userData, { recursive: true });
@@ -90,7 +91,11 @@ describe('Electron main process', { skip: available ? false : 'Electron is not i
       });
       try {
         const first = await electronApp.firstWindow();
-        await first.waitForFunction(() => Boolean(window.streamline), null, { timeout: 20000, polling: 100 });
+        const hasApi = (timeout) => first.waitForFunction(() => Boolean(window.streamline), null, { timeout, polling: 100 });
+        await hasApi(10000).catch(async () => {
+          await first.reload();
+          await hasApi(20000);
+        });
         win = first;
       } catch (err) {
         await electronApp.close().catch(() => {});

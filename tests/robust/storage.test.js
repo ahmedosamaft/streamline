@@ -140,12 +140,60 @@ suite('storage', { size: 'small' }, ({ t, profile }) => {
     }
     for (const [key, why] of Object.entries(BRICKING)) {
       if (!R.storageKeys(config().root).includes(key)) continue;
-      t(`a saved "${key}" of the wrong type does not brick the app`, { open: { login: 'none', ready: 'none' }, test: { todo: why, timeout: 300000 }, allowErrors: true }, async (app, ctx) => {
+      t(`a saved "${key}" of the wrong type does not brick the app`, { open: { login: 'none', ready: 'none' }, test: { todo: process.env.SL_NO_TODO ? false : why, timeout: 300000 }, allowErrors: true }, async (app, ctx) => {
         const broken = [];
         for (const [label, raw] of R.GARBAGE.filter(([l]) => NON_STRING.includes(l))) if (await breaksStart(ctx, { [key]: raw })) broken.push(label);
         assert.deepEqual(broken, [], `"${key}" holding ${broken.join(' / ')} stops the app from starting`);
       });
     }
+
+    // What the viewer ends up with: a known theme, a volume the video element accepts, subtitles that can be read.
+    const SANE = [
+      ['theme', '["daylight"]', 'a known theme', (s) => s.themeKnown],
+      ['theme', '{"key":"noir"}', 'a known theme', (s) => s.themeKnown],
+      ['theme', '42', 'a known theme', (s) => s.themeKnown],
+      ['theme', '"no-such-theme"', 'a known theme', (s) => s.themeKnown],
+      ['vol', '"loud"', 'a volume between 0 and 1', (s) => s.volume >= 0 && s.volume <= 1],
+      ['vol', '7', 'a volume between 0 and 1', (s) => s.volume >= 0 && s.volume <= 1],
+      ['vol', '-2', 'a volume between 0 and 1', (s) => s.volume >= 0 && s.volume <= 1],
+      ['vol', '[0.4]', 'a volume between 0 and 1', (s) => s.volume >= 0 && s.volume <= 1],
+      ['subSize', '"huge"', 'a readable subtitle size', (s) => s.subSize >= 8 && s.subSize <= 120],
+      ['subSize', '-5', 'a readable subtitle size', (s) => s.subSize >= 8 && s.subSize <= 120],
+      ['subSize', '100000', 'a readable subtitle size', (s) => s.subSize >= 8 && s.subSize <= 120],
+      ['subBgAlpha', '"opaque"', 'a subtitle background opacity between 0 and 1', (s) => s.bgAlpha >= 0 && s.bgAlpha <= 1],
+      ['subBgAlpha', '9', 'a subtitle background opacity between 0 and 1', (s) => s.bgAlpha >= 0 && s.bgAlpha <= 1],
+      ['subBgAlpha', '-1', 'a subtitle background opacity between 0 and 1', (s) => s.bgAlpha >= 0 && s.bgAlpha <= 1],
+      ['uaChoice', '7', 'a User-Agent choice that exists in the list', (s) => s.uaValid],
+      ['uaChoice', '"no-such-agent"', 'a User-Agent choice that exists in the list', (s) => s.uaValid]
+    ];
+    t('wrong-typed and absurd saved values are sanitised before they reach the screen (theme, volume, subtitles, User-Agent)', {
+      open: { login: 'none', ready: 'none' },
+      allowErrors: true,
+      test: { todo: process.env.SL_NO_TODO ? false : 'js/app.js start-up reads some saved numbers without validating the range (subtitle size, subtitle background opacity): absurd values reach the screen', timeout: 300000 }
+    }, async (app, ctx) => {
+      const problems = [];
+      for (const [key, raw, what, ok] of SANE) {
+        await ctx.stack.resetMock();
+        const probe = await h.openApp({ profile: 'mobile', stack: ctx.stack, browser: ctx.browser, ...BOOT, initScripts: [init(R.INIT.lsRaw, { entries: { [key]: raw } })] });
+        try {
+          await R.outcome(probe, { timeout: 10000 }).catch(() => null);
+          const state = await probe.page.evaluate(() => {
+            const pick = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+            const ua = document.querySelector('#ua');
+            return {
+              themeKnown: pick(() => Theme.list.some((x) => x.key === document.documentElement.dataset.theme), false),
+              volume: pick(() => document.querySelector('#v').volume, NaN),
+              subSize: pick(() => subState.size, NaN),
+              bgAlpha: pick(() => subState.bgAlpha, NaN),
+              uaValid: Boolean(ua) && [...ua.options].some((o) => o.value === ua.value)
+            };
+          });
+          if (!ok(state)) problems.push(`${key} = ${raw}: expected ${what}, got ${JSON.stringify(state)}`);
+          if (probe.takeErrors().length) problems.push(`${key} = ${raw}: the page threw`);
+        } finally { await probe.close(); }
+      }
+      assert.equal(problems.length, 0, `${problems.length} saved values reach the screen unsanitised: ${problems.join(' | ')}`);
+    });
   }
 
   t('a damaged saved login (xtMeta) shows the login dialog instead of crashing', { profiles: ['mobile', 'tv'], open: { login: 'none', ready: 'none', lag: true, initScripts: [init(R.INIT.lsRaw, { entries: { xtMeta: '{"s":12,"u":null,"p":[' } })] } }, async (app) => {

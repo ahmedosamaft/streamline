@@ -102,7 +102,7 @@ suite('search', {}, ({ t, profile }) => {
     assert.equal(await app.evaluate(() => document.querySelector('#q').value), 'Nile', 'the query stays');
   });
 
-  t('the "matches in other tabs" jump lands on those matches', { test: { todo: 'js/app.js: the jump keeps the other tab\'s category filter, so "Series (1)" opens an empty list' } }, async (app) => {
+  t('the "matches in other tabs" jump lands on those matches', async (app) => {
     await app.search('Nile');
     await app.tap('#list [data-jump="series"]');
     await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'series');

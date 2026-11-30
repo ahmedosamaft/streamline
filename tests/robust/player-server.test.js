@@ -1,12 +1,15 @@
 'use strict';
-/* server.js (LAN browser build + CORS/User-Agent proxy): static caching and compression, hostile URLs, and proxy
- * hygiene (timeouts, size caps, abort-on-client-close). Spawns the real server on an ephemeral port. */
+/* server.js (LAN browser build + User-Agent proxy): static caching and compression, the static allow-list, hostile URLs,
+ * what /proxy may reach (no loopback, link-local or own port; every redirect hop re-checked), who may call it (no cross-site
+ * browsers, no foreign Host names), and proxy hygiene (timeouts, size caps, abort-on-client-close).
+ * Spawns the real server on ephemeral ports. */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
@@ -14,17 +17,20 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SERVER_JS = path.join(ROOT, 'server.js');
 const CAP_BYTES = 1024 * 1024;
 
-let child;
+let child; // PROXY_ALLOW_LOOPBACK=1: the mock providers of these tests live on 127.0.0.1
+let strict; // the defaults: what a user who just runs `node server.js` gets
 let base;
 let upstream;
 let upstreamBase;
-const upstreamLog = { closed: [], uas: [], ranges: [] };
+const spare = new Set(); // servers started by single tests; the after hook stops what a failing test left behind
+const upstreamLog = { closed: [], uas: [], ranges: [], paths: [] };
 
 function startServer(env = {}) {
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [SERVER_JS], {
       cwd: ROOT,
-      env: { ...process.env, PORT: '0', HOST: '127.0.0.1', PROXY_TIMEOUT_MS: '1500', PROXY_MAX_BYTES: String(CAP_BYTES), ...env },
+      // The mock providers of these tests live on 127.0.0.1, which the proxy refuses unless told otherwise (PROXY_ALLOW_LOOPBACK).
+      env: { ...process.env, PORT: '0', HOST: '127.0.0.1', PROXY_TIMEOUT_MS: '1500', PROXY_MAX_BYTES: String(CAP_BYTES), PROXY_ALLOW_LOOPBACK: '1', PROXY_ALLOW_CROSS_SITE: '', PROXY_ALLOWED_HOSTS: '', ...env },
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let out = '';
@@ -42,9 +48,9 @@ function startServer(env = {}) {
   });
 }
 
-function request(pathAndQuery, { method = 'GET', headers = {}, abortAfterMs = 0 } = {}) {
+function request(pathAndQuery, { method = 'GET', headers = {}, abortAfterMs = 0, port = Number(new URL(base).port) } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: Number(new URL(base).port), path: pathAndQuery, method, headers, agent: false }, res => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathAndQuery, method, headers, agent: false }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -86,6 +92,7 @@ before(async () => {
     const url = new URL(req.url, 'http://x');
     res.once('close', () => { if (!res.writableFinished) upstreamLog.closed.push(url.pathname); }); // the viewer's connection ended early
     upstreamLog.uas.push(req.headers['user-agent']);
+    upstreamLog.paths.push(url.pathname);
     if (req.headers.range) upstreamLog.ranges.push(req.headers.range);
     switch (url.pathname) {
       case '/json-gz': {
@@ -162,10 +169,14 @@ before(async () => {
   const started = await startServer();
   child = started.proc;
   base = `http://127.0.0.1:${started.port}`;
+  const defaults = await startServer({ PROXY_ALLOW_LOOPBACK: '' });
+  strict = { proc: defaults.proc, port: defaults.port };
 });
 
 after(async () => {
   child?.kill();
+  strict?.proc.kill();
+  for (const proc of spare) proc.kill();
   upstream?.closeAllConnections?.();
   await new Promise(resolve => (upstream ? upstream.close(resolve) : resolve()));
 });
@@ -381,10 +392,482 @@ test('only GET, HEAD and OPTIONS are accepted', async () => {
   assert.equal((await request('/ping', { method: 'POST' })).status, 405);
   const pre = await request('/proxy', { method: 'OPTIONS' });
   assert.equal(pre.status, 204);
-  assert.equal(pre.headers['access-control-allow-origin'], '*');
+  assert.equal(pre.headers['access-control-allow-origin'], undefined, 'no CORS permission unless PROXY_ALLOW_CROSS_SITE=1');
+});
+
+/* ---------- static files: an allow-list, not a block-list ---------- */
+
+const server = require('../../server.js');
+
+const caseVariants = name => {
+  const alternating = [...name].map((c, i) => (i % 2 ? c.toLowerCase() : c.toUpperCase())).join('');
+  const titled = name.replace(/(^|[/._-])([a-z])/g, (_m, sep, c) => sep + c.toUpperCase());
+  const firstSegment = name.replace(/^[^/]+/, s => s.toUpperCase());
+  return [...new Set([name, name.toLowerCase(), name.toUpperCase(), titled, alternating, firstSegment])];
+};
+const SERVED_LIBS = ['node_modules/hls.js/dist/hls.min.js', 'node_modules/mpegts.js/dist/mpegts.js'];
+const isWebAppFile = rel => ['index.html', 'icon.ico', 'icon.png', 'largeicon.png'].includes(rel.toLowerCase())
+  || /^js\/.+\.(js|map)$/i.test(rel) || /^styles\/.+\.(css|map|png|jpe?g|webp|gif|svg|ico|woff2)$/i.test(rel) || SERVED_LIBS.includes(rel.toLowerCase());
+const CONTENT_TYPES = { '.js': /javascript/, '.css': /text\/css/, '.ico': /icon/, '.png': /image\/png/, '.html': /text\/html/, '.map': /json/, '.svg': /svg/ };
+
+function walkProject(dir = ROOT, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', '.git', '.cache', '.gradle', 'build'].includes(entry.name) || out.length > 5000) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkProject(full, out);
+    else out.push(path.relative(ROOT, full).split(path.sep).join('/'));
+  }
+  return out;
+}
+
+/** Local files index.html loads (scripts, styles, icons) plus the playback libraries listed in its JSON block. */
+function referencedByIndex() {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const found = new Set();
+  for (const m of html.matchAll(/<(?:script|link|img|source)\b[^>]*?\b(?:src|href)="([^"#]+)"/g)) found.add(m[1]);
+  const libs = /<script id="playback-libs"[^>]*>([^<]*)<\/script>/.exec(html);
+  if (libs) for (const rel of Object.values(JSON.parse(libs[1]))) found.add(rel);
+  return [...found].filter(ref => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(ref)).map(ref => ref.split('?')[0]);
+}
+
+test('the reported bypasses (other letter cases of private files) answer 404', async () => {
+  for (const p of ['/Server.js', '/ANDROID/app/build.gradle', '/PACKAGE.json', '/BUILD-LG-TV.JS', '/NODE_MODULES/electron/package.json']) {
+    const res = await request(p);
+    assert.equal(res.status, 404, p);
+    assert.equal(res.body.toString(), 'Not found', p);
+  }
+});
+
+test('private files stay private in every letter case (Windows and macOS file systems ignore case)', async () => {
+  const names = ['server.js', 'main.js', 'preload.js', 'package.json', 'package-lock.json', 'capacitor.config.json', 'appinfo.json', 'build-android.js', 'build-lg-tv.js',
+    'README.md', 'AGENTS.md', '.gitignore', 'scripts/stage-web.js', 'android/build.gradle', 'android/app/build.gradle', 'tests/helpers/stack.js', 'docs/ARCHITECTURE.md',
+    'assets/brand/icon.svg', 'node_modules/electron/package.json', 'node_modules/hls.js/package.json', 'node_modules/hls.js/dist/hls.js', 'node_modules/mpegts.js/package.json']
+    .filter(name => fs.existsSync(path.join(ROOT, name)));
+  assert.ok(names.length >= 12, `only ${names.length} of the private files exist here`);
+  for (const name of names) {
+    for (const variant of caseVariants(name)) {
+      const res = await request('/' + variant);
+      assert.equal(res.status, 404, `/${variant} -> ${res.status}`);
+    }
+  }
+});
+
+test('allow-list: of every file in the project only the web app files can be reached, in any letter case', () => {
+  const files = walkProject();
+  assert.ok(files.length > 100, `walked only ${files.length} files`);
+  const libDir = dir => (fs.existsSync(path.join(ROOT, 'node_modules', dir)) ? fs.readdirSync(path.join(ROOT, 'node_modules', dir)).map(f => `node_modules/${dir}/${f}`) : []);
+  const everything = [...files, ...libDir('hls.js/dist'), ...libDir('mpegts.js/dist'), ...libDir('hls.js'), 'node_modules/electron/package.json', 'node_modules/.package-lock.json', 'node_modules/.bin/electron'];
+  let reached = 0;
+  for (const rel of everything) {
+    const allowed = isWebAppFile(rel);
+    for (const variant of caseVariants(rel)) {
+      const found = server.resolveStaticPath('/' + variant);
+      if (!allowed) {
+        assert.equal(found, null, `/${variant} must not resolve`);
+      } else if (found) {
+        reached++;
+        assert.ok(isWebAppFile(path.relative(ROOT, found).split(path.sep).join('/')), `/${variant} -> ${found}`);
+      }
+    }
+    if (allowed) assert.equal(server.resolveStaticPath('/' + rel), path.join(ROOT, ...rel.split('/')), `${rel} resolves to itself`);
+  }
+  assert.ok(reached > 50, `only ${reached} allowed spellings resolved`);
+});
+
+test('encoded, decorated and look-alike spellings never reach a file', async () => {
+  const refused = [
+    '/%73erver.js', '/%53ERVER.JS', '/ser%76er.js', '/server.js.', '/server.js..', '/server.js%20', '/server.js%2e', '/server.js::$DATA', '/server.js:x', '/SERVER~1.JS', '/PACKAG~1.JSO',
+    '/index.html.', '/index.html%20', '/index.html::$DATA', '/js/app.js::$DATA', '/js/app.js.', '/js/app.js%20', '/js/.hidden', '/js/%2ehidden', '/%2egit/config', '/.GIT/config', '/.env',
+    '/js/../server.js', '/js/./../server.js', '/js/%2e%2e/server.js', '/%2e%2e/server.js', '/%2E%2E/%2E%2E/package.json', '/%252e%252e/server.js', '/js/%252e%252e/server.js',
+    '/js/..%252fserver.js', '/server.js%00', '/server.js%00.js', '/index.html%00.png', '/js/app.js%00.css', '/js/app.js%0d%0a', '/js/app.js%09',
+    '/%C5%BFerver.js', '/%EF%BD%93erver.js', '/%D8%B3erver.js', '/js/%C3%A9.js', '/js/app.js%C2%A0',
+    '/con', '/CON.js', '/js/nul.js', '/js/COM1.js', '/styles/aux.css', '/js/LPT1', '/js/prn.js.map',
+    '/js/..%2fserver.js', '/js/..%2Fserver.js', '/js/%2e%2e%2fserver.js', '/js%2f..%2fserver.js', '/js%5c..%5cserver.js', '/..%5cserver.js', '/js/app.js%2f', '/js%2fapp.js'
+  ];
+  for (const p of refused) {
+    const res = await request(p);
+    assert.ok(res.status === 400 || res.status === 404, `${p} -> ${res.status}`);
+    assert.ok(!res.body.toString().includes('Streamline LAN server'), `${p} leaked server.js`);
+  }
+});
+
+test('request targets that are not plain /paths get 400 and never a file', async () => {
+  const statusOf = text => Number((/^HTTP\/1\.[01] (\d{3})/.exec(text) || [])[1]) || 0;
+  const targets = ['/js\\..\\server.js', '/js\\app.js', '/..\\server.js', '//index.html', '//evil.example/js/app.js', '//', 'http://localhost/js/app.js', 'http://localhost/server.js', '*', '/js/app.js\t', '/index.html\x7f'];
+  for (const target of targets) {
+    const reply = await raw(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`);
+    const status = statusOf(reply);
+    assert.ok(status === 400 || status === 0, `${JSON.stringify(target)} -> ${status}`);
+    assert.ok(!reply.includes('Streamline LAN server'), `${JSON.stringify(target)} leaked server.js`);
+  }
+  assert.equal((await request('/ping')).body.toString(), 'ok');
+});
+
+test('directories are never listed or served', async () => {
+  const dirs = ['/js', '/js/', '/js/core', '/js/core/', '/styles', '/styles/', '/assets', '/assets/', '/assets/brand/', '/node_modules', '/node_modules/', '/node_modules/hls.js/dist/', '/android/', '/dist/',
+    '/docs/', '/tests/', '/scripts/', '/vendor', '/vendor/', '/.git/', '/index.html/', '/js/app.js/', '/JS/', '/ANDROID/'];
+  for (const p of dirs) assert.equal((await request(p)).status, 404, p);
+});
+
+test('every file index.html loads is still served, byte for byte, with the right type', async () => {
+  const refs = referencedByIndex();
+  assert.ok(refs.length >= 20, `found only ${refs.length} references`);
+  assert.ok(refs.includes('icon.ico') && refs.some(r => r.startsWith('styles/')) && refs.some(r => r.startsWith('js/core/')) && refs.some(r => r.startsWith('node_modules/')), refs.join(', '));
+  for (const ref of refs) {
+    const res = await request('/' + ref);
+    assert.equal(res.status, 200, ref);
+    assert.match(res.headers['content-type'], CONTENT_TYPES[path.extname(ref).toLowerCase()] || /./, ref);
+    assert.deepEqual(res.body, fs.readFileSync(path.join(ROOT, ref)), `${ref} bytes`);
+  }
+  const root = await request('/');
+  assert.equal(root.status, 200);
+  assert.deepEqual(root.body, fs.readFileSync(path.join(ROOT, 'index.html')));
+});
+
+test('every script, style and image under js/ and styles/ is served with its own type', async () => {
+  const files = walkProject().filter(rel => /^(js|styles)\//.test(rel) && isWebAppFile(rel));
+  assert.ok(files.length >= 25, `only ${files.length} files`);
+  for (const rel of files) {
+    const res = await request('/' + rel);
+    assert.equal(res.status, 200, rel);
+    assert.match(res.headers['content-type'], CONTENT_TYPES[path.extname(rel).toLowerCase()] || /./, rel);
+    assert.equal(res.body.length, fs.statSync(path.join(ROOT, rel)).size, rel);
+  }
+});
+
+test('the allowed names answer in any letter case', async () => {
+  const pairs = { '/INDEX.HTML': '/index.html', '/Icon.ICO': '/icon.ico', '/LARGEICON.PNG': '/largeIcon.png', '/Favicon.ICO': '/icon.ico', '/JS/app.js': '/js/app.js', '/Styles/app.css': '/styles/app.css',
+    '/VENDOR/HLS.MIN.JS': '/vendor/hls.min.js', '/Node_Modules/HLS.js/DIST/hls.min.js': '/node_modules/hls.js/dist/hls.min.js' };
+  for (const [odd, plain] of Object.entries(pairs)) {
+    const [a, b] = [await request(odd), await request(plain)];
+    assert.equal(a.status, 200, odd);
+    assert.deepEqual(a.body, b.body, odd);
+  }
+});
+
+/* ---------- /proxy: what it may reach and who may call it ---------- */
+
+const { targetBlockReason, guardedLookup, crossSiteReason, hostAllowed, ipv6Bytes, embeddedIPv4 } = server;
+const OWN = new Set(['127.0.0.1', '::1', '192.168.1.20']); // injected, so the table does not depend on this machine's interfaces
+const blockedBecause = (address, extra = {}) => targetBlockReason(address, { allowLoopback: false, own: OWN, ...extra });
+const answers = (...addresses) => (_host, options, cb) => {
+  const entries = addresses.map(address => ({ address, family: address.includes(':') ? 6 : 4 }));
+  if (options.all) return cb(null, entries);
+  return cb(null, entries[0].address, entries[0].family);
+};
+const lookupOf = (context, resolver) => (host = 'provider.example', options = {}) => new Promise(resolve => guardedLookup(context, resolver)(host, options, (err, address, family) => resolve({ err, address, family })));
+const strictRequest = (target, opts = {}) => request(proxyPath(target), { port: strict.port, ...opts });
+const upstreamPort = () => Number(new URL(upstreamBase).port);
+const childPort = () => Number(new URL(base).port);
+const LAN = (() => {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const iface of list || []) if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal && !iface.address.startsWith('169.254.')) return iface.address;
+  }
+  return null;
+})();
+
+async function withServer(env, run) {
+  const started = await startServer(env);
+  spare.add(started.proc);
+  try {
+    return await run(started.port);
+  } finally {
+    started.proc.kill();
+    spare.delete(started.proc);
+  }
+}
+
+/** A provider on this machine's LAN address (not loopback) that answers or redirects, so redirect hops can be tested. */
+async function withLanProvider(run) {
+  const hits = [];
+  const provider = http.createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://x');
+    hits.push(pathname);
+    const lan = `http://${LAN}:${provider.address().port}`;
+    const redirect = location => { res.writeHead(302, { Location: location }); res.end(); };
+    switch (pathname) {
+      case '/ok': res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('lan ok');
+      case '/hop': return redirect(`${lan}/ok`);
+      case '/chain': return redirect(`${lan}/hop`);
+      case '/to-loopback': return redirect(`${upstreamBase}/secret`);
+      case '/to-localhost': return redirect(`http://localhost:${upstreamPort()}/secret`);
+      case '/to-v6': return redirect(`http://[::1]:${upstreamPort()}/secret`);
+      case '/to-decimal': return redirect(`http://2130706433:${upstreamPort()}/secret`);
+      case '/to-metadata': return redirect('http://169.254.169.254/latest/meta-data/');
+      case '/to-zero': return redirect(`http://0.0.0.0:${upstreamPort()}/secret`);
+      default: res.writeHead(404); return res.end();
+    }
+  });
+  await new Promise(resolve => provider.listen(0, LAN, resolve));
+  try {
+    return await run(`http://${LAN}:${provider.address().port}`, hits);
+  } finally {
+    provider.closeAllConnections?.();
+    await new Promise(resolve => provider.close(resolve));
+  }
+}
+
+test('address policy: loopback, link-local, metadata, unspecified and multicast are refused; LAN and public addresses pass', () => {
+  const never = ['0.0.0.0', '0.1.2.3', '169.254.169.254', '169.254.0.1', '169.254.255.255', '100.100.100.200', '168.63.129.16', '224.0.0.1', '239.255.255.250', '240.0.0.1', '255.255.255.255',
+    '::', 'fe80::1', 'febf::1', 'fe80::1%eth0', '[fe80::1]', 'ff02::1', 'fd00:ec2::254', '::ffff:169.254.169.254', '::ffff:a9fe:a9fe', '::ffff:0.0.0.0', '64:ff9b::a9fe:a9fe', '2002:a9fe:a9fe::1'];
+  const loopback = ['127.0.0.1', '127.0.0.2', '127.255.255.254', '::1', '[::1]', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::1'];
+  const fine = ['10.0.0.5', '10.255.255.255', '172.16.0.1', '172.31.255.255', '192.168.1.1', '100.64.0.1', '100.127.255.255', 'fc00::1', 'fd12:3456:789a::1', '8.8.8.8', '1.1.1.1', '172.15.255.255',
+    '172.32.0.1', '192.169.0.1', '100.100.100.201', '168.63.129.17', '2001:4860:4860::8888', '2606:4700::1111', '::ffff:192.168.1.5', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::1'];
+  for (const address of never) {
+    assert.match(blockedBecause(address) || '', /link-local|unspecified|metadata/, address);
+    assert.match(blockedBecause(address, { allowLoopback: true }) || '', /link-local|unspecified|metadata/, `${address} with loopback allowed`);
+  }
+  for (const address of loopback) {
+    assert.match(blockedBecause(address) || '', /PROXY_ALLOW_LOOPBACK/, address);
+    assert.equal(blockedBecause(address, { allowLoopback: true }), null, `${address} with loopback allowed`);
+  }
+  for (const address of fine) assert.equal(blockedBecause(address), null, address);
+});
+
+test('address policy: names and junk are not addresses; the server never targets its own port', () => {
+  for (const junk of ['', 'example.com', '1.2.3', '999.1.1.1', null, undefined]) assert.equal(blockedBecause(junk), 'not an IP address', String(junk));
+  assert.match(blockedBecause('192.168.1.20', { port: 8787, selfPort: 8787 }), /itself/);
+  assert.equal(blockedBecause('192.168.1.21', { port: 8787, selfPort: 8787 }), null, 'another LAN host may use the same port number');
+  assert.equal(blockedBecause('192.168.1.20', { port: 8788, selfPort: 8787 }), null);
+  for (const loop of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) assert.match(blockedBecause(loop, { port: 8787, selfPort: 8787, allowLoopback: true }), /itself/, loop);
+  assert.equal(blockedBecause('127.0.0.1', { port: 9000, selfPort: 8787, allowLoopback: true }), null);
+  assert.equal(blockedBecause('127.0.0.1', { port: 80, selfPort: 0, allowLoopback: true }), null, 'unknown own port');
+});
+
+test('IPv6 parsing: every spelling gives the same 16 bytes, junk gives null; embedded IPv4 forms are unwrapped', () => {
+  const hex = text => { const bytes = ipv6Bytes(text); return bytes && Buffer.from(bytes).toString('hex'); };
+  assert.equal(hex('::1'), '00000000000000000000000000000001');
+  assert.equal(hex('::'), '0'.repeat(32));
+  assert.equal(hex('2001:db8::ff00:42:8329'), '20010db8000000000000ff0000428329');
+  assert.equal(hex('2001:0DB8:0:0:0:FF00:42:8329'), '20010db8000000000000ff0000428329');
+  assert.equal(hex('[FE80::1%eth0]'), 'fe80' + '0'.repeat(27) + '1');
+  assert.equal(hex('::ffff:1.2.3.4'), '00000000000000000000ffff01020304');
+  assert.equal(hex('::ffff:102:304'), hex('::ffff:1.2.3.4'));
+  assert.equal(hex('1:2:3:4:5:6:7:8'), '00010002000300040005000600070008');
+  for (const junk of ['', ':::', '1::2::3', 'gggg::1', '1:2:3:4:5:6:7:8:9', '1::2:3:4:5:6:7:8', '12345::1', '::1.2.3.256', '1.2.3.4', 'localhost']) assert.equal(ipv6Bytes(junk), null, junk);
+  const carried = text => embeddedIPv4(ipv6Bytes(text));
+  for (const wrapped of ['::ffff:1.2.3.4', '::1.2.3.4', '64:ff9b::1.2.3.4', '2002:102:304::1']) assert.equal(carried(wrapped), '1.2.3.4', wrapped);
+  for (const plain of ['::1', '::', '2001:db8::1', 'fe80::1', '1::ffff:1.2.3.4', '64:ff9c::1.2.3.4']) assert.equal(carried(plain), null, plain);
+});
+
+test('guardedLookup passes public and LAN answers through and refuses a name that resolves to a refused address', async () => {
+  const strictContext = { allowLoopback: false, own: OWN };
+  assert.deepEqual(await lookupOf(strictContext, answers('93.184.216.34'))(), { err: null, address: '93.184.216.34', family: 4 });
+  assert.deepEqual(await lookupOf(strictContext, answers('192.168.1.7'))(), { err: null, address: '192.168.1.7', family: 4 });
+  const all = await lookupOf(strictContext, answers('93.184.216.34', '2606:2800:220:1::1'))('provider.example', { all: true });
+  assert.deepEqual(all.address, [{ address: '93.184.216.34', family: 4 }, { address: '2606:2800:220:1::1', family: 6 }]);
+
+  for (const bad of ['127.0.0.1', '::1', '169.254.169.254', '0.0.0.0', '::ffff:127.0.0.1', 'fe80::1']) {
+    const refused = await lookupOf(strictContext, answers(bad))('rebind.example');
+    assert.equal(refused.err?.code, 'E_BLOCKED_TARGET', bad);
+    assert.ok(refused.err.message.includes('rebind.example') && refused.err.message.includes(bad), refused.err.message);
+    assert.equal(refused.address, undefined);
+  }
+  const mixed = await lookupOf(strictContext, answers('93.184.216.34', '127.0.0.1'))('two-faced.example', { all: true });
+  assert.equal(mixed.err?.code, 'E_BLOCKED_TARGET', 'one bad answer among good ones is enough');
+
+  assert.equal((await lookupOf({ allowLoopback: true, own: OWN }, answers('127.0.0.1'))()).err, null);
+  assert.equal((await lookupOf({ allowLoopback: true, own: OWN }, answers('169.254.169.254'))()).err?.code, 'E_BLOCKED_TARGET');
+  const failed = await lookupOf(strictContext, (_h, _o, cb) => cb(Object.assign(new Error('no such host'), { code: 'ENOTFOUND' })))();
+  assert.equal(failed.err.code, 'ENOTFOUND', 'resolver errors pass through');
+});
+
+test('guardedLookup checks what each lookup returns right then (DNS rebinding), whatever call shape Node uses', async () => {
+  const strictContext = { allowLoopback: false, own: OWN };
+  let calls = 0;
+  const flipping = (_host, _options, cb) => cb(null, calls++ === 0 ? '93.184.216.34' : '127.0.0.1', 4);
+  assert.equal((await lookupOf(strictContext, flipping)()).err, null);
+  assert.equal((await lookupOf(strictContext, flipping)()).err?.code, 'E_BLOCKED_TARGET');
+  const shapes = await Promise.all([
+    new Promise(resolve => guardedLookup(strictContext, answers('93.184.216.34'))('h.example', (err, address) => resolve({ err, address }))),
+    new Promise(resolve => guardedLookup(strictContext, answers('93.184.216.34'))('h.example', 4, (err, address) => resolve({ err, address })))
+  ]);
+  assert.deepEqual(shapes, [{ err: null, address: '93.184.216.34' }, { err: null, address: '93.184.216.34' }]);
+});
+
+test('guardedLookup works as the lookup option of a real connection (the all:true shape of happy eyeballs included)', async () => {
+  const get = context => new Promise(resolve => {
+    const req = http.get({ host: 'rebind.test', port: upstreamPort(), path: '/guarded', agent: false, lookup: guardedLookup(context, answers('127.0.0.1')) }, res => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode }));
+    });
+    req.on('error', error => resolve({ error }));
+  });
+  const seen = upstreamLog.paths.length;
+  const refused = await get({ allowLoopback: false, own: OWN });
+  assert.equal(refused.error?.code, 'E_BLOCKED_TARGET');
+  assert.equal(upstreamLog.paths.length, seen, 'the provider mock was never contacted');
+  const allowed = await get({ allowLoopback: true, own: OWN });
+  assert.equal(allowed.status, 200);
+  assert.equal(upstreamLog.paths.at(-1), '/guarded');
+});
+
+test('cross-site detection: Sec-Fetch-Site: cross-site, or an Origin that is not the Host', () => {
+  const reason = headers => crossSiteReason({ headers });
+  for (const ok of [{}, { 'sec-fetch-site': 'same-origin' }, { 'sec-fetch-site': 'none' }, { 'sec-fetch-site': 'same-site' }, { origin: 'http://pc:8787', host: 'pc:8787' }, { origin: 'http://PC:8787', host: 'pc:8787' },
+    { origin: 'http://192.168.1.5:8787', host: '192.168.1.5:8787', 'sec-fetch-site': 'same-origin' }]) assert.equal(reason(ok), null, JSON.stringify(ok));
+  for (const bad of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'Cross-Site' }, { origin: 'http://evil.example', host: 'pc:8787' }, { origin: 'null', host: 'pc:8787' }, { origin: 'file://', host: 'pc:8787' },
+    { origin: 'http://pc:8788', host: 'pc:8787' }, { origin: 'http://pc.evil.example:8787', host: 'pc:8787' }, { origin: 'http://localhost:8787', host: '127.0.0.1:8787' }, { origin: 'junk', host: 'pc:8787' },
+    { origin: 'http://pc:8787', host: 'pc:8787', 'sec-fetch-site': 'cross-site' }]) assert.match(reason(bad) || '', /another (site|origin)/, JSON.stringify(bad));
+});
+
+test('Host check: IP addresses, localhost, this machine and LAN-only names pass; other DNS names do not (DNS rebinding)', () => {
+  const good = ['localhost:8787', 'LOCALHOST', '127.0.0.1:8787', '[::1]:8787', '192.168.1.5:8787', '10.0.0.2', '8.8.8.8:80', '[fe80::1]:8787', 'mypc', 'mypc:8787', 'pc.local:8787', 'nas.lan', 'media.home', 'router.home.arpa',
+    'svc.internal', 'x.localhost', 'foo.localdomain', os.hostname(), `${os.hostname().toUpperCase()}:8787`, undefined];
+  const bad = ['evil.example', 'evil.example:8787', 'a.b.c', 'localhost.evil.example', '127.0.0.1.evil.example', 'pc.local.evil.example', 'nas.lan.example.com', '', 'bad host', 'a b', '[::1', '@', 'user@evil.example', 'evil.example#', ' '];
+  for (const host of good) assert.equal(hostAllowed(host), true, String(host));
+  for (const host of bad) assert.equal(hostAllowed(host), false, JSON.stringify(host));
+});
+
+test('by default the proxy refuses targets on this machine (403) in every spelling, and never connects', async () => {
+  const p = upstreamPort();
+  const spellings = [`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`, `127.1:${p}`, `2130706433:${p}`, `0x7f.0.0.1:${p}`, `017700000001:${p}`, `127.0.0.1.:${p}`, `[::ffff:127.0.0.1]:${p}`, `[::ffff:7f00:1]:${p}`,
+    `[0:0:0:0:0:0:0:1]:${p}`, `0.0.0.0:${p}`, `0:${p}`, `[::]:${p}`];
+  const seen = upstreamLog.paths.length;
+  for (const host of spellings) {
+    const res = await strictRequest(`http://${host}/must-not-be-fetched`);
+    assert.equal(res.status, 403, `${host} -> ${res.status} ${res.body}`);
+  }
+  assert.equal(upstreamLog.paths.length, seen, 'the provider mock was contacted');
+  assert.equal((await request('/ping', { port: strict.port })).body.toString(), 'ok');
+});
+
+test('link-local and cloud-metadata targets are refused even when loopback is allowed', async () => {
+  const targets = ['169.254.169.254/latest/meta-data/', '169.254.170.2/v2/credentials', '[fd00:ec2::254]/latest/', '[fe80::1]/', '100.100.100.200/latest/meta-data/', '168.63.129.16/metadata',
+    '[::ffff:169.254.169.254]/latest/', '0.0.0.0/', '224.0.0.251/', '255.255.255.255/'];
+  for (const target of targets) {
+    for (const port of [strict.port, childPort()]) {
+      const res = await request(proxyPath(`http://${target}`), { port });
+      assert.equal(res.status, 403, `${target} on ${port}: ${res.status}`);
+      assert.match(res.body.toString(), /refused/i);
+    }
+  }
+});
+
+test('PROXY_ALLOW_LOOPBACK=1 (also true, yes, on) allows loopback targets; any other value leaves them refused', async () => {
+  const target = `${upstreamBase}/switch`;
+  assert.equal((await strictRequest(target)).status, 403, 'unset');
+  assert.equal((await request(proxyPath(target))).status, 200, '1');
+  for (const [value, expected] of [['true', 200], ['ON', 200], ['0', 403], ['no', 403], ['2', 403]]) {
+    await withServer({ PROXY_ALLOW_LOOPBACK: value }, async port => {
+      assert.equal((await request(proxyPath(target), { port })).status, expected, `PROXY_ALLOW_LOOPBACK=${value}`);
+    });
+  }
+});
+
+test('the proxy never fetches itself (loops), even with loopback allowed', async () => {
+  const own = childPort();
+  const hosts = [`127.0.0.1:${own}`, `localhost:${own}`, `[::1]:${own}`, `[::ffff:127.0.0.1]:${own}`];
+  if (LAN) hosts.push(`${LAN}:${own}`);
+  for (const host of hosts) {
+    const res = await request(proxyPath(`http://${host}/ping`));
+    assert.equal(res.status, 403, `${host} -> ${res.status} ${res.body}`);
+  }
+  assert.equal((await request(proxyPath(`${upstreamBase}/ok`))).status, 200, 'other ports on this machine still work');
+});
+
+test('a LAN target is allowed, and every redirect hop is checked again', { skip: !LAN && 'this machine has no non-loopback IPv4 address' }, async () => {
+  await withLanProvider(async lan => {
+    for (const p of ['/ok', '/hop', '/chain']) {
+      const res = await strictRequest(`${lan}${p}`);
+      assert.equal(res.status, 200, p);
+      assert.equal(res.body.toString(), 'lan ok', p);
+    }
+    const seen = upstreamLog.paths.length;
+    for (const p of ['/to-loopback', '/to-localhost', '/to-v6', '/to-decimal', '/to-metadata', '/to-zero']) {
+      const res = await strictRequest(`${lan}${p}`);
+      assert.equal(res.status, 403, `${p} -> ${res.status} ${res.body}`);
+    }
+    assert.equal(upstreamLog.paths.length, seen, 'a redirect target was fetched');
+    assert.equal((await request(proxyPath(`${lan}/to-loopback`))).body.toString(), 'ok:/secret', 'with loopback allowed the redirect is followed');
+    for (const p of ['/to-metadata', '/to-zero']) assert.equal((await request(proxyPath(`${lan}${p}`))).status, 403, `${p} stays refused`);
+  });
+});
+
+test('cross-site browsers are refused (403) before anything is fetched; same-origin pages and plain clients are served', async () => {
+  const target = proxyPath(`${upstreamBase}/xsite`);
+  const port = childPort();
+  const seen = upstreamLog.paths.length;
+  const refused = [{ 'Sec-Fetch-Site': 'cross-site' }, { Origin: 'http://evil.example' }, { Origin: 'null' }, { Origin: 'file://' }, { Origin: `http://127.0.0.1:${port + 1}` }, { Origin: `http://localhost:${port}` },
+    { Origin: 'http://evil.example', 'Sec-Fetch-Site': 'cross-site' }];
+  for (const headers of refused) {
+    const res = await request(target, { headers });
+    assert.equal(res.status, 403, JSON.stringify(headers));
+    assert.match(res.body.toString(), /PROXY_ALLOW_CROSS_SITE/);
+    assert.equal(res.headers['access-control-allow-origin'], undefined, JSON.stringify(headers));
+  }
+  assert.equal(upstreamLog.paths.length, seen, 'a refused request reached the provider');
+  const served = [{}, { 'Sec-Fetch-Site': 'same-origin' }, { 'Sec-Fetch-Site': 'none' }, { 'Sec-Fetch-Site': 'same-site' }, { Origin: `http://127.0.0.1:${port}` },
+    { Origin: `http://127.0.0.1:${port}`, 'Sec-Fetch-Site': 'same-origin' }, { 'User-Agent': 'curl/8.0', Accept: '*/*' }];
+  for (const headers of served) {
+    const res = await request(target, { headers });
+    assert.equal(res.status, 200, JSON.stringify(headers));
+    assert.equal(res.body.toString(), 'ok:/xsite');
+    assert.equal(res.headers['access-control-allow-origin'], undefined, 'same-origin needs no CORS headers');
+  }
+});
+
+test('proxied bodies carry nosniff and a sandbox policy, whether buffered or streamed', async () => {
+  for (const p of ['/ok', '/media.mp4', '/live.m3u8']) {
+    const res = await request(proxyPath(`${upstreamBase}${p}`));
+    assert.equal(res.status, 200, p);
+    assert.equal(res.headers['x-content-type-options'], 'nosniff', p);
+    assert.equal(res.headers['content-security-policy'], 'sandbox', p);
+  }
+});
+
+test('Host names that are not this machine are refused on /proxy (DNS rebinding); LAN-style names pass', async () => {
+  const port = childPort();
+  const target = proxyPath(`${upstreamBase}/rebind`);
+  const seen = upstreamLog.paths.length;
+  for (const host of ['evil.example', `evil.example:${port}`, 'rebind.attacker.net', 'localhost.evil.example']) {
+    const res = await request(target, { headers: { Host: host } });
+    assert.equal(res.status, 403, host);
+    assert.match(res.body.toString(), /PROXY_ALLOWED_HOSTS/);
+  }
+  assert.equal(upstreamLog.paths.length, seen, 'a refused request reached the provider');
+  for (const host of [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`, `192.168.1.5:${port}`, `mypc:${port}`, 'nas.local', 'tv.lan', os.hostname()]) {
+    assert.equal((await request(target, { headers: { Host: host } })).status, 200, host);
+  }
+});
+
+test('PROXY_ALLOWED_HOSTS adds names to the Host allow-list', async () => {
+  await withServer({ PROXY_ALLOWED_HOSTS: 'media.example.com, Other.Example.org' }, async port => {
+    const target = proxyPath(`${upstreamBase}/hosts`);
+    for (const host of ['media.example.com', 'media.example.com:8787', 'other.example.org']) assert.equal((await request(target, { port, headers: { Host: host } })).status, 200, host);
+    assert.equal((await request(target, { port, headers: { Host: 'evil.example.com' } })).status, 403);
+  });
+});
+
+test('by default no response carries CORS headers and the preflight grants nothing', async () => {
+  const cors = ['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers'];
+  for (const p of ['/index.html', '/js/app.js', '/ping', proxyPath(`${upstreamBase}/ok`), '/proxy?url=', '/nope']) {
+    const res = await request(p);
+    for (const name of cors) assert.equal(res.headers[name], undefined, `${p} ${name}`);
+  }
+  const pre = await request('/proxy', { method: 'OPTIONS', headers: { Origin: 'http://evil.example', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'range' } });
+  assert.equal(pre.status, 204);
+  for (const name of cors) assert.equal(pre.headers[name], undefined, name);
+});
+
+test('PROXY_ALLOW_CROSS_SITE=1 accepts cross-site callers and sends CORS * again (the TV Companion Proxy), the Host check stays', async () => {
+  await withServer({ PROXY_ALLOW_CROSS_SITE: '1' }, async port => {
+    const target = proxyPath(`${upstreamBase}/companion`);
+    for (const headers of [{ Origin: 'null' }, { Origin: 'file://' }, { 'Sec-Fetch-Site': 'cross-site' }, { Origin: 'https://localhost', 'Sec-Fetch-Site': 'cross-site' }]) {
+      const res = await request(target, { port, headers });
+      assert.equal(res.status, 200, JSON.stringify(headers));
+      assert.equal(res.headers['access-control-allow-origin'], '*', JSON.stringify(headers));
+    }
+    const pre = await request('/proxy', { port, method: 'OPTIONS', headers: { Origin: 'file://', 'Access-Control-Request-Method': 'GET' } });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers['access-control-allow-origin'], '*');
+    assert.match(pre.headers['access-control-allow-methods'], /GET/);
+    assert.equal((await request(target, { port, headers: { Host: 'evil.example' } })).status, 403, 'a foreign Host name is still refused');
+  });
 });
 
 test('server is still healthy after the whole barrage', async () => {
   const res = await request('/ping');
   assert.equal(res.body.toString(), 'ok');
+  assert.equal((await request('/ping', { port: strict.port })).body.toString(), 'ok');
 });

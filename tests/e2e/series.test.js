@@ -82,20 +82,55 @@ suite('series', {}, ({ t, profile }) => {
     assert.equal((await episodeRows(app)).length, 24);
   });
 
-  t('Back from a playing episode minimizes the player first and leaves the series page for later', { profiles: ['mobile'] }, async (app) => {
+  // The docked mini bar is a persistent bar, not a layer (the YouTube model): Back navigates the page first, the video keeps
+  // playing in the bar, and only when no page is left does Back close the bar. The cross on the bar closes it directly.
+  t('Back from a playing episode: minimize to the bar, then the series page goes (the bar plays on), then the bar closes, then nothing is left', { profiles: ['mobile'] }, async (app) => {
+    await openSeries(app, 'Nile Detectives');
+    const rows = await episodeRows(app);
+    await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[2].id}"]`));
+    await app.waitPlaying({ minTime: 1 });
+    // The app ignores a second Back within 250 ms, and a Back while the dock animation runs would be lost: wait like a person.
+    const back = async () => {
+      await app.page.waitForFunction(() => !document.body.classList.contains('mini-anim'), null, { timeout: 4000 });
+      await app.sleep(350);
+      await app.back();
+    };
+
+    await back();
+    await app.page.waitForFunction(() => document.body.classList.contains('mini'), null, { timeout: 4000 });
+    assert.equal(await navVisible(app), true, 'first Back: the series page behind the player is untouched');
+    assert.equal((await app.video()).paused, false, 'the video keeps playing in the mini bar');
+
+    await back();
+    await app.page.waitForFunction(() => document.querySelector('#seriesNav').hidden, null, { timeout: 4000 });
+    assert.ok((await app.cardTitles()).includes('Nile Detectives'), 'second Back: the series list is shown again');
+    assert.equal(await app.evaluate(() => document.body.classList.contains('mini') && !document.body.classList.contains('no-media')), true, 'the mini bar is still docked');
+    const t0 = (await app.video()).currentTime;
+    await app.sleep(1200);
+    const after = await app.video();
+    assert.equal(after.paused, false, 'the video keeps playing in the bar after the page went');
+    assert.ok(after.currentTime > t0, 'and it advances');
+
+    await back();
+    await app.page.waitForFunction(() => document.body.classList.contains('no-media'), null, { timeout: 4000 });
+    assert.equal(await app.evaluate(() => document.body.classList.contains('mini')), false, 'third Back: the bar is closed');
+    assert.equal(await app.evaluate(() => BackNavigator.dispatch()), false, 'nothing is left to peel: the next Back belongs to the platform (exit)');
+    assert.equal(await app.page.evaluate(() => Boolean(document.querySelector('#tvExitDlg[open]'))), false, 'no TV exit prompt on a phone');
+  });
+
+  t('the cross on the mini bar closes it at once, whatever page is behind', { profiles: ['mobile'] }, async (app) => {
     await openSeries(app, 'Nile Detectives');
     const rows = await episodeRows(app);
     await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[2].id}"]`));
     await app.waitPlaying({ minTime: 1 });
     await app.back();
     await app.page.waitForFunction(() => document.body.classList.contains('mini'), null, { timeout: 4000 });
-    assert.equal(await navVisible(app), true, 'the series page behind the player is untouched');
-    assert.equal((await app.video()).paused, false, 'the video keeps playing in the mini bar');
     await app.page.waitForFunction(() => !document.body.classList.contains('mini-anim'), null, { timeout: 4000 });
-    await app.sleep(350);
-    await app.back();
+    await app.sleep(450);
+    await app.tap('.mini-btn[data-act="close"]');
     await app.page.waitForFunction(() => document.body.classList.contains('no-media'), null, { timeout: 4000 });
-    assert.equal(await navVisible(app), true, 'closing the mini player still leaves the series page');
+    assert.equal(await navVisible(app), true, 'the series page stays where it was');
+    assert.equal((await app.video()).paused, true, 'playback stopped');
   });
 
   // On the TV the inline player stays beside the list on purpose: Back peels fullscreen, then the series page (the

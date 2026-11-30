@@ -5,8 +5,12 @@ const { execSync } = require('child_process');
 const { stageWeb } = require('./scripts/stage-web');
 
 const ROOT = __dirname;
-const OUT_DIR = path.join(ROOT, 'dist', 'lg-webos');
-const DIST_DIR = path.join(ROOT, 'dist');
+// STREAMLINE_DIST_DIR moves the output (staged app dir + .ipk) away from ./dist, e.g. into a temp folder for tests.
+const DIST_DIR = process.env.STREAMLINE_DIST_DIR ? path.resolve(process.env.STREAMLINE_DIST_DIR) : path.join(ROOT, 'dist');
+const OUT_DIR = path.join(DIST_DIR, 'lg-webos');
+// STREAMLINE_PACKAGER: auto (default: ares-package when it is installed, else the built-in packager), ares (fail instead
+// of falling back) or builtin (never call ares-package).
+const PACKAGER = String(process.env.STREAMLINE_PACKAGER || 'auto').toLowerCase();
 
 // --- CRC32 & PNG Encoder/Decoder for 80x80 and 130x130 LG webOS Icons ---
 const crcTable = (() => {
@@ -236,16 +240,23 @@ function collectFilesRecursive(baseDir, relPrefix = '') {
   return results;
 }
 
-function buildIpkFromDir(appDir, appInfo, outIpkPath) {
-  // Try ares-package if globally installed first
+function runAresPackage(appDir, outIpkPath) {
+  const aresBin = process.platform === 'win32' ? 'ares-package.cmd' : 'ares-package';
   try {
-    const aresBin = process.platform === 'win32' ? 'ares-package.cmd' : 'ares-package';
     execSync(`${aresBin} "${appDir}" -o "${path.dirname(outIpkPath)}"`, { stdio: 'pipe' });
-    if (fs.existsSync(outIpkPath)) {
-      return { method: 'ares-package', path: outIpkPath };
-    }
-  } catch {
-    // Fall back to built-in pure Node.js webOS .ipk builder
+  } catch (err) {
+    const text = String(err.stderr || err.stdout || err.message || '').trim();
+    return { error: text.split(/\r?\n/).find(Boolean) || 'unknown error' };
+  }
+  return fs.existsSync(outIpkPath) ? { path: outIpkPath } : { error: `it did not write ${path.basename(outIpkPath)}` };
+}
+
+function buildIpkFromDir(appDir, appInfo, outIpkPath) {
+  if (PACKAGER !== 'builtin') {
+    const ares = runAresPackage(appDir, outIpkPath);
+    if (ares.path) return { method: 'ares-package', path: ares.path };
+    if (PACKAGER === 'ares') throw new Error(`ares-package failed: ${ares.error}`);
+    console.log(`(ares-package unavailable or failed: ${ares.error}; using the built-in packager)`);
   }
 
   const appId = appInfo.id;

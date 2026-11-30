@@ -120,7 +120,7 @@ suite('login', {}, ({ t, profile }) => {
     assert.equal(snap.counts.live, String(app.stack.counts.live), 'channels are exactly the /live/ entries');
   });
 
-  t('an M3U served as audio/x-mpegurl keeps its entries', { open: FIRST_RUN, test: { todo: 'server.js: /proxy rewrites any *mpegurl response as an HLS manifest, which turns M3U entries into /proxy?url= links' } }, async (app) => {
+  t('an M3U served as audio/x-mpegurl keeps its entries', { open: FIRST_RUN }, async (app) => {
     app.stack.setConfig({ m3uContentType: 'audio/x-mpegurl' });
     await loadM3uLink(app);
     const snap = await app.snapshot();
