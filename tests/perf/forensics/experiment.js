@@ -5,9 +5,10 @@
  * loads exactly like the real app (request interception changes CORS and cache behaviour, so it is not used).
  *
  *   node tests/perf/forensics/experiment.js --root DIR --variants control,no-mobile-css,literal-vars [--profile tv] [--cpu 6]
- *        [--reps 5] [--interact 1] [--search 1] [--size default] [--images raster|svg] [--label NAME]
+ *        [--reps 5] [--interact 1] [--search 1] [--file 1] [--size default] [--images raster|svg] [--label NAME]
  *
- * Variants are run round-robin inside every repetition (drift hits all of them alike), each in a fresh browser context. Per variant
+ * Variants are run round-robin inside every repetition (drift hits all of them alike), each in a fresh browser context. --file 1
+ * loads the variant from file:// (how the LG TV starts the packaged app) instead of from the local server. Per variant
  * it reports the median of: cold boot (fresh storage, empty catalog cache) and warm boot (reload with the catalog cached) time to
  * first cards / catalog ready, style/layout/script/task time from CDP, and with --interact the tab and category switch latency
  * (TV: D-pad latency too), with --search a typing burst. Results go to tests/reports/forensics/exp-LABEL.json. */
@@ -30,14 +31,30 @@ function parseArgs(argv) {
   return out;
 }
 
-const injectCss = (css) => (rel, text) => (rel === 'index.html' ? text.replace('</head>', `<style id="exp">${css}</style></head>`) : null);
-const blank = (...files) => (rel) => (files.includes(rel) ? '' : null);
-const patchApp = (from, to) => (rel, text) => {
-  if (rel !== 'js/app.js') return null;
-  if (!text.includes(from) && !(from instanceof RegExp && from.test(text))) throw new Error(`patch target not found in app.js: ${String(from).slice(0, 70)}`);
-  return text.replace(from, to);
+// The rewrite functions carry what they do (.css: injected rules, .pairs: [from, to] source patches of js/app.js) so that ab.js can apply
+// the same variants to a running page instead of a reloaded one.
+const injectCss = (css) => {
+  const f = (rel, text) => (rel === 'index.html' ? text.replace('</head>', `<style id="exp">${css}</style></head>`) : null);
+  f.css = css;
+  return f;
 };
-const compose = (...fns) => (rel, text, shared) => fns.reduce((acc, fn) => { const out = fn(rel, acc, shared); return out == null ? acc : out; }, text);
+const blank = (...files) => (rel) => (files.includes(rel) ? '' : null);
+const patchApp = (from, to) => {
+  const f = (rel, text) => {
+    if (rel !== 'js/app.js') return null;
+    const found = from instanceof RegExp ? new RegExp(from.source, from.flags.replace('g', '')).test(text) : text.includes(from);
+    if (!found) throw new Error(`patch target not found in app.js: ${String(from).slice(0, 70)}`);
+    return text.replace(from, to);
+  };
+  f.pairs = [[from, to]];
+  return f;
+};
+const compose = (...fns) => {
+  const f = (rel, text, shared) => fns.reduce((acc, fn) => { const out = fn(rel, acc, shared); return out == null ? acc : out; }, text);
+  f.pairs = fns.flatMap((x) => x.pairs || []);
+  f.css = fns.map((x) => x.css).filter(Boolean).join('');
+  return f;
+};
 
 /** Values of the default theme's custom properties on the TV: tokens.css rules for :root, the default theme, body, body.tv-mode and
  * body.fx-lite in cascade order, with nested var() resolved. Per-element ones (--h, --i...) are not in there and stay var(). */
@@ -99,6 +116,13 @@ const VARIANTS = {
   'no-search-warm': { rewrite: patchApp(/if\(!memoryGovernor\.underPressure\(\)\)Core\.Search\.warm\([^;]*\);/, '') },
   'no-lazy-img': { rewrite: patchApp(/ loading="lazy" decoding="async"/g, '') },
   'no-checkvis': { rewrite: patchApp(/if\(!el\.checkVisibility\(\{checkVisibilityCSS:true\}\)\)return null;/, '') },
+  // Skip the DOM replacement when the new list is byte-identical to the one on screen (the fast-boot render and the full-catalog render usually are).
+  'skip-same-render': {
+    rewrite: patchApp("  list.innerHTML=parts.join('');\n  if(heroPicks.length){drawHero();startHeroRotation()}\n}", "  const html=parts.join('');\n  if(list.__lastHtml===html&&list.firstElementChild&&list.firstElementChild===list.__lastFirst){window.__skipped=(window.__skipped||0)+1;if(heroPicks.length)startHeroRotation();return}\n  list.innerHTML=html;\n  list.__lastHtml=html;list.__lastFirst=list.firstElementChild;\n  if(heroPicks.length){drawHero();startHeroRotation()}\n}")
+  },
+  'no-hero-paint': { rewrite: patchApp('function paintHeroBackdrop(el){', 'function paintHeroBackdrop(el){return;') },
+  'idle-hero-paint': { rewrite: patchApp('  paintHeroBackdrop(el);\n  if(from!==heroSlide&&prevBg){', '  (window.requestIdleCallback||setTimeout)(()=>paintHeroBackdrop(el),{timeout:1500});\n  if(from!==heroSlide&&prevBg){') },
+  'defer-boot-focus': { rewrite: patchApp('    if(initial)setTvFocus(initial);\n  }else if(!tvMode&&tvFocusedEl){', '    if(initial)(window.requestIdleCallback||setTimeout)(()=>{if(!tvFocusedEl)setTvFocus(initial)},{timeout:800});\n  }else if(!tvMode&&tvFocusedEl){') },
   'focus-no-transition': { rewrite: injectCss('body.tv-mode .tv-focus,body.tv-mode #list .ch.card.tv-focus .thumb{transition:none!important}') },
   'focus-no-scale': { rewrite: injectCss('body.tv-mode .tv-focus,body.tv-mode #list .ch.card.tv-focus .thumb{transform:none!important}') },
   'focus-static': { rewrite: injectCss('body.tv-mode .tv-focus,body.tv-mode #list .ch.card.tv-focus .thumb{transform:none!important;transition:none!important}') },
@@ -190,8 +214,9 @@ async function dpadLatency(app) {
 
 async function runOnce(browser, stack, opts, name, basePath) {
   const out = { variant: name };
+  const startUrl = opts.file ? require('url').pathToFileURL(path.join(VROOT, basePath)).href : undefined; // the TV loads the packaged app from file://
   const app = await h.openApp({
-    profile: opts.profile, stack, browser, login: 'seed', ready: 'none', throttle: { cpu: opts.cpu }, readyTimeout: 240000, basePath
+    profile: opts.profile, stack, browser, login: 'seed', ready: 'none', throttle: { cpu: opts.cpu }, readyTimeout: 240000, basePath, startUrl
   });
   try {
     const sample = async (tag) => {
@@ -281,6 +306,7 @@ async function main() {
     reps: Number(args.reps) || 5,
     interact: args.interact === '1',
     search: args.search === '1',
+    file: args.file === '1',
     size: args.size || 'default',
     images: args.images || 'raster',
     label: args.label || 'adhoc',
@@ -325,6 +351,6 @@ async function main() {
   fs.writeFileSync(path.join(REPORTS, `exp-${opts.label}.json`), JSON.stringify({ opts, runs }, null, 1));
 }
 
-module.exports = { VARIANTS, prepareVariant, prepareVroot, materializeVariant };
+module.exports = { VARIANTS, VROOT, prepareVariant, prepareVroot, materializeVariant };
 
 if (require.main === module) main().catch((err) => { console.error(err); process.exit(1); });
