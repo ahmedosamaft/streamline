@@ -83,9 +83,13 @@ test('a saved snapshot (the fast-start copy only) is completed: everything is as
 
 // ---- plan: a saved M3U playlist ------------------------------------------------------------------------------------------------------
 test('a saved M3U playlist is never refreshed in the background: the Xtream login would swap one source for the other', () => {
-  for (const cache of [{ source: 'm3u', savedAt: NOW - 9 * HOUR, partial: [] }, { source: 'm3u', savedAt: NOW, partial: ['live'] }, { source: 'm3u', savedAt: 0, incomplete: true }, { source: 'weird' }, {}]) {
+  for (const cache of [{ source: 'm3u', savedAt: NOW - 9 * HOUR, partial: [] }, { source: 'm3u', savedAt: NOW, partial: ['live'] }, { source: 'm3u', savedAt: 0, incomplete: true }, { source: 'weird', savedAt: NOW - 9 * HOUR }, { savedAt: NOW - 9 * HOUR }]) {
     for (const trigger of ['start', 'online']) assert.deepEqual(plan({ trigger, cache }), { ...STOP, why: 'source' });
   }
+});
+
+test('a saved playlist that is not due is simply fresh: nothing to say about it', () => {
+  for (const cache of [{ source: 'm3u', savedAt: NOW - HOUR }, { source: 'm3u', savedAt: 0 }, { source: 'weird' }, {}]) assert.deepEqual(plan({ cache }), { ...STOP, why: 'fresh' });
 });
 
 // ---- plan: the back-off ---------------------------------------------------------------------------------------------------------------

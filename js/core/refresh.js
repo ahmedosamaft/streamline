@@ -52,6 +52,7 @@
    * @param {boolean} [o.hasLogin] the Xtream login to refresh with is known
    * @returns {{run:boolean, why:string, sections:string[], m3uFallback:boolean, waitMs?:number, cooling?:string[]}}
    *   why: user | first-load | stale | partial | incomplete (run) / fresh | source | backoff | no-login (do not run);
+   *   source: a refresh is due but the saved catalog is a playlist, which only the viewer's Load may refresh;
    *   sections: what to ask the provider for; m3uFallback: whether /get.php may be tried when player_api gives nothing.
    */
   function plan(o) {
@@ -63,8 +64,6 @@
     if (opt.hasLogin === false) return none('no-login');
     const cache = opt.cache;
     if (!cache) return { run: true, why: 'first-load', sections: SECTIONS.slice(), m3uFallback: true };
-    // Refreshing a saved M3U playlist with the Xtream login would swap one source for the other.
-    if (cache.source !== 'xtream') return none('source');
 
     const partial = known(cache.partial);
     const stale = Number(cache.savedAt) > 0 && now - Number(cache.savedAt) > STALE_MS;
@@ -73,7 +72,8 @@
     else if (stale) { why = 'stale'; due = SECTIONS.slice(); }
     else if (partial.length) { why = 'partial'; due = partial; }
     else return none('fresh');
-
+    // Refreshing a saved M3U playlist with the Xtream login would swap one source for the other.
+    if (cache.source !== 'xtream') return none('source');
     const waiting = due.filter(s => cooling(opt.failedAt, s, now));
     const ready = due.filter(s => !waiting.includes(s));
     if (!ready.length) {
