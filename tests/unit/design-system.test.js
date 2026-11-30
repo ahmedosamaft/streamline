@@ -361,7 +361,7 @@ describe('Platform.fx (visual effects profile)', () => {
 
 describe('Theme contrast (WCAG)', () => {
   const css = read('styles/tokens.css');
-  const hex = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)); };
+  const hex = (h) => { const s = h.replace('#', ''); const full = s.length === 3 ? s.replace(/./g, (c) => c + c) : s; return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)); };
   const lin = (c) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [hi, lo] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
@@ -391,15 +391,32 @@ describe('Theme contrast (WCAG)', () => {
     assert.deepEqual(Object.keys(themes).sort(), Theme.list.map((t) => t.key).sort());
   });
 
+  // body.tv-mode may restate --ring; the ring has to pass on the TV too (it is the only thing that says where the remote is).
+  const tvBlock = (css.match(/body\.tv-mode\{([\s\S]*?)\n\}/) || [])[1] || '';
+  const tvRingExpr = ((tvBlock.match(/--ring:([^;}\n]+)/) || [])[1] || '').trim();
+  const ringOnTv = (v) => {
+    if (!tvRingExpr) return v.ring; // the TV scale leaves the theme's own ring alone
+    if (tvRingExpr === 'var(--g2)') return v.g2;
+    if (tvRingExpr === 'var(--acc)') return v.acc;
+    if (tvRingExpr === 'var(--ring-base,var(--g2))') return v.ring;
+    throw new Error(`the TV ring "${tvRingExpr}" is not understood by this test`);
+  };
+
   for (const key of Theme.list.map((t) => t.key)) {
     test(`${key}: every text, badge and focus pair meets its WCAG ratio`, () => {
       const v = themes[key];
       const failing = [];
       for (const [label, fg, bg, min, fixedFg] of PAIRS) {
         const r = ratio(fixedFg || v[fg], v[bg]);
-        if (r < min) failing.push(`${label}: ${r.toFixed(2)} < ${min} (${fixedFg || v[fg]} on ${v[bg]})`);
+        if (!(r >= min)) failing.push(`${label}: ${r.toFixed(2)} < ${min} (${fixedFg || v[fg]} on ${v[bg]})`);
       }
       assert.deepEqual(failing, []);
+    });
+    test(`${key}: the TV focus ring meets 3:1 against the page too (the TV scale must not swap it for a weaker colour)`, () => {
+      const v = themes[key];
+      const colour = ringOnTv(v);
+      const r = ratio(colour, v.bg);
+      assert.ok(r >= 3, `TV ring ${colour} on ${v.bg}: ${r.toFixed(2)} < 3`);
     });
   }
 });

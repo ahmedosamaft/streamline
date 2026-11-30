@@ -101,9 +101,9 @@ body.tv-mode{
   --lh-title:1.3;
   --ctl-h:64px;--ctl-px:34px;--ic:32px;
   --rail-w:152px;--card-w:clamp(184px,10.6vw,212px);--card-gap:var(--sp-4);--safe-x:56px;--safe-y:36px;
-  /* room kept around every focusable item for the focus ring (12 px shell) plus the poster's 5% scale */
+  /* room kept around every focusable item for the focus ring (a 12 px shell, with room to spare). The ring colour is the theme's own
+     (--ring-base on Daylight, the middle gradient stop elsewhere): restating it here once gave Daylight a 2.1:1 ring. */
   --ring-pad:24px;
-  --ring:var(--g2);
 }
 
 /* ---------- mobile (phone/tablet WebView) ---------- */
