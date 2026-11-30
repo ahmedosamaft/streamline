@@ -214,7 +214,11 @@ test('classifyEntry: series by episode name, /series/ url or series group; movie
   assert.equal(k('Misc', 'http://h/files/clip.mp4', 'mp4'), 'vod', 'video file outside /live/');
   assert.equal(k('Misc', 'http://h/live/clip.mp4', 'mp4'), 'live');
   assert.equal(k('Movies HD', 'http://h/u/p/1', ''), 'vod');
-  assert.equal(k('أفلام أجنبية', 'http://h/u/p/1.m3u8', 'm3u8'), 'vod', 'movie group wins whatever the extension (unchanged behaviour)');
+  assert.equal(k('أفلام أجنبية', 'http://h/u/p/1.m3u8', 'm3u8'), 'vod', 'movie group wins whatever the extension without a /live/ url (unchanged behaviour)');
+  assert.equal(k('EN | Movies', 'http://h/live/u/p/9.ts', 'ts'), 'live', 'a channel in a group called Movies is still a channel');
+  assert.equal(k('أفلام', 'http://h/live/u/p/9.m3u8', 'm3u8'), 'live');
+  assert.equal(k('Movies', 'http://h/movie/u/p/9.mp4', 'mp4'), 'vod');
+  assert.equal(k('Movies', 'http://h/u/p/9.ts', 'ts'), 'vod', 'without /live/ in the url the group still decides');
   assert.equal(k('News', 'http://h/u/p/1.m3u8', 'm3u8'), 'live');
   assert.equal(k('Sports', 'http://h/u/p/1.ts', 'ts'), 'live');
 });
@@ -264,6 +268,19 @@ test('fromM3U deliberate improvements: commas in titles, nameless entries, #EXTG
   const c = C.fromM3U(text);
   assert.deepEqual(c.live.map(x => [x.name, x.group]), [['Hello, World', 'G'], ['nameless.m3u8', 'G'], ['Plain', 'Grouped'], ['Dup', 'G'], ['Dup', 'H']]);
   assert.equal(c.series[0].episodes.length, 1);
+});
+
+test('fromM3U keeps /live/ entries as channels even in groups called Movies or Series', () => {
+  const text = [
+    '#EXTINF:-1 group-title="EN | Movies",Movie Channel', 'http://h/live/u/p/1.ts',
+    '#EXTINF:-1 group-title="Series",Series Channel HD', 'http://h/live/u/p/2.m3u8',
+    '#EXTINF:-1 group-title="EN | Movies",Heat', 'http://h/movie/u/p/3.mp4',
+    '#EXTINF:-1 group-title="Movies",Old Film', 'http://h/files/old-film.ts'
+  ].join('\n');
+  const c = C.fromM3U(text);
+  assert.deepEqual(c.live.map(x => x.name), ['Movie Channel', 'Series Channel HD']);
+  assert.deepEqual(c.vod.map(x => x.name), ['Heat', 'Old Film']);
+  assert.equal(c.series.length, 0);
 });
 
 test('fromM3U falls back to the group "Other" and handles empty input', () => {

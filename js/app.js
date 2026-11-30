@@ -313,6 +313,8 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
 async function openSeries(sItem){
   activeSeries=sItem;
   activeSeason='All Seasons';
+  // Loading must be set before the first render, or the "couldn't load" page flashes while the cache and the provider answer.
+  seriesLoading=!Array.isArray(sItem.episodes)&&Boolean(sItem.seriesId&&xtSession?.base);
   pushTvBackHistory('series');
   $('#list').scrollTop=0;
   render();
@@ -336,9 +338,6 @@ async function openSeries(sItem){
     }
     return;
   }
-  if(!Array.isArray(sItem.episodes)){
-    seriesLoading=true;render();
-  }
   try{
     const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
     const u=`${xtSession.base}/player_api.php?username=${eu}&password=${ep}&action=get_series_info&series_id=${encodeURIComponent(sItem.seriesId)}`;
@@ -357,7 +356,7 @@ async function openSeries(sItem){
     logApp('ERROR',`Failed to load episodes for "${sItem.name}"`,err.message);
     if(!Array.isArray(sItem.episodes))sItem.episodesError=err.message;
   }finally{
-    seriesLoading=false;
+    if(activeSeries===sItem)seriesLoading=false; // another series may have been opened meanwhile: its flag is not ours to clear
     render();
   }
 }

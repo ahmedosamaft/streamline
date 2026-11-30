@@ -226,18 +226,19 @@
   }
   /**
    * Series: an episode-style name, a /series/ url, or a series group (unless the url is /live/).
-   * Movies: a /movie/ url, a video file that is not /live/, or a movie-like group name. Everything else is live TV.
-   * (The extension rule used to test the extension against a pattern that required a leading dot and never matched;
-   * the movie-group rule keeps its old effective behaviour of accepting any extension.)
+   * Movies: a /movie/ url, or a video file or a movie-like group name (unless the url is /live/). Everything else is live TV.
+   * Two deliberate differences from the old parser: its extension rule tested the extension against a pattern that required
+   * a leading dot and never matched, and its movie-group rule had no /live/ guard, so channels in a group called "Movies"
+   * ended up in the movie list. The movie-group rule still accepts any other extension.
    * @param {{group:string,url:string}} entry parsed M3U entry
    * @param {string} ext lower-case file extension of the url, without the dot
    * @param {object|null} episode parseEpisodeName() result for the entry name
    * @returns {'series'|'vod'|'live'}
    */
   function classifyEntry(entry, ext, episode) {
-    const url = entry.url;
-    if (episode || RE_SERIES_URL.test(url) || (RE_SERIES_GROUP.test(entry.group) && !RE_LIVE_URL.test(url))) return 'series';
-    if (RE_MOVIE_URL.test(url) || (VIDEO_EXT.has(ext) && !RE_LIVE_URL.test(url)) || RE_VOD_GROUP.test(entry.group)) return 'vod';
+    const url = entry.url, live = RE_LIVE_URL.test(url);
+    if (episode || RE_SERIES_URL.test(url) || (RE_SERIES_GROUP.test(entry.group) && !live)) return 'series';
+    if (RE_MOVIE_URL.test(url) || (!live && (VIDEO_EXT.has(ext) || RE_VOD_GROUP.test(entry.group)))) return 'vod';
     return 'live';
   }
 
