@@ -20,7 +20,7 @@ const stat = (values) => {
   return v.length ? { n: v.length, median: median(v), p95: percentile(v, 95), max: Math.max(...v), min: Math.min(...v) } : { n: 0, median: NaN, p95: NaN, max: NaN, min: NaN };
 };
 
-async function collectBoot(app, before = null) {
+async function collectBoot(app) {
   // Headless Chrome presents its first frame a few hundred ms after the DOM is ready; wait for the paint entries.
   await app.page.waitForFunction(() => window.__sl.fcp > 0, null, { timeout: 8000, polling: 50 }).catch(() => {});
   const marks = await app.bootMarks();
@@ -28,7 +28,9 @@ async function collectBoot(app, before = null) {
   const res = await app.resources();
   const net = app.network();
   const bytes = (...types) => types.reduce((n, t) => n + ((net.byType[t] || {}).bytes || 0), 0);
-  const delta = (key) => (before ? m[key] - before[key] : m[key]);
+  // The CDP counters (script/layout/style/task time and counts) start again from zero in every new document, so a reload
+  // is measured by its own values; subtracting the previous document's totals made the warm figures negative.
+  const delta = (key) => m[key];
   return {
     fcp: marks.fcp,
     lcp: marks.lcp,
@@ -69,11 +71,10 @@ async function bootRuns(ctx) {
     try {
       cold.push(await collectBoot(app));
       await app.waitPersisted({ timeout: 60000 }).catch(() => {});
-      const before = await app.metrics();
       app.resetNetwork();
       await app.page.reload({ waitUntil: 'domcontentloaded' });
       await app.waitReady({ timeout });
-      warm.push(await collectBoot(app, before));
+      warm.push(await collectBoot(app));
     } finally {
       await app.close();
     }
