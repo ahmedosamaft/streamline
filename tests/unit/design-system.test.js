@@ -143,7 +143,7 @@ describe('UI kit image hooks', () => {
     UI.watchImages({ addEventListener: (type, fn) => { handlers[type] = fn; } });
     const make = (inThumb = true) => {
       const classes = new Set(), parentClasses = new Set();
-      const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c) } };
+      const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c), contains: (c) => classes.has(c) } };
       img.parentElement = { classList: { contains: (c) => inThumb && c === 'thumb', add: (c) => parentClasses.add(c) } };
       return img;
     };
@@ -158,6 +158,14 @@ describe('UI kit image hooks', () => {
     const other = make(false);
     handlers.error({ target: other });
     assert.ok(!other.removed && other.parentClasses.size === 0, 'images outside a thumbnail are left alone');
+  });
+
+  test('a hero poster that failed is dropped, so the hero shows its gradient instead of a broken-image box', () => {
+    const { handlers, make } = setup();
+    const poster = make(false);
+    poster.classes.add('hero-poster');
+    handlers.error({ target: poster });
+    assert.equal(poster.removed, true);
   });
 
   test('only the first pictures of a burst fade in; the rest of the burst appears at once', () => {

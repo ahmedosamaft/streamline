@@ -100,9 +100,12 @@
     // capture phase on the document, which also covers images inserted before the page has finished loading.
     const thumbImg=el=>el&&el.tagName==='IMG'&&el.parentElement&&el.parentElement.classList.contains('thumb');
     doc.addEventListener('error',e=>{
-      if(!thumbImg(e.target))return;
-      e.target.parentElement.classList.add('nop');
-      e.target.remove();
+      const el=e.target;
+      // the hero's poster has no placeholder behind it: without a picture the hero simply shows its gradient
+      if(el&&el.tagName==='IMG'&&el.classList.contains('hero-poster')){el.remove();return}
+      if(!thumbImg(el))return;
+      el.parentElement.classList.add('nop');
+      el.remove();
     },true);
     // Pictures fade in, but only the first few of a burst: a whole page of posters arriving together would put hundreds of
     // opacity transitions on the main thread at once, so the rest of the burst just appears (.nf = no fade).

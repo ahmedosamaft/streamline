@@ -440,7 +440,7 @@ function heroInner(it,i,n){
   const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async">`:'';
   const dots=Array.from({length:n},(_,k)=>`<span class="hero-seg ${k===i?'cur':''}"><i></i></span>`).join('');
   const favLabel=faved?'Remove from favorites':'Add to favorites';
-  return `<canvas class="hero-bg" width="3" height="2" aria-hidden="true"></canvas>
+  return `${Platform.fx.lite?'':'<canvas class="hero-bg" width="3" height="2" aria-hidden="true"></canvas>'}
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
       <h2 class="hero-title">${esc(title)}</h2>
