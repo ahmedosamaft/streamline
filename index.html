@@ -5,33 +5,74 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Streamline IPTV</title>
 <link rel="icon" type="image/x-icon" href="icon.ico">
-<script src="node_modules/hls.js/dist/hls.min.js"></script>
-<script src="node_modules/mpegts.js/dist/mpegts.js"></script>
+<script id="playback-libs" type="application/json">{"hls":"node_modules/hls.js/dist/hls.min.js","mpegts":"node_modules/mpegts.js/dist/mpegts.js"}</script>
+<script src="js/safety-net.js"></script>
+<script src="js/lib-loader.js"></script>
 <link rel="stylesheet" href="styles/app.css">
 <link rel="stylesheet" href="styles/mobile.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/player.css">
+<meta name="theme-color" content="#0B0C14">
+<script src="js/theme.js"></script>
+<script src="js/ui-kit.js"></script>
 </head>
 <body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="brand-g" x1="140" y1="115" x2="400" y2="397" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4F6D"/><stop offset=".55" stop-color="#FF8A4C"/><stop offset="1" stop-color="#FFC247"/></linearGradient>
+    <linearGradient id="theme-g" x1="140" y1="115" x2="400" y2="397" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--g1)"/><stop offset=".55" style="stop-color:var(--g2)"/><stop offset="1" style="stop-color:var(--g3)"/></linearGradient>
+    <symbol id="brand-mark" viewBox="124 107 278 298"><g fill="url(#brand-g)"><rect x="132" y="115" width="76" height="30" rx="15"/><rect x="132" y="157" width="148" height="30" rx="15"/><rect x="132" y="199" width="220" height="30" rx="15"/><rect x="132" y="241" width="262" height="30" rx="15"/><rect x="132" y="283" width="220" height="30" rx="15"/><rect x="132" y="325" width="148" height="30" rx="15"/><rect x="132" y="367" width="76" height="30" rx="15"/></g></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/></symbol>
+    <symbol id="i-series" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2l-5 5-5-5"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.05 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.5C5 16.5 2 12.5 2 8.6 2 5.6 4.3 3.5 7 3.5c2 0 3.9 1.1 5 2.9 1.1-1.8 3-2.9 5-2.9 2.7 0 5 2.1 5 5.1 0 3.9-3 7.9-10 12.9z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.2l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M12 21a2 2 0 0 1 0-4h2a3 3 0 0 0 3-3"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></symbol>
+    <symbol id="i-footer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9z"/><path d="M19 3v4M17 5h4M19 17v4M17 19h4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  </defs>
+</svg>
 <div id="appLoadingScreen" class="app-loader" role="status" aria-live="polite">
-  <div class="loader-spin"></div>
-  <div class="loader-title"><img src="icon.ico" alt="">Streamline</div>
+  <div class="loader-brand">
+    <svg class="streams" viewBox="124 107 278 298" aria-hidden="true"><rect x="132" y="115" width="76" height="30" rx="15" style="--i:0"/><rect x="132" y="157" width="148" height="30" rx="15" style="--i:1"/><rect x="132" y="199" width="220" height="30" rx="15" style="--i:2"/><rect x="132" y="241" width="262" height="30" rx="15" style="--i:3"/><rect x="132" y="283" width="220" height="30" rx="15" style="--i:4"/><rect x="132" y="325" width="148" height="30" rx="15" style="--i:5"/><rect x="132" y="367" width="76" height="30" rx="15" style="--i:6"/></svg>
+    <div class="wordmark">Streamline</div>
+  </div>
   <div class="loader-sub" id="appLoadingText">Loading catalog…</div>
 </div>
 <header>
-  <div class="m-logo" aria-label="Streamline"><span>stream</span><span>line</span></div>
-  <div class="search"><input id="q" type="search" placeholder="Search channel, movie, series, or file name…" aria-label="Search channels, movies, series, or file name"><button class="kbd-btn" id="qKbdBtn" type="button" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
-  <button class="m-icon-btn" id="mSettingsBtn" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></button>
+  <div class="brand" aria-label="Streamline"><svg class="brand-mark" aria-hidden="true"><use href="#brand-mark"/></svg><span class="wordmark">Streamline</span></div>
+  <div class="search" role="search"><svg class="ic s-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search channels, movies and series…" aria-label="Search channels, movies, series, or file name" autocomplete="off" enterkeyhint="search"><button class="s-clear" id="qClear" type="button" aria-label="Clear search" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button><kbd class="s-hint" aria-hidden="true">/</kbd><button class="kbd-btn" id="qKbdBtn" type="button" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
+  <button class="m-icon-btn" id="mSettingsBtn" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><use href="#i-user"/></svg></button>
 </header>
 <nav id="rail" aria-label="Primary navigation">
-  <div class="rail-logo" aria-label="Streamline"><span class="wm-a">stream</span><span class="wm-b">line<i></i></span></div>
-  <button class="rail-btn" id="railSearchBtn" type="button" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Search</button>
+  <div class="rail-logo brand" aria-label="Streamline"><svg class="brand-mark" aria-hidden="true"><use href="#brand-mark"/></svg><span class="wordmark">Streamline</span></div>
+  <button class="rail-btn" id="railSearchBtn" type="button" aria-label="Search"><svg viewBox="0 0 24 24"><use href="#i-search"/></svg>Search</button>
   <div class="sections" id="sections" role="tablist" aria-label="Media sections">
-    <button class="sec" data-sec="history" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b class="rl">History</b><span id="cnt-history">0</span></button>
-    <button class="sec on" data-sec="vod" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/></svg><b class="rl">Movies</b><span id="cnt-vod">0</span></button>
-    <button class="sec" data-sec="series" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2l-5 5-5-5"/></svg><b class="rl">Series</b><span id="cnt-series">0</span></button>
-    <button class="sec" data-sec="live" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg><b class="rl">Channels</b><span id="cnt-live">0</span></button>
+    <button class="sec" data-sec="history" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-history"/></svg><b class="rl">History</b><span id="cnt-history">0</span></button>
+    <button class="sec on" data-sec="vod" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-film"/></svg><b class="rl">Movies</b><span id="cnt-vod">0</span></button>
+    <button class="sec" data-sec="series" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-series"/></svg><b class="rl">Series</b><span id="cnt-series">0</span></button>
+    <button class="sec" data-sec="live" role="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-live"/></svg><b class="rl">Channels</b><span id="cnt-live">0</span></button>
   </div>
   <div class="rail-spacer"></div>
-  <button class="rail-btn" id="settingsBtn" type="button" title="Settings, Playlist, Themes &amp; Logs"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.05 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings<span id="errBadge" class="badge" hidden>0</span></button>
+  <button class="rail-btn" id="settingsBtn" type="button" title="Settings, Playlist, Themes &amp; Logs"><svg viewBox="0 0 24 24"><use href="#i-settings"/></svg>Settings<span id="errBadge" class="badge" hidden>0</span></button>
 </nav>
 <div class="wrap">
 <main>
@@ -73,7 +114,7 @@
 </div>
 
 <div id="tvRemoteBar" aria-hidden="true">
-  <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span><svg class="ic heart on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C5 16.5 2 12.5 2 8.6 2 5.6 4.3 3.5 7 3.5c2 0 3.9 1.1 5 2.9 1.1-1.8 3-2.9 5-2.9 2.7 0 5 2.1 5 5.1 0 3.9-3 7.9-10 12.9z"/></svg>Favorite</span></span>
+  <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span><svg class="ic heart on" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heart"/></svg>Favorite</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Search &amp; Keyboard</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#fcc419"></span><span>CC Subtitles</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#339af0"></span><span>Switch Section</span></span>
@@ -84,17 +125,18 @@
 
 <dialog id="dlg">
   <h3>Add playlist</h3>
+  <p class="dlg-sub">Connect your IPTV provider or import an M3U playlist. Your login stays on this device.</p>
   <div class="tabs" id="tabs"><button data-t="url">M3U link</button><button data-t="xt" class="on">Xtream login</button><button data-t="file">File / Paste</button></div>
-  <div id="p-url" hidden><label>Playlist URL</label><div class="input-with-kbd"><input id="url" type="url" placeholder="https://example.com/playlist.m3u"><button type="button" class="kbd-btn" data-kbd-for="url" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
+  <div id="p-url" hidden><label>Playlist URL</label><div class="input-with-kbd"><input id="url" type="url" placeholder="https://example.com/playlist.m3u"><button type="button" class="kbd-btn" data-kbd-for="url" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div></div>
   <div id="p-xt">
-    <label>Server</label><div class="input-with-kbd"><input id="xs" type="url" value="http://hydratv.pro:2095" placeholder="http://hydratv.pro:2095"><button type="button" class="kbd-btn" data-kbd-for="xs" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
-    <label>Username</label><div class="input-with-kbd"><input id="xu" value="392849864" placeholder="Username"><button type="button" class="kbd-btn" data-kbd-for="xu" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
-    <label>Password</label><div class="input-with-kbd"><input id="xp" type="password" placeholder="Password"><button type="button" class="kbd-btn" data-kbd-for="xp" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+    <label>Server</label><div class="input-with-kbd"><input id="xs" type="url" value="http://hydratv.pro:2095" placeholder="http://hydratv.pro:2095"><button type="button" class="kbd-btn" data-kbd-for="xs" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
+    <label>Username</label><div class="input-with-kbd"><input id="xu" value="392849864" placeholder="Username"><button type="button" class="kbd-btn" data-kbd-for="xu" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
+    <label>Password</label><div class="input-with-kbd"><input id="xp" type="password" placeholder="Password"><button type="button" class="kbd-btn" data-kbd-for="xp" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
   </div>
   <div id="p-file" hidden>
     <label>M3U file</label><input id="file" type="file" accept=".m3u,.m3u8,.txt">
     <label>Or paste M3U content (for Smart TV)</label>
-    <div class="input-with-kbd"><textarea id="m3uPaste" placeholder="#EXTM3U&#10;#EXTINF:-1,Channel Name&#10;http://example.com/live.m3u8"></textarea><button type="button" class="kbd-btn" data-kbd-for="m3uPaste" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+    <div class="input-with-kbd"><textarea id="m3uPaste" placeholder="#EXTM3U&#10;#EXTINF:-1,Channel Name&#10;http://example.com/live.m3u8"></textarea><button type="button" class="kbd-btn" data-kbd-for="m3uPaste" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
   </div>
   <div id="p-ua"><label>Player User-Agent</label>
     <select id="ua">
@@ -109,7 +151,7 @@
   </div>
   <div id="p-proxy" hidden>
     <label>TV Companion Proxy (Optional — for CORS / User-Agent on TV)</label>
-    <div class="input-with-kbd"><input id="proxyUrl" type="url" placeholder="http://192.168.1.100:8787 (leave empty for direct)"><button type="button" class="kbd-btn" data-kbd-for="proxyUrl" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div>
+    <div class="input-with-kbd"><input id="proxyUrl" type="url" placeholder="http://192.168.1.100:8787 (leave empty for direct)"><button type="button" class="kbd-btn" data-kbd-for="proxyUrl" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
   </div>
   <div class="err" id="err"></div>
   <div class="row"><button class="pill" id="dlgLogs" style="margin-right:auto">View Logs</button><button class="pill" id="cancel">Cancel</button><button class="pill pri" id="load">Load</button></div>
@@ -118,14 +160,14 @@
 <dialog id="subDlg">
   <h3>Subtitles (Online &amp; Local)</h3>
   <div class="subgrid">
-    <div><label style="margin-top:0">Movie / Series Title or IMDb ID</label><div class="input-with-kbd"><input id="subQuery" placeholder="e.g. Inception or tt1375666"><button type="button" class="kbd-btn" data-kbd-for="subQuery" title="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
+    <div><label style="margin-top:0">Movie / Series Title or IMDb ID</label><div class="input-with-kbd"><input id="subQuery" placeholder="e.g. Inception or tt1375666"><button type="button" class="kbd-btn" data-kbd-for="subQuery" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div></div>
     <div><label style="margin-top:0">Type</label><select id="subType"><option value="movie">Movie</option><option value="series">Series</option></select></div>
     <div><label style="margin-top:0">Language</label><select id="subLang"></select></div>
     <button class="pill pri" id="subSearchBtn">Search</button>
   </div>
   <div class="subse" id="subSeRow" hidden>
-    <div><label style="margin-top:0">Season</label><div class="input-with-kbd"><input id="subSeason" type="number" min="1" value="1"><button type="button" class="kbd-btn" data-kbd-for="subSeason" title="Open On-Screen Keypad"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
-    <div><label style="margin-top:0">Episode</label><div class="input-with-kbd"><input id="subEp" type="number" min="1" value="1"><button type="button" class="kbd-btn" data-kbd-for="subEp" title="Open On-Screen Keypad"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg></button></div></div>
+    <div><label style="margin-top:0">Season</label><div class="input-with-kbd"><input id="subSeason" type="number" min="1" value="1"><button type="button" class="kbd-btn" data-kbd-for="subSeason" title="Open On-Screen Keypad" aria-label="Open On-Screen Keypad"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div></div>
+    <div><label style="margin-top:0">Episode</label><div class="input-with-kbd"><input id="subEp" type="number" min="1" value="1"><button type="button" class="kbd-btn" data-kbd-for="subEp" title="Open On-Screen Keypad" aria-label="Open On-Screen Keypad"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div></div>
   </div>
   <div class="submatches" id="subMatches"></div>
   <div class="sublist" id="subResults"><div class="empty">Search above to find online subtitles in any language.</div></div>
@@ -190,7 +232,7 @@
     <div class="vk-preview" id="vkPreview"><span id="vkPreviewTxt"></span><span class="vk-caret"></span></div>
     <button type="button" class="pill" id="vkTogglePw" hidden>Show</button>
     <button type="button" class="pill" data-vk-act="clear">Clear</button>
-    <button type="button" class="pill" id="vkNativeBtn" title="Focus input for native TV / physical keyboard"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></svg>TV IME</button>
+    <button type="button" class="pill" id="vkNativeBtn" title="Focus input for native TV / physical keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg>TV IME</button>
     <button type="button" class="pill pri" id="vkDoneTopBtn">✓ Done</button>
   </div>
   <div class="vk-row vk-quick" id="vkQuickRow"></div>
@@ -223,7 +265,7 @@
   <div class="set-head"><h3>Settings</h3><p>Playlist, appearance and remote options</p></div>
   <div class="set-grid">
     <div class="set-row wide set-link">
-      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span><div><span class="set-lbl">Playlist &amp; Xtream Server</span><span class="set-sub" id="setPlaylistSub">Configure IPTV server URL, account, or M3U playlist</span></div></div>
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-server"/></svg></span><div><span class="set-lbl">Playlist &amp; Xtream Server</span><span class="set-sub" id="setPlaylistSub">Configure IPTV server URL, account, or M3U playlist</span></div></div>
       <div class="set-stats" id="setStats" hidden>
         <div><b data-stat="vod">0</b><span>Movies</span></div>
         <div><b data-stat="series">0</b><span>Series</span></div>
@@ -233,20 +275,24 @@
     </div>
     <h4 class="set-section">Appearance</h4>
     <div class="set-row">
-      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M12 21a2 2 0 0 1 0-4h2a3 3 0 0 0 3-3"/></svg></span><div><span class="set-lbl">App Theme</span><span class="set-sub">Choose color theme</span></div></div>
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-palette"/></svg></span><div><span class="set-lbl">App Theme</span><span class="set-sub">Choose color theme</span></div></div>
       <div id="themes" role="group" aria-label="Theme"></div>
     </div>
     <div class="set-row">
-      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span><div><span class="set-lbl">Smart TV &amp; Remote Mode</span><span class="set-sub">10-foot layout, D-Pad navigation &amp; On-Screen Keyboard</span></div></div>
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-sparkle"/></svg></span><div><span class="set-lbl">Visual effects</span><span class="set-sub">Blur, shadows and motion. Auto adapts to this device.</span></div></div>
+      <div class="seg" id="fxSeg" role="radiogroup" aria-label="Visual effects"><button type="button" role="radio" data-fx="auto">Auto</button><button type="button" role="radio" data-fx="full">Full</button><button type="button" role="radio" data-fx="lite">Lite</button></div>
+    </div>
+    <div class="set-row">
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-monitor"/></svg></span><div><span class="set-lbl">Smart TV &amp; Remote Mode</span><span class="set-sub">10-foot layout, D-Pad navigation &amp; On-Screen Keyboard</span></div></div>
       <button type="button" class="pill" id="tvModeBtn">TV Mode: ON</button>
     </div>
     <div class="set-row">
-      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/></svg></span><div><span class="set-lbl">Remote Help Footer</span><span class="set-sub">Show the colour-button shortcut bar (TV mode)</span></div></div>
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-footer"/></svg></span><div><span class="set-lbl">Remote Help Footer</span><span class="set-sub">Show the colour-button shortcut bar (TV mode)</span></div></div>
       <button type="button" class="pill" id="footerBtn">Footer: Shown</button>
     </div>
     <h4 class="set-section">Support</h4>
     <div class="set-row set-link">
-      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8"/></svg></span><div><span class="set-lbl">Connection &amp; Playback Logs</span><span class="set-sub">Inspect server requests and stream errors</span></div></div>
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-file"/></svg></span><div><span class="set-lbl">Connection &amp; Playback Logs</span><span class="set-sub">Inspect server requests and stream errors</span></div></div>
       <button type="button" class="pill" id="logsBtn">View Logs</button>
     </div>
   </div>

@@ -58,12 +58,14 @@ function createMockServer(options = {}) {
     phpJson: options.phpJson !== false, // \uXXXX and \/ escapes, like the PHP panels
     mediaBytesPerSec: Number(options.mediaBytesPerSec) || 0, // 0 = unthrottled; > 0 keeps connections open for realistic overlap
     imageCache: options.imageCache !== false,
+    cacheLists: Boolean(options.cacheLists), // generate each big list once (steadier timings for perf runs)
     liveMode: options.liveMode || 'fixture', // 'fixture' | 'fail'
     outputFormats: options.outputFormats || ['m3u8', 'ts']
   };
   const stats = freshStats();
   const sockets = new Set();
   const contexts = new Set();
+  const listCache = new Map();
   let fixture = null;
   let origin = '';
 
@@ -333,6 +335,17 @@ function createMockServer(options = {}) {
     return jsonSpec([], '[]');
   }
 
+  /** With config.cacheLists the big lists are generated once and replayed from memory, like a provider's own cache. */
+  async function cachedList(action, base, spec) {
+    const key = `${action}|${base}|${config.phpJson}`;
+    let buffer = listCache.get(key);
+    if (!buffer) {
+      buffer = await collect(spec);
+      listCache.set(key, buffer);
+    }
+    return { status: 200, type: JSON_TYPE, buffer, emptyBody: '[]' };
+  }
+
   function m3uSpec(params, base) {
     const ext = params.get('output') === 'm3u8' ? 'm3u8' : 'ts';
     const u = CREDENTIALS.username;
@@ -430,7 +443,9 @@ function createMockServer(options = {}) {
       const ctx = makeContext(req, res, pathname, tags);
       ctx.action = action;
       if (!credentialsOk(params.get('username'), params.get('password'))) return deliver(ctx, jsonSpec({ user_info: { auth: 0 } }, '[]'));
-      return deliver(ctx, apiSpec(action, params, base));
+      let spec = apiSpec(action, params, base);
+      if (config.cacheLists && spec.produce && !params.get('category_id')) spec = await cachedList(action, base, spec);
+      return deliver(ctx, spec);
     }
 
     if (pathname === '/get.php') {
@@ -577,6 +592,11 @@ function createMockServer(options = {}) {
     stats,
     CREDENTIALS,
     get url() { return origin; },
+    /** Builds the cached big lists up front (cacheLists) so the first app boot is not charged for generating them. */
+    async prewarm() {
+      config.cacheLists = true;
+      for (const action of ['get_vod_streams', 'get_series', 'get_live_streams']) await cachedList(action, origin, apiSpec(action, new URLSearchParams(), origin));
+    },
     listen(port = 0, host = '127.0.0.1') {
       return new Promise((resolve, reject) => {
         server.once('error', reject);
