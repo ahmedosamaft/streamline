@@ -335,7 +335,7 @@ npm run android:sync      # stages www/ and runs "cap sync android" (creates and
 npm run android:open      # opens the project in Android Studio -> Run, or Build > Build APK(s)
 ```
 
-Command-line debug APK (after setting `ANDROID_HOME`): `cd android; .\gradlew assembleDebug` → `android\app\build\outputs\apk\debug\app-debug.apk`.
+Command-line debug APK (JDK 21 on `JAVA_HOME`, `ANDROID_HOME` pointing at the SDK with Platform 36 + build-tools 36.0.0; the first run downloads Gradle and the dependencies and takes about 5 minutes): `node build-android.js; cd android; .\gradlew assembleDebug` → `android\app\build\outputs\apk\debug\app-debug.apk` (about 4 MB, versionName 1.2.0, signed with the debug key). To install it, copy it to the phone and allow **Install unknown apps** for your file manager, or run `adb install -r app-debug.apk` with USB debugging on.
 
 Notes: the app is configured for cleartext HTTP (most IPTV servers are plain HTTP) and uses Capacitor's native HTTP layer so Xtream requests are not blocked by CORS.
 
