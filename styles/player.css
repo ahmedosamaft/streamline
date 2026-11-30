@@ -59,6 +59,9 @@ main>.info p{margin:var(--sp-1) 0 0;color:var(--mute);font-size:var(--t-body);un
 #closePlayerBtn{--glyph:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")}
 #fsExitBtn{--glyph:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M16 21v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3'/%3E%3C/svg%3E")}
 /* TV: the now-playing panel and its actions are compact and sized from the window (--bar-*), and wrap instead of leaving their box */
+body.tv-mode .stage-hint .kb{display:none}
+body.tv-mode .seekhud{top:max(var(--sp-4),calc(5vh - var(--sp-3)))}
+body.tv-mode .msg{max-width:88%}
 body.tv-mode main>.info{padding:var(--sp-4) var(--sp-5);gap:var(--sp-4)}
 body.tv-mode main>.info h2{font-size:var(--bar-title)}
 body.tv-mode main>.info p{font-size:var(--t-cap)}
@@ -130,17 +133,20 @@ body.stage-fs .fs-ctrl.show,.stage:fullscreen .fs-ctrl.show{opacity:1;pointer-ev
 .subprev{margin-top:var(--sp-2);padding:var(--sp-3);border-radius:var(--r-sm);border:1px solid var(--line);background:linear-gradient(135deg,#1B2838,#090D12);text-align:center}
 .sublist .empty{padding:var(--sp-4) var(--sp-3);font-size:var(--t-body)}
 @media(max-width:700px){.subgrid{grid-template-columns:1fr 1fr}}
-body.tv-mode #subDlg{width:min(1120px,94vw)}
-body.tv-mode #logDlg{width:min(1240px,95vw)}
-body.tv-mode .subgrid{grid-template-columns:1fr 160px 280px auto;gap:var(--sp-2)}
+body.tv-mode #subDlg{width:min(1120px,90vw)}
+body.tv-mode #logDlg{width:min(1240px,90vw)}
+body.tv-mode .subgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:var(--sp-2)}
+body.tv-mode .subgrid>div:first-child{grid-column:1/-1}
 body.tv-mode .subbar{font-size:var(--t-cap);gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
 body.tv-mode .subbar select{font-size:var(--t-cap);padding:var(--sp-2) var(--sp-3)}
 body.tv-mode .subbar .pill{min-height:var(--ctl-h);font-size:var(--t-cap)}
 body.tv-mode .subgrid .pill{min-height:56px}
 body.tv-mode .csw{width:34px;height:34px}
 body.tv-mode .cpick{width:48px!important;height:40px}
-body.tv-mode .sublist{height:min(34vh,320px)}
-body.tv-mode .subitem{padding:var(--sp-3) var(--sp-4);gap:var(--sp-3)}
+/* the lists leave the focus ring its room: the rows are rounded cards inside the box, not full-bleed stripes that cut the ring */
+body.tv-mode .sublist{height:min(34vh,320px);padding:var(--ring-reach);gap:var(--sp-1);scroll-padding:var(--ring-reach)}
+body.tv-mode .submatches{padding:var(--ring-reach);scroll-padding-inline:var(--ring-reach)}
+body.tv-mode .subitem{padding:var(--sp-3) var(--sp-4);gap:var(--sp-3);border-bottom:0;border-radius:var(--r-sm)}
 body.tv-mode .subname{font-size:var(--t-body)}
 body.tv-mode .sublang{min-width:90px;padding:3px 10px;font-size:var(--t-cap)}
 body.tv-mode .subsrc{font-size:var(--t-cap)}

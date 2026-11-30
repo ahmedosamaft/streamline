@@ -63,7 +63,7 @@ body.tv-mode .sl-offline{font-size:24px;padding:12px 30px}
 .sl-fatal h2{margin:0 0 8px;font-size:1.5em}.sl-fatal p{margin:0 auto 20px;max-width:34em;color:#b9b9b9}
 .sl-fatal button{font:inherit;font-weight:600;color:#fff;background:#303034;border:2px solid transparent;border-radius:12px;padding:12px 22px;margin:6px;cursor:pointer}
 .sl-fatal button:focus{outline:none;border-color:#fff;background:#4a4a50}
-body.tv-mode .sl-fatal{font-size:28px}`;
+body.tv-mode .sl-fatal{font-size:clamp(22px,1.46vw,28px)}`;
     doc.head.appendChild(style);
     host=doc.createElement('div');
     host.className='sl-host';
@@ -163,7 +163,7 @@ body.tv-mode .sl-fatal{font-size:28px}`;
       });
     }
     if(!ready&&fatal)showFatal('');
-    else if(entry.count===1||toastText)errorToast(toastText||'Something went wrong, but the app kept running. Details are in Settings → Logs.');
+    else if(entry.count===1||toastText)errorToast(toastText||'Something went wrong, but the app kept running. Details are in Settings > Logs.');
   }
 
   global.addEventListener('error',ev=>{

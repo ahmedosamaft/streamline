@@ -40,6 +40,8 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
     <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M12 21a2 2 0 0 1 0-4h2a3 3 0 0 0 3-3"/></symbol>
@@ -98,7 +100,7 @@
     </div>
     <div class="subov" id="subOv"></div>
     <div class="seekhud" id="seekHud"></div>
-    <div class="stage-hint" id="stageHint">OK: fullscreen · Space: play / pause</div>
+    <div class="stage-hint" id="stageHint">OK: fullscreen<span class="kb"> · Space: play / pause</span></div>
     <div class="msg" id="msg">Add a playlist to start watching.</div>
   </div>
   <div class="info"><div><div class="np-kicker">Now Playing</div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
@@ -117,11 +119,11 @@
 
 <div id="tvRemoteBar" aria-hidden="true">
   <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span><svg class="ic heart on" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heart"/></svg>Favorite</span></span>
-  <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Search &amp; Keyboard</span></span>
+  <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Search<span class="rm-more"> &amp; Keyboard</span></span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#fcc419"></span><span>CC Subtitles</span></span>
   <span class="rm-item"><span class="rm-dot" style="background:#339af0"></span><span>Switch Section</span></span>
-  <span class="rm-item"><span class="rm-key">CH ▲/▼</span><span>Channel</span></span>
-  <span class="rm-item"><span class="rm-key">OK</span><span>Select / Keyboard</span></span>
+  <span class="rm-item"><span class="rm-key">CH<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></span><span>Channel</span></span>
+  <span class="rm-item"><span class="rm-key">OK</span><span>Select<span class="rm-more"> / Keyboard</span></span></span>
   <span class="rm-item"><span class="rm-key">BACK</span><span>Return</span></span>
 </div>
 
@@ -142,7 +144,7 @@
   </div>
   <div id="p-ua"><label>Player User-Agent</label>
     <select id="ua">
-      <option value="auto">Auto (IPTV Smarters + smart 403 fallback)</option>
+      <option value="auto">Auto (Smarters, smart fallback)</option>
       <option value="IPTVSmartersPlayer">IPTV Smarters (IPTVSmartersPlayer)</option>
       <option value="TiviMate/4.7.0 (Linux; Android 12)">TiviMate</option>
       <option value="okhttp/4.9.3">Android IPTV (okhttp/4.9.3)</option>
@@ -153,7 +155,7 @@
   </div>
   <div id="p-proxy" hidden>
     <label>TV Companion Proxy (Optional — for CORS / User-Agent on TV)</label>
-    <div class="input-with-kbd"><input id="proxyUrl" type="url" placeholder="http://192.168.1.100:8787 (leave empty for direct)"><button type="button" class="kbd-btn" data-kbd-for="proxyUrl" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
+    <div class="input-with-kbd"><input id="proxyUrl" type="url" placeholder="http://192.168.1.100:8787"><button type="button" class="kbd-btn" data-kbd-for="proxyUrl" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div>
   </div>
   <div class="err" id="err"></div>
   <div class="row"><button class="pill" id="dlgLogs" style="margin-right:auto">View Logs</button><button class="pill" id="cancel">Cancel</button><button class="pill pri" id="load">Load</button></div>
@@ -162,7 +164,7 @@
 <dialog id="subDlg">
   <h3>Subtitles (Online &amp; Local)</h3>
   <div class="subgrid">
-    <div><label style="margin-top:0">Movie / Series Title or IMDb ID</label><div class="input-with-kbd"><input id="subQuery" placeholder="e.g. Inception or tt1375666"><button type="button" class="kbd-btn" data-kbd-for="subQuery" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div></div>
+    <div><label style="margin-top:0">Title or IMDb ID</label><div class="input-with-kbd"><input id="subQuery" placeholder="e.g. tt1375666"><button type="button" class="kbd-btn" data-kbd-for="subQuery" title="Open On-Screen Keyboard" aria-label="Open On-Screen Keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg></button></div></div>
     <div><label style="margin-top:0">Type</label><select id="subType"><option value="movie">Movie</option><option value="series">Series</option></select></div>
     <div><label style="margin-top:0">Language</label><select id="subLang"></select></div>
     <button class="pill pri" id="subSearchBtn">Search</button>
@@ -235,16 +237,16 @@
     <button type="button" class="pill" id="vkTogglePw" hidden>Show</button>
     <button type="button" class="pill" data-vk-act="clear">Clear</button>
     <button type="button" class="pill" id="vkNativeBtn" title="Focus input for native TV / physical keyboard"><svg class="ic" viewBox="0 0 24 24"><use href="#i-kbd"/></svg>TV IME</button>
-    <button type="button" class="pill pri" id="vkDoneTopBtn">✓ Done</button>
+    <button type="button" class="pill pri" id="vkDoneTopBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Done</button>
   </div>
   <div class="vk-row vk-quick" id="vkQuickRow"></div>
   <div id="vkGrid"></div>
   <div class="vk-rm-bar" aria-hidden="true">
-    <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span>Red: ← Delete</span></span>
-    <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Green: ✓ Done</span></span>
+    <span class="rm-item"><span class="rm-dot" style="background:#ff4d4f"></span><span>Red: Delete</span></span>
+    <span class="rm-item"><span class="rm-dot" style="background:#51cf66"></span><span>Green: Done</span></span>
     <span class="rm-item"><span class="rm-dot" style="background:#fcc419"></span><span>Yellow: Space</span></span>
     <span class="rm-item"><span class="rm-dot" style="background:#339af0"></span><span>Blue: EN / عربي</span></span>
-    <span class="rm-item"><span class="rm-key">CH ▲/▼</span><span>Shift / Symbols</span></span>
+    <span class="rm-item"><span class="rm-key">CH<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></span><span>Shift / Symbols</span></span>
   </div>
 </dialog>
 
