@@ -157,16 +157,21 @@ describe('UI kit text helpers', () => {
 });
 
 describe('UI kit image hooks', () => {
-  const setup = () => {
+  const setup = ({ bodyClasses = [] } = {}) => {
     const handlers = {};
-    UI.watchImages({ addEventListener: (type, fn) => { handlers[type] = fn; } });
+    const frames = [];
+    UI.watchImages({
+      body: { classList: { contains: (c) => bodyClasses.includes(c) } },
+      defaultView: { requestAnimationFrame: (fn) => frames.push(fn) },
+      addEventListener: (type, fn) => { handlers[type] = fn; }
+    });
     const make = (inThumb = true) => {
       const classes = new Set(), parentClasses = new Set();
       const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c), contains: (c) => classes.has(c) } };
       img.parentElement = { classList: { contains: (c) => inThumb && c === 'thumb', add: (c) => parentClasses.add(c) } };
       return img;
     };
-    return { handlers, make };
+    return { handlers, make, frames };
   };
 
   test('a picture that failed falls back to the generated placeholder', () => {
@@ -179,6 +184,32 @@ describe('UI kit image hooks', () => {
     assert.ok(!other.removed && other.parentClasses.size === 0, 'images outside a thumbnail are left alone');
   });
 
+  test('a card whose thumbnail carries no monogram gets one made from its title when the picture fails; a thumbnail that has one keeps it', () => {
+    const { handlers } = setup();
+    const fail = (dataset, title) => {
+      const classes = new Set();
+      const card = { querySelector: (sel) => (sel === 'b' ? { textContent: title } : null) };
+      const thumb = { dataset, classList: { contains: (c) => c === 'thumb', add: (c) => classes.add(c) }, closest: (sel) => (sel === '.ch' ? card : null) };
+      const img = { tagName: 'IMG', parentElement: thumb, removed: false, remove() { this.removed = true; }, classList: { contains: () => false } };
+      handlers.error({ target: img });
+      return { classes, img };
+    };
+    const lazy = {};
+    const { classes, img } = fail(lazy, 'The Last Horizon');
+    assert.equal(lazy.ini, 'LH');
+    assert.ok(classes.has('nop') && img.removed, 'and the placeholder takes over as before');
+    const arabic = {};
+    fail(arabic, 'AR| قناة الجزيرة');
+    assert.equal(arabic.ini, UI.initials('AR| قناة الجزيرة'), 'the same monogram the markup used to carry');
+    const kept = { ini: 'E12' };
+    fail(kept, 'An episode title');
+    assert.equal(kept.ini, 'E12');
+    // a fake without a card around it (or without a dataset) still falls back, whatever it lacks
+    const alone = { dataset: {}, classList: { contains: (c) => c === 'thumb', add() {} }, closest: () => null };
+    assert.doesNotThrow(() => handlers.error({ target: { tagName: 'IMG', parentElement: alone, remove() {}, classList: { contains: () => false } } }));
+    assert.equal(alone.dataset.ini, UI.initials(''));
+  });
+
   test('a hero poster that failed is dropped, so the hero shows its gradient instead of a broken-image box', () => {
     const { handlers, make } = setup();
     const poster = make(false);
@@ -187,17 +218,31 @@ describe('UI kit image hooks', () => {
     assert.equal(poster.removed, true);
   });
 
-  test('only the first pictures of a burst fade in; the rest of the burst appears at once', () => {
-    const { handlers, make } = setup();
+  test('a desktop with full effects fades only the first pictures of a burst in, all of them in one animation frame', () => {
+    const { handlers, make, frames } = setup();
     const burst = (t0, n) => Array.from({ length: n }, (_, i) => { const img = make(); handlers.load({ target: img, timeStamp: t0 + i }); return img; });
     const first = burst(1000, 20);
-    assert.ok(first.every((img) => img.classes.has('ok')), 'every loaded picture becomes visible');
-    assert.equal(first.filter((img) => img.classes.has('nf')).length, 12, 'the 8 first fade, the other 12 skip the transition');
+    assert.ok(first.every((img) => img.classes.size === 0), 'nothing is touched while the pictures arrive');
+    assert.equal(frames.length, 1, 'one frame for the whole burst');
+    frames.shift()();
+    assert.equal(first.filter((img) => img.classes.has('fi')).length, 8, 'the 8 first fade; the other 12 simply appear');
     const later = burst(5000, 3);
-    assert.ok(later.every((img) => !img.classes.has('nf')), 'a late picture (a new burst) fades in again');
+    frames.shift()();
+    assert.ok(later.every((img) => img.classes.has('fi')), 'a late picture (a new burst) fades in again');
     const stray = make(false);
     handlers.load({ target: stray, timeStamp: 6000 });
+    assert.equal(frames.length, 0);
     assert.equal(stray.classes.size, 0);
+  });
+
+  test('a phone, a TV or a lite desktop never touches a loaded picture (it is visible as soon as it loads)', () => {
+    for (const bodyClasses of [['mobile'], ['fx-lite'], ['tv-mode', 'fx-lite']]) {
+      const { handlers, make, frames } = setup({ bodyClasses });
+      const img = make();
+      handlers.load({ target: img, timeStamp: 1000 });
+      assert.equal(frames.length, 0, bodyClasses.join(' '));
+      assert.equal(img.classes.size, 0, bodyClasses.join(' '));
+    }
   });
 });
 
@@ -520,6 +565,22 @@ describe('Stylesheets and markup stay consistent', () => {
     const pseudo = preludes.filter((s) => /\.thumb\b/.test(s) && /::(before|after)/.test(s));
     assert.ok(pseudo.length >= 4, `found ${pseudo.length} thumbnail pseudo-element rules`);
     assert.deepEqual(pseudo.filter((s) => !s.includes('.nop')), [], 'a picture that loaded never resolves ::before/::after');
+  });
+
+  test('a card that skips its contents keeps more room around its poster than the focus ring takes, and only skips where its estimate is calibrated', () => {
+    const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+    const app = strip(read('styles/app.css')), mobile = strip(read('styles/mobile.css')), tokens = strip(read('styles/tokens.css'));
+    // the ring is drawn as stacked box-shadows around the poster: its reach is the largest spread
+    const ring = app.match(/#list \.ch\.card\.tv-focus \.thumb\{[^}]*box-shadow:([^};]*)/)[1];
+    const reach = Math.max(...[...ring.matchAll(/0 0 0 (\d+)px/g)].map((m) => Number(m[1])));
+    assert.ok(reach >= 8, `the ring reaches ${reach}px`);
+    const pad = Number(tokens.match(/body\.tv-mode\{[^}]*--card-cv-pad:(\d+)px/)[1]);
+    assert.ok(pad >= reach, `a card keeps ${pad}px around its poster, the focus ring reaches ${reach}px`);
+    // content-visibility on cards: the TV rule is for lite effects at 1080p, the phone rule lives in mobile.css (the scoping test checks its selectors)
+    const skipping = (text) => [...text.matchAll(/([^{}]+)\{[^{}]*content-visibility:auto[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => /\.ch\.card/.test(s));
+    assert.deepEqual(skipping(app), ['body.tv-mode.fx-lite #list .card-grid .ch.card'], 'the TV skips grid cards, and only with lite effects (the glow of the ring would be cut)');
+    assert.deepEqual(skipping(mobile), ['body.mobile #list .card-grid .ch.card'], 'the cards of a strip are not skipped: a strip is as tall as its tallest card');
+    assert.match(app, /@media \(min-width:1900px\) and \(max-width:1940px\)\{\s*@supports \(contain-intrinsic-block-size:auto 1px\)\{\s*body\.tv-mode\.fx-lite #list \.card-grid \.ch\.card\{/, 'the TV estimates are calibrated for the 1080p window');
   });
 
   test('<body> starts as "no media" and platform.js is its first child, so the platform classes land before any markup is laid out', () => {

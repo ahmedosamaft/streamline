@@ -124,17 +124,27 @@
       // the hero's poster has no placeholder behind it: without a picture the hero simply shows its gradient
       if(el&&el.tagName==='IMG'&&el.classList.contains('hero-poster')){el.remove();return}
       if(!thumbImg(el))return;
-      el.parentElement.classList.add('nop');
+      const thumb=el.parentElement;
+      // a card carries no monogram while its picture is expected to load (renderThumb, lazyIni): it is the initials of its title
+      if(thumb.dataset&&thumb.dataset.ini===undefined){
+        const card=thumb.closest&&thumb.closest('.ch'),title=card&&card.querySelector('b');
+        thumb.dataset.ini=initials(title?title.textContent:'');
+      }
+      thumb.classList.add('nop');
       el.remove();
     },true);
-    // Pictures fade in, but only the first few of a burst: a whole page of posters arriving together would put hundreds of
-    // opacity transitions on the main thread at once, so the rest of the burst just appears (.nf = no fade).
-    let burstAt=-1e9,burstCount=0;
+    // Pictures are visible as soon as they load, so a phone or a TV never touches a loaded image (a class per image dirtied style
+    // and paint once for each of them). Only a desktop with full effects fades the first few of a burst in (class .fi, all of them in
+    // one animation frame): a whole page of posters arriving together would put hundreds of animations on the main thread.
+    const fades=()=>{const b=doc.body;return Boolean(b)&&!b.classList.contains('mobile')&&!b.classList.contains('fx-lite')};
+    let burstAt=-1e9,burstCount=0,queue=[],frame=0;
+    const flush=()=>{frame=0;const batch=queue;queue=[];for(const img of batch)img.classList.add('fi')};
     doc.addEventListener('load',e=>{
-      if(!thumbImg(e.target))return;
+      if(!thumbImg(e.target)||!fades())return;
       if(e.timeStamp-burstAt>300){burstAt=e.timeStamp;burstCount=0}
-      e.target.classList.add('ok');
-      if(++burstCount>FADE_BURST)e.target.classList.add('nf');
+      if(++burstCount>FADE_BURST)return;
+      queue.push(e.target);
+      if(!frame)frame=(doc.defaultView||globalThis).requestAnimationFrame(flush);
     },true);
   }
 

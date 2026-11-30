@@ -109,6 +109,13 @@ body.tv-mode{
   /* room kept around every focusable item for the focus ring (a 12 px shell, with room to spare). The ring colour is the theme's own
      (--ring-base on Daylight, the middle gradient stop elsewhere): restating it here once gave Daylight a 2.1:1 ring. */
   --ring-pad:24px;
+  /* Grid cards that skip their contents off-screen (content-visibility, app.css): the room a card keeps around its poster for the focus ring
+     (12 px), the width of a card in the grid (the 1080p window fits seven: 215 px, which is why this scale is only calibrated for it), and the
+     most a caption takes under the poster (gap, two title lines, gap, one meta line; a channel card has no meta line). They follow the card
+     rules of app.css: tests/e2e/card-skip.test.js measures the real heights against them. */
+  --card-cv-pad:14px;--card-gw:calc(var(--card-w) * 1.06);
+  --card-cap:calc(var(--sp-2) * 2 + var(--t-title) * var(--lh-title) * 2 + var(--t-cap) * 1.2);
+  --card-cap-w:calc(var(--sp-2) + var(--t-title) * var(--lh-title) * 2);
 }
 /* The bar of colour-key hints at the foot of the TV page: its row height (the toasts and the offline banner sit above it). */
 body.tv-mode{--hint-h:64px;--rail-fs:20px;--ring-reach:12px}
@@ -131,6 +138,13 @@ body.mobile{
   --t-cap:12px;--t-title:13.5px;--t-row:17px;--t-h3:18px;--t-h2:17px;--t-hero:20px;
   --ctl-h:40px;--ctl-px:16px;--ic:22px;--rail-w:0px;--card-w:140px;--card-gap:12px;--ring-pad:0px;
   --r-md:12px;--r-xl:20px;--m-pad:16px;--mini-h:60px;
+  /* Grid cards that skip their contents off-screen (content-visibility, mobile.css): the room a card keeps around itself for its text, the gap
+     of the two-column grid, the width of a card in it, and the most a caption takes under the poster (gap, two title lines, gap, one meta line;
+     a channel card has no meta line). They follow the card rules of mobile.css: tests/e2e/card-skip.test.js measures the real heights. */
+  --card-cv-pad:4px;--card-gap-x:10px;
+  --card-gw:calc((100vw - 2 * var(--m-pad) - var(--card-gap-x)) / 2);
+  --card-cap:calc(var(--sp-2) * 2 + var(--t-title) * 2.6 + var(--t-cap) * 1.4 - 2px);
+  --card-cap-w:calc(var(--sp-2) + var(--t-title) * 2.6);
 }
 
 /* ---------- fx-lite: no blur, no big shadows, no long transitions (TV, low-memory / few-core devices, ?lite=1) ---------- */

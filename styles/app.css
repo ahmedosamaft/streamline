@@ -156,9 +156,13 @@ aside{display:flex;flex-direction:column;min-height:0;min-width:0;max-width:100%
 .thumb.nop[data-k="live"]::after{-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2'/%3E%3C/svg%3E")}
 .thumb.nop[data-k="series"]::after{-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M17 2l-5 5-5-5'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M17 2l-5 5-5-5'/%3E%3C/svg%3E")}
 .thumb.nop[data-k="ep"]::after{-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15l13-7.5z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15l13-7.5z'/%3E%3C/svg%3E")}
-.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity var(--dur-3) var(--ease)}
-.thumb img.nf{transition:none}
-body:not(.fx-lite) .thumb img:not(.ok){opacity:0}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* A picture is visible as soon as it has loaded: no opacity:0 start and no transition on every poster (that put one effect node and one
+   transition on each of hundreds of images, and a class toggle on each one when it loaded). Only a desktop with full effects fades the first
+   few of a burst in, from ui-kit.js (class .fi, all of them in one animation frame), as a load-time animation, so switching the effects
+   mode never hides a picture. */
+@keyframes imgIn{from{opacity:0}}
+body:not(.mobile):not(.fx-lite) .thumb img.fi{animation:imgIn var(--dur-3) var(--ease) backwards}
 .pbar{position:absolute;left:var(--sp-2);right:var(--sp-2);bottom:var(--sp-2);height:4px;border-radius:4px;background:rgba(255,255,255,.28);overflow:hidden}
 .pbar>span{display:block;height:100%;border-radius:4px;background:var(--grad)}
 .card-rate,.card-fav,.live-tag,.ep-no,.bdg{position:absolute;z-index:1}
@@ -220,6 +224,20 @@ body:not(.fx-lite) .thumb img:not(.ok){opacity:0}
 #list .card .gr{padding:0 var(--sp-1);margin-top:-2px}
 @media (hover:hover){
   #list .card:hover .thumb{transform:translateY(-4px);box-shadow:var(--e2)}
+}
+/* A grid card below the fold is not styled, laid out or painted until it nears the window (content-visibility): most of what a list of
+   hundreds of cards costs on the TV's CPU. Only on the TV with lite effects (no glow reaches past a card) at 1080p, the layout the estimates
+   are calibrated for. Paint containment would clip the focus ring (12 px around the poster), so a card keeps --card-cv-pad of padding around
+   it, cancelled by a negative margin (content-box: every width rule keeps its meaning) and a negative scroll-margin (scrolling a card into view
+   stops where it always did). Until it has been drawn once, a skipped card is as tall as the tallest card gets (a two-line title and the meta
+   line, tokens.css): one drawn later can only be shorter, it never grows into the ring or the hint bar, and the cards of a grid row are drawn
+   together, so a row never changes height in view. Rows of cards (.row-strip) are not skipped: a strip is as tall as its tallest card, which a
+   card that is not drawn cannot say, and the focus mover reads every card's box, which would draw a skipped row. Phones do the same in mobile.css. */
+@media (min-width:1900px) and (max-width:1940px){
+  @supports (contain-intrinsic-block-size:auto 1px){
+    body.tv-mode.fx-lite #list .card-grid .ch.card{box-sizing:content-box;padding:var(--card-cv-pad);margin:calc(var(--card-cv-pad) * -1);scroll-margin:calc(var(--card-cv-pad) * -1);content-visibility:auto;contain-intrinsic-block-size:auto calc(var(--card-gw) * 1.5 + var(--card-cap))}
+    body.tv-mode.fx-lite #list .card-grid .ch.card.wide{contain-intrinsic-block-size:auto calc(var(--card-gw) / 1.6 + var(--card-cap-w))}
+  }
 }
 
 /* ---------- hero ---------- */
@@ -534,5 +552,5 @@ body.fx-lite .app-loader{background:var(--bg)}
 body.fx-lite #list .card:hover .thumb{transform:none;box-shadow:none}
 @keyframes softPulse{50%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){
-  dialog[open],.streams rect,.sk::after,body.fx-lite .streams{animation:none}
+  dialog[open],.streams rect,.sk::after,body.fx-lite .streams,.thumb img.fi{animation:none}
 }
