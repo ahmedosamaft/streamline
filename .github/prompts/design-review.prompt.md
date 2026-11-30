@@ -64,9 +64,9 @@ const h = require('../helpers/harness');
 ## Rubric
 
 - **Mobile:** tap targets at least 40 px; nothing under the status bar or gesture bar (safe areas); hero title never overflows (long English and Arabic); consistent `--m-pad` gutter; bottom navigation readable; overlay controls legible on bright frames; mini player bar and chevron; status-bar icons readable on every theme.
-- **TV:** text readable from the sofa (28 px body); every zone shows a `.tv-focus` ring that is not clipped; hero swapper outline; keyboard keys at least 64 px; no missing-glyph boxes (no emoji); content inside the overscan margins (`--safe-x` 56, `--safe-y` 36); nothing blurred or looping in lite.
+- **TV:** text readable from the sofa (28 px body); every zone shows a `.tv-focus` ring (static: a 12 px shell of gap, ring and halo, no scale) that is not clipped; hero swapper outline; keyboard keys at least 64 px; no missing-glyph boxes (no emoji); content inside the overscan margins (`--safe-x` 56, `--safe-y` 36); nothing blurred or looping in lite; the dialog scrim visibly darkens the page in every theme (it is a `::backdrop`: only variables declared on `::backdrop` work on webOS 25).
 - **Desktop:** hover and focus states; hero arrows and swipe; layout at 900x600 and when the window stacks below 900 px.
-- **All:** contrast (text 4.5:1, large text 3:1; the unit test covers the tokens, you check the rendering), consistent radii/spacing from tokens, no layout shift when images load, RTL titles (`dir` from `UI.dir`, `unicode-bidi: plaintext`), empty and error states helpful, reduced motion respected.
+- **All:** contrast (text 4.5:1, large text 3:1; the unit test covers the tokens, you check the rendering), consistent radii/spacing from tokens, no layout shift when images load, RTL titles (`dir` from `UI.dir`, `unicode-bidi: plaintext`; Arabic marks and descenders not clipped by `overflow:hidden`), poster monograms (a provider tag such as `AR|` or a flag never becomes the monogram), the typo hint ("Showing results for ...") in a search with a misspelling, empty and error states helpful, reduced motion respected.
 
 ## Expected output
 

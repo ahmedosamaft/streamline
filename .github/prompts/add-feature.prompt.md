@@ -28,7 +28,7 @@ argument-hint: what the feature does and which platforms it touches
 6. **Add the tests that the change deserves**: unit for pure logic; an e2e test per affected profile (`suite(...)` in `tests/e2e/`); a robust test when a failure path is part of the feature.
 7. **TV:** drive it with the D-pad and colour keys (tv-remote-check prompt); the new control needs a visible, unclipped `.tv-focus` and Back must peel layers in order.
 8. **Android-affecting** (native, status bar, player overlay, gestures): run the android-device-check prompt.
-9. **Docs:** add new events, back handlers, flags, persisted keys (`Core.Storage.KEYS`), themes or commands to the ARCHITECTURE / DESIGN-SYSTEM tables; add a README line only for user-visible features.
+9. **Docs:** add new events, back handlers, flags, persisted keys (`Core.Storage.KEYS`), themes or commands to the ARCHITECTURE / DESIGN-SYSTEM tables; add a README line only for user-visible features; update `docs/STATUS.md` when the change closes or moves an open item.
 10. **Commit** per step: `area: summary` (lower case), bullet body, trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. Do not push or tag.
 
 ## Verify

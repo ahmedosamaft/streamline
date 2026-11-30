@@ -42,10 +42,14 @@ Only `www\` changed (JS/CSS/HTML)? Re-run `node build-android.js` **and** rebuil
 |---|---|
 | anything at startup, splash, theme, `index.html` | `node tests\android\run.js launch` (white flashes), `startup --runs=5` |
 | player, notification, PiP, background playback, `PlaybackService` / `PlaybackPlugin` | `service`, then the manual rows 3 to 9 below |
-| renderer recovery, memory, leaks, `ShellPlugin`, `Core.Memory` | `crash`, `memory`, `cycles` and `huge` (sprint/android has `cycles`), `dev.trimMemory('RUNNING_CRITICAL')` and look for "Low memory" log lines |
+| renderer recovery, memory, leaks, `ShellPlugin`, `Core.Memory` | `crash` (sections A to L; `--only=A,B`), `memory`, `cycles`, `huge`, `posters`, `dev.trimMemory('RUNNING_CRITICAL')` and look for "Low memory" log lines |
 | native HTTP / CORS | `http` |
-| layout, safe areas, fonts, orientation | `matrix` (sprint/android) or the axes by hand: `dev.setFontScale(1.3)`, `dev.rotate(1)`, `dev.setNavigation('threeButton')`, `dev.setCutout('double')` |
-| plugins, R8 / release | `node tests\android\release.js --install --inspectable`, then `plugins` (sprint/android) |
+| a poster or image host that is slow or blocked | `poster-host` (a title must still start), `posters` (big pictures: renderer memory) |
+| layout, safe areas, fonts, orientation | `matrix` (`--only=sizes,fonts,themes,nav,cutouts,anim`, `--quick`) or the axes by hand: `dev.setFontScale(1.3)`, `dev.rotate(1)`, `dev.setNavigation('threeButton')`, `dev.setCutout('double')` |
+| cold-start speed | `trace` (the `Startup` marks) and `ab --a=old.apk --b=new.apk --pairs=6` |
+| plugins, R8 / release | `node tests\android\release.js --install --inspectable`, then `plugins` |
+
+`crash` sections G (rotation spam) and K (split-screen) are known flaky under host load, and after heavy `wm` size/density churn the emulator's graphics backend (gfxstream) can crash: restart the emulator and re-run the single section (`--only=G`) before calling it a regression. Memory numbers are only comparable on a quiet host.
 
 Reports and screenshots go to `%TEMP%\sl-android` (or `--out=dir`); a non-zero exit means a failed check or a crash/ANR in logcat.
 
