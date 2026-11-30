@@ -12,7 +12,7 @@ let catalog={live:[],vod:[],series:[]},xtSession=null;
 const savedCatalog={source:null,savedAt:0,partial:[],incomplete:false};
 let catalogGroupIndex=Core.Catalog.buildGroupIndex(catalog);
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
-const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the indexed search answers in a few ms
+const SEARCH_DEBOUNCE={base:140,step:110,max:450,renderFactor:2,fastMs:300}; // typing pause before the list re-renders: Core.Search.typingPace (short for the first key, longer while keys keep coming)
 const watchState=Core.Library.loadWatchState(store);
 watchState.issues.forEach(i=>reportData('WARN',i.message,i.details)); // reaches the app log through onDataIssue (below) once it exists
 Core.Storage.RETIRED_KEYS.forEach(k=>store.remove(k)); // written by older builds, never read by anything
@@ -97,14 +97,17 @@ function restoreTvFocusDescriptor(desc){
   if(!desc)return false;
   let next=null;
   if(desc.zone==='list-ch'){
-    if(desc.id)next=$(`#list .ch[data-item-id="${CSS.escape(desc.id)}"]`);
+    if(desc.id)next=cardOf(desc.id);
     if(!next){
+      // the card is gone: the old index counts the cards of the whole list, so write as many of them as it names
+      revealCard('',(Number($('#list .ch')?.dataset.idx)||0)+(desc.idx||0));
       const rows=[...document.querySelectorAll('#list .ch')];
       if(rows.length)next=rows[Math.min(rows.length-1,Math.max(0,desc.idx||0))];
     }
   }else if(desc.zone==='hero'){
     next=$(`#list [data-hero="${desc.k}"]`)||document.querySelector('#list .ch');
   }else if(desc.zone==='list-star'){
+    revealCard('',desc.idx);
     next=$(`#list .star[data-star-idx="${desc.idx}"]`)||document.querySelector('#list .ch');
   }else if(desc.zone==='list-del'){
     next=document.querySelector('#list .ch');
@@ -443,7 +446,7 @@ function renderProgBadge(prog){
   return'';
 }
 
-let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
+let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='',viewIsNew=false;
 const reducedMotion=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:false};
 const motionOk=()=>!Platform.fx.lite&&!reducedMotion.matches;
 // What each container last received. An identical write is skipped, so its nodes (images, scroll offset, focus ring) stay as they are: the
@@ -456,12 +459,89 @@ function setHtml(el,html){
   return true;
 }
 const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+/**
+ * The category chips of a section: [{attr, label, count, on, zero}]. When the chips are the same buttons as the ones on screen (the same
+ * names in the same order) only their counts and marks change - a keystroke or a favourite does not rewrite and restyle twenty buttons;
+ * anything else is an ordinary write. Returns false when nothing changed at all.
+ */
+const chipsOnScreen={html:'',sig:''};
+function paintChips(chips){
+  const el=$('#groups');
+  const html=chips.map(c=>UI.chip(c.attr,c.label,c.count,{on:c.on,zero:c.zero})).join('');
+  if(lastHtml.get(el)===html)return false;
+  const sig=chips.map(c=>c.attr).join('|');
+  if(lastHtml.get(el)===chipsOnScreen.html&&sig===chipsOnScreen.sig&&el.children.length===chips.length){
+    chips.forEach((c,i)=>{
+      const btn=el.children[i],num=btn.lastElementChild;
+      btn.classList.toggle('on',Boolean(c.on));
+      btn.classList.toggle('zero',Boolean(c.zero));
+      if(num&&num.textContent!==String(c.count))num.textContent=String(c.count);
+    });
+    lastHtml.set(el,html);
+  }else setHtml(el,html);
+  chipsOnScreen.html=html;chipsOnScreen.sig=sig;
+  return true;
+}
+// Progressive list painting (js/list-chunks.js): a long list writes its first cards at once and the rest follows in idle chunks of about 12 ms, up to
+// LIST_HEAD.fill heads and on demand beyond (a scroll, the D-pad, revealCard), so a tab or category switch costs a few screens of DOM, not 500
+// cards. Every card string is still built up front (identical-write check, shownItems indexes): only the DOM is deferred.
+const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40,fill:3,typing:1000};
+const PLAY_IN_PLACE={on:true}; // false: the open title's class is part of the list markup again (a switch for measurements)
+const listTail=ListChunks.create({budgetMs:12});
+/** Gives the class "on" to the rows of the open title, and takes it from the others, without writing the list again. */
+function markPlaying(rows){
+  const list=$('#list');
+  for(const el of list.querySelectorAll('.ch.on'))if(!rows.includes(Number(el.dataset.idx)))el.classList.remove('on');
+  for(const i of rows)list.querySelector(`.ch[data-idx="${i}"]`)?.classList.add('on');
+}
+let listScrolled=false; // from the scroll event: reading scrollTop on every render would force a layout of whatever was just changed
+{
+  const list=$('#list');
+  // Touch, wheel and keys scroll past the written part before an idle slot comes: keep about two screens written ahead.
+  list.addEventListener('scroll',()=>{
+    listScrolled=list.scrollTop>0;
+    if(listTail.pending&&list.scrollHeight-list.scrollTop-list.clientHeight<2*list.clientHeight)listTail.flush(listTail.size);
+  },{passive:true});
+}
 /** Writes the main list; `rows` is the poster rows/grid layout (#list.rows-mode). False when the list already shows exactly this. */
 function paintList(html,rows=false){
   const list=$('#list');
   list.classList.toggle('rows-mode',rows);
+  listTail.cancel(); // what a longer list still had to append is not part of this one
   return setHtml(list,html);
 }
+/**
+ * Writes the main list as `pre` + `parts` + `post`, but only the first `head` parts now: the rest is appended to `host` (a selector inside the list,
+ * the list itself when empty) in idle chunks up to card index `until`, and further on demand (revealCard, a scroll near the end); the next write of
+ * the list cancels what is left. `last[i]` is the highest card index part i holds (revealCard needs it). A list that is scrolled and stays the same
+ * view is written whole: a shorter one would clamp its scroll offset. False when the list already shows exactly this.
+ */
+function paintChunked({pre='',parts,post='',host='',head,last,until,after=0,rows=true,chunk=0,minChunk=0}){
+  const list=$('#list');
+  list.classList.toggle('rows-mode',rows);
+  const key=pre+parts.join('')+post;
+  if(lastHtml.get(list)===key)return false;
+  const whole=listScrolled&&!viewIsNew;
+  if(viewIsNew&&listScrolled){list.scrollTop=0;listScrolled=false} // callers scroll a new view to the top after the render anyway
+  const n=whole?parts.length:Math.min(Math.max(1,head),parts.length);
+  lastHtml.set(list,key);
+  if(n>=parts.length){list.innerHTML=key;listTail.cancel();return true}
+  list.innerHTML=pre+parts.slice(0,n).join('')+post;
+  listTail.start(host?list.querySelector(host):list,parts.slice(n),{last:last.slice(n),from:last[n-1]+1,until,after,chunk,minChunk});
+  return true;
+}
+/** Makes sure the card of item `id` (else card index `idx`) and `ahead` cards after it are in the DOM: a long list is written in chunks. */
+function revealCard(id,idx=-1,ahead=0){
+  if(!listTail.pending)return;
+  let at=-1;
+  if(id){
+    const first=Number($('#list .ch')?.dataset.idx)||0; // hero picks come first in shownItems and are not cards
+    for(let i=first;i<shownItems.length;i++)if(shownItems[i].id===id){at=i;break}
+  }
+  if(at<0&&idx>=0)at=idx;
+  if(at>=0)listTail.through(at+ahead);
+}
+const cardOf=id=>{revealCard(id);return $(`#list .ch[data-item-id="${CSS.escape(id)}"]`)};
 // A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer (opacity only,
 // 160 ms), where animating every row and card separately costs a layer and per-frame work each. Never on the first render
 // (it would delay the first paint), never with reduced motion or fx-lite, and a page whose frames are throttled or hidden
@@ -523,8 +603,10 @@ function heroInner(it,i,n){
       ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
     </div>${poster}${n>1?`<button type="button" class="hero-nav prev" data-hero-nav="-1" aria-label="Previous pick">${UI.ico('back')}</button><button type="button" class="hero-nav next" data-hero-nav="1" aria-label="Next pick">${UI.ico('next')}</button>`:''}`;
 }
-// The backdrop is the poster squeezed into a 32x48 canvas and stretched by CSS: the browser's own smoothing gives the soft
+// The backdrop is the poster squeezed into a 3x2 canvas and stretched by CSS: the browser's own smoothing gives the soft
 // ambient colour wash a blur filter would, for the price of one tiny texture (cheap enough for the TV).
+// It is decoration: decoding the poster for it waits for an idle slot (at most HERO_BG_WAIT_MS) so it never sits in front of the first screen.
+const HERO_BG_WAIT_MS=1000;
 function paintHeroBackdrop(el){
   const cv=el.querySelector('canvas.hero-bg'),img=el.querySelector('.hero-poster');
   if(!cv||!img)return;
@@ -533,7 +615,8 @@ function paintHeroBackdrop(el){
     // recognisable shapes (the lower edge of a poster carries bright titles and logos that would smear across the hero).
     try{const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.filter='saturate(1.4)';g.drawImage(img,0,0,img.naturalWidth,img.naturalHeight*.5,0,0,cv.width,cv.height)}catch{}
   };
-  if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true});
+  const idle=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(paint,{timeout:HERO_BG_WAIT_MS});else setTimeout(paint,60)};
+  if(img.complete&&img.naturalWidth)idle();else img.addEventListener('load',idle,{once:true});
 }
 function drawHero(animate=false){
   const el=$('#heroBanner');
@@ -613,7 +696,7 @@ function heroAction(kind){
 }
 function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint=''}){
   shownItems=[];
-  const parts=[];
+  let heroHtml='';
   const useHero=!hasQ&&!isSearchKbd&&sec!=='live';
   if(useHero){
     const withArt=filtered.filter(x=>x.logo);
@@ -622,18 +705,22 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint='
     heroPicks=picks;
     heroSlide=Math.min(heroSlide,Math.max(0,picks.length-1));
     picks.forEach(p=>shownItems.push(p));
-    if(picks.length)parts.push('<div class="hero-banner" id="heroBanner"></div>');
+    if(picks.length)heroHtml='<div class="hero-banner" id="heroBanner"></div>';
   }else heroPicks=[];
 
-  const cardsOf=(arr,showGroup=false)=>arr.map(it=>buildCard(it,shownItems.push(it)-1,showGroup)).join('');
-  const rowHtml=(title,arr,total,showGroup=false)=>arr.length?`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3>${total?`<span class="row-count">${total.toLocaleString()}</span>`:''}</div><div class="row-strip">${cardsOf(arr,showGroup)}</div></section>`:'';
+  const cardsOf=(arr,showGroup=false)=>arr.map(it=>buildCard(it,shownItems.push(it)-1,showGroup));
+  const rowHtml=(title,arr,total,showGroup=false)=>arr.length?`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3>${total?`<span class="row-count">${total.toLocaleString()}</span>`:''}</div><div class="row-strip">${cardsOf(arr,showGroup).join('')}</div></section>`:'';
 
   if(effGrp==='All'&&!hasQ&&!isSearchKbd){
+    const parts=[],last=[],cards=[]; // per part: its markup, the highest card index it holds, how many cards it has
+    const base=shownItems.length; // the first card comes after the hero's picks
+    const add=(html,count)=>{if(html){parts.push(html);last.push(shownItems.length-1);cards.push(count)}};
+    add(heroHtml,0);
     const view=Core.Library.sectionView(filtered); // here `filtered` is the whole catalog array of the section, so these are the cached lookups of render()
     const inProgress=view.continueItems(sec,watchProg,seriesLast);
-    parts.push(rowHtml('Continue Watching',inProgress.slice(0,CARD_ROW_LIMIT),inProgress.length,true));
+    add(rowHtml('Continue Watching',inProgress.slice(0,CARD_ROW_LIMIT),inProgress.length,true),Math.min(inProgress.length,CARD_ROW_LIMIT));
     const favs=view.favoriteItems(fav);
-    parts.push(rowHtml('My Favorites',favs.slice(0,CARD_ROW_LIMIT),favs.length,true));
+    add(rowHtml('My Favorites',favs.slice(0,CARD_ROW_LIMIT),favs.length,true),Math.min(favs.length,CARD_ROW_LIMIT));
     const pinned=(secIdx.pinned||[]).map(x=>x[0]);
     const bySize=Object.keys(gs).filter(k=>!pinned.includes(k)).sort((a,b)=>gs[b]-gs[a]);
     const chosen=[...pinned,...bySize].slice(0,CARD_ROWS_MAX);
@@ -642,15 +729,24 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint='
       const b=buckets.get(it.group||'Other');
       if(b&&b.length<CARD_ROW_LIMIT)b.push(it);
     }
-    chosen.forEach(g=>parts.push(rowHtml(g,buckets.get(g),gs[g])));
+    chosen.forEach(g=>add(rowHtml(g,buckets.get(g),gs[g]),buckets.get(g).length));
+    let head=0,shown=0; // whole rows until the first screens are covered
+    while(head<parts.length&&shown<LIST_HEAD.cards)shown+=cards[head++];
+    paintChunked({parts,head,last,until:base+LIST_HEAD.fill*LIST_HEAD.cards-1,chunk:1,minChunk:1}); // a part is a whole row of cards
   }else{
     const title=hasQ?`Results for: ${rawQ.trim()}`:(effGrp==='Favorites'?'My Favorites':(effGrp==='Continue'?'Continue Watching':effGrp));
     const mixed=hasQ||effGrp==='Favorites'||effGrp==='Continue';
     const cap=hasQ?Platform.profile.searchCap:Platform.profile.gridCap;
-    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div>${hint}<div class="card-grid">${cardsOf(filtered.slice(0,cap),mixed)}</div></section>`);
-    if(filtered.length>cap)parts.push(`<div class="morenote">Showing first ${cap} of ${filtered.length.toLocaleString()} items — ${hasQ?'type more letters':'use search or categories'} to narrow down.</div>`);
+    const cardHtml=cardsOf(filtered.slice(0,cap),mixed);
+    const first=shownItems.length-cardHtml.length;
+    const headCards=hasQ?Math.min(LIST_HEAD.results,LIST_HEAD.cards):LIST_HEAD.cards;
+    paintChunked({
+      pre:`${heroHtml}<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div>${hint}<div class="card-grid">`,
+      parts:cardHtml,
+      post:`</div></section>${filtered.length>cap?`<div class="morenote">Showing first ${cap} of ${filtered.length.toLocaleString()} items — ${hasQ?'type more letters':'use search or categories'} to narrow down.</div>`:''}`,
+      host:'.card-grid',head:headCards,last:cardHtml.map((_,i)=>first+i),until:first+LIST_HEAD.fill*headCards-1,after:hasQ?LIST_HEAD.typing:0,chunk:12 // search results: the rest waits for a quiet moment, the next key replaces the list
+    });
   }
-  paintList(parts.join(''),true);
   if(heroPicks.length){drawHero();startHeroRotation()}
 }
 
@@ -684,7 +780,8 @@ function render(){
 
   // A new view (section, category, series, search on/off) fades its content in; a refresh of the same view stays still.
   const viewKey=`${sec}|${activeSeries?activeSeries.id:''}|${activeSeason}|${groupBySec[sec]||''}|${hasQ?1:0}`;
-  if(lastViewKey&&viewKey!==lastViewKey)enterView($('#list'));
+  viewIsNew=Boolean(lastViewKey)&&viewKey!==lastViewKey;
+  if(viewIsNew)enterView($('#list'));
   lastViewKey=viewKey;
 
   const seenSeries=new Set();
@@ -858,10 +955,10 @@ function render(){
     if(isContinue(it))qCont++;
   }
   const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
-  setHtml($('#groups'),groupItems.map(([g,total])=>{
+  paintChips(groupItems.map(([g,total])=>{
     const n=chipCount(g,total);
-    return UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===effGrp,zero:hasQ&&!n});
-  }).join(''));
+    return{attr:`data-g="${esc(g)}"`,label:g,count:n,on:g===effGrp,zero:hasQ&&!n};
+  }));
 
   // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
   const filtered=hasQ?secMatched.filter(it=>{
@@ -912,7 +1009,8 @@ function render(){
   const restItems=filtered.slice(0,500);
   shownItems=restItems;
 
-  const rowsHtml=restItems.map((it,idx)=>{
+  const onRows=[]; // the rows of the open title
+  const rowParts=restItems.map((it,idx)=>{
     const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
     let leadTag='';
     if(sec==='vod'&&prog)leadTag=renderProgBadge(prog);
@@ -926,13 +1024,17 @@ function render(){
     if(sec==='vod'&&it.ext)metaParts.push(it.ext.toUpperCase());
     if(sec==='series'&&Array.isArray(it.episodes))metaParts.push(`${it.episodes.length} eps`);
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
-    return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+    if(isOn)onRows.push(idx);
+    // In place, the open title's class is not part of the markup: zapping from one title to the next leaves the list as it is (markPlaying)
+    return `<div class="ch ${isPoster?'poster':''} ${isOn&&!PLAY_IN_PLACE.on?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
       <div class="tx" dir="${UI.dir(dispName(it))}"><b>${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
-  }).join('');
-  const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
-  paintList(UI.correctedHint(secMatched)+rowsHtml+moreHtml);
+  });
+  const last=rowParts.map((_,i)=>i);
+  if(filtered.length>500){rowParts.push(`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`);last.push(restItems.length)}
+  paintChunked({pre:UI.correctedHint(secMatched),parts:rowParts,head:Math.max(LIST_HEAD.rows,(onRows[onRows.length-1]??-1)+1),last,until:LIST_HEAD.fill*LIST_HEAD.rows-1,rows:false,chunk:12}); // the open title's rows are always written
+  if(PLAY_IN_PLACE.on)markPlaying(onRows);
   restoreTvFocusDescriptor(prevFocusDesc);
 }
 
@@ -1766,7 +1868,7 @@ $('#seriesNav').onclick=e=>{
     const prevSeriesId=activeSeries?.id;
     activeSeries=null;
     render();
-    const sRow=prevSeriesId?$(`#list .ch[data-item-id="${CSS.escape(prevSeriesId)}"]`):document.querySelector('#list .ch');
+    const sRow=prevSeriesId?cardOf(prevSeriesId):document.querySelector('#list .ch');
     if(sRow&&isElVisible(sRow))setTvFocus(sRow);
     return;
   }
@@ -2390,7 +2492,7 @@ function closePlayer(){
   renderStageIdlePrompt();
   render();
   Events.emit('player:close');
-  const row=prevId?$(`#list .ch[data-item-id="${CSS.escape(prevId)}"]`):document.querySelector('#list .ch');
+  const row=prevId?cardOf(prevId):document.querySelector('#list .ch');
   if(row&&isElVisible(row))setTvFocus(row);
 }
 $('#closePlayerBtn').onclick=closePlayer;
@@ -2587,6 +2689,7 @@ function isolated(...steps){
   window.addEventListener('pagehide',flushProgress);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flushProgress()});
 }
+const typingPace=Core.Search.typingPace(SEARCH_DEBOUNCE);
 $('#q').oninput=()=>{
   clearTimeout(qTimer);
   qTimer=setTimeout(()=>{ // latest keystroke wins: the timer restarts on every input and render() reads the current text
@@ -2594,9 +2697,11 @@ $('#q').oninput=()=>{
       if(sec==='history')sec='vod';
       groupBySec[sec]='All';
     }
+    const t0=performance.now();
     render();
+    typingPace.rendered(performance.now()-t0);
     $('#list').scrollTop=0;
-  },SEARCH_DEBOUNCE_MS);
+  },typingPace.key(performance.now()));
 };
 $('#fs').onclick=toggleFullscreen;
 $('#fsPlayBtn').onclick=e=>{e.stopPropagation();toggleFsPlayAndBar()};
@@ -3240,6 +3345,7 @@ function moveTvFocus(dir){
     }
     // 5. Main list (#list): poster rows/grid in browse mode, vertical list while a player is open
     if(!activeDlg&&$('#list')?.contains(tvFocusedEl)){
+      if(listTail.pending)revealCard('',Number(tvFocusedEl.closest('.ch')?.dataset.idx),LIST_HEAD.ahead); // the rows below may still be waiting in the tail
       if($('#list').classList.contains('rows-mode')||tvFocusedEl.dataset.hero!==undefined){
         if(moveInCards(dir))return true;
       }else{
@@ -3453,7 +3559,7 @@ BackNavigator.register({
     const prevSeriesId=activeSeries.id;
     activeSeries=null;
     render();
-    const sRow=prevSeriesId?$(`#list .ch[data-item-id="${CSS.escape(prevSeriesId)}"]`):document.querySelector('#list .ch');
+    const sRow=prevSeriesId?cardOf(prevSeriesId):document.querySelector('#list .ch');
     if(sRow)setTvFocus(sRow);
   }
 });

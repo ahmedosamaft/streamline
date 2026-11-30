@@ -30,7 +30,7 @@ applyTo: "js/app.js,js/core/**"
 | Catalog load/normalise/cache | `loadViaXtream`, `applyLoaded`, `setCatalog`, `persistCatalog`, `noteRefresh`, `refreshIfDue`, `refreshCatalogInBackground`, boot IIFE at the end of the file; pure parts in `core/catalog.js`, `core/refresh.js`, `core/m3u.js` |
 | Storage and caches | `Core.Storage.create(window)` (`store`, `idbCache`, `onIssue`), `core/storage.js` `KEYS` |
 | Playback | `play`, `buildPlayPlan`, `modesForUrl`, `tryPlay`, `failPlayback`, `playFailure`, the `<video>` listener block |
-| Search | `Core.Search` (`rank`, `search`, `warm`), `SEARCH_DEBOUNCE_MS`, `#q` handler |
+| Search | `Core.Search` (`rank`, `search`, `warm`, `typingPace`), `SEARCH_DEBOUNCE`, `#q` handler |
 | TV navigation | `setTvFocus`, `settleTvFocus`, `defaultTvFocus`, `moveTvFocus`, `moveInCards`, `activateTvFocused`, the global `keydown` handler (oracle test: `tests/e2e/player-tvnav.test.js`; dialogs: `player-tvdialogs.test.js`) |
 | Back | `BackNavigator.register` calls near `handleTvBack` |
 | Memory | `memoryGovernor`, `core/memory.js` |

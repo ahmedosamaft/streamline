@@ -339,30 +339,33 @@ async function openApp(opts = {}) {
         return out;
       }, reset),
       /** What the viewer is left with: loader, cards, counts, open dialogs, toasts, the boot-failure card, ways forward. */
-      view: () => page.evaluate((s) => {
-        const visible = (el) => Boolean(el) && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-        const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-        const loader = document.querySelector(s.loader);
-        const on = document.querySelector('#sections .sec.on');
-        const dialogs = [...document.querySelectorAll('dialog[open]')].map((d) => d.id);
-        const actions = [...document.querySelectorAll('#list .empty button, #list [data-open-xt]')].filter(visible).map(text);
-        return {
-          loader: Boolean(loader) && !loader.hidden,
-          loaderText: loader && !loader.hidden ? text(loader) : '',
-          cards: document.querySelectorAll(s.card).length,
-          section: on ? on.dataset.sec : '',
-          counts: Object.fromEntries(['history', 'vod', 'series', 'live'].map((n) => [n, text(document.querySelector(`#cnt-${n}`))])),
-          dialogs,
-          loginError: text(document.querySelector(s.loginError)),
-          toasts: [...document.querySelectorAll('.sl-toast')].map(text),
-          fatal: Boolean(document.querySelector('.sl-fatal')),
-          offlineBanner: visible(document.querySelector('.sl-offline')),
-          emptyState: text(document.querySelector('#list .empty .state-title')) || text(document.querySelector('#list .empty')),
-          actions,
-          skeleton: Boolean(document.querySelector('#list .sk')),
-          noMedia: document.body.classList.contains('no-media')
-        };
-      }, PAGE_SEL),
+      view: async () => {
+        await api.listSettled();
+        return page.evaluate((s) => {
+          const visible = (el) => Boolean(el) && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+          const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+          const loader = document.querySelector(s.loader);
+          const on = document.querySelector('#sections .sec.on');
+          const dialogs = [...document.querySelectorAll('dialog[open]')].map((d) => d.id);
+          const actions = [...document.querySelectorAll('#list .empty button, #list [data-open-xt]')].filter(visible).map(text);
+          return {
+            loader: Boolean(loader) && !loader.hidden,
+            loaderText: loader && !loader.hidden ? text(loader) : '',
+            cards: document.querySelectorAll(s.card).length,
+            section: on ? on.dataset.sec : '',
+            counts: Object.fromEntries(['history', 'vod', 'series', 'live'].map((n) => [n, text(document.querySelector(`#cnt-${n}`))])),
+            dialogs,
+            loginError: text(document.querySelector(s.loginError)),
+            toasts: [...document.querySelectorAll('.sl-toast')].map(text),
+            fatal: Boolean(document.querySelector('.sl-fatal')),
+            offlineBanner: visible(document.querySelector('.sl-offline')),
+            emptyState: text(document.querySelector('#list .empty .state-title')) || text(document.querySelector('#list .empty')),
+            actions,
+            skeleton: Boolean(document.querySelector('#list .sk')),
+            noMedia: document.body.classList.contains('no-media')
+          };
+        }, PAGE_SEL);
+      },
       fillLogin,
       loginViaUi,
       evaluate: (fn, arg) => page.evaluate(fn, arg),
@@ -395,6 +398,7 @@ async function openApp(opts = {}) {
       section: (name) => page.evaluate((sel) => document.querySelector(sel).click(), SEL.section(name)),
       /** Types a query the way the page sees it (value + input event) and waits for the debounced re-render of the list. */
       async search(text, { wait = true, timeout = 15000 } = {}) {
+        await api.listSettled(); // a chunk of the earlier list that is still being appended must not count as the re-render
         await page.evaluate(({ s, value }) => {
           const list = document.querySelector(s.list);
           window.__slListChanged = false;
@@ -408,7 +412,13 @@ async function openApp(opts = {}) {
         if (wait) await page.waitForFunction(() => window.__slListChanged, null, { timeout, polling: 50 });
       },
       clearSearch: () => api.search(''),
-      cardTitles: () => page.$$eval(SEL.cardTitle, (els) => els.map((e) => e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent.trim() : e.textContent.trim())),
+      /** Completes the list: the app paints a long list's first cards at once and the rest in idle chunks, up to a few screens, then on demand
+       *  (js/list-chunks.js). Counting readers call this first, as scrolling to the end would; an app without chunks (an old export) is complete already. */
+      listSettled: () => page.evaluate(() => { if (typeof listTail !== 'undefined') listTail.flush(Infinity); }).catch(() => {}),
+      async cardTitles() {
+        await api.listSettled();
+        return page.$$eval(SEL.cardTitle, (els) => els.map((e) => e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent.trim() : e.textContent.trim()));
+      },
       /** Category chips (or season chips inside a series): [{ name, count, on }]. */
       chips: () => page.$$eval(SEL.chip, (els) => els.filter((e) => e.dataset.g !== undefined || e.dataset.sn !== undefined).map((e) => {
         const span = e.querySelector('span');
@@ -416,7 +426,10 @@ async function openApp(opts = {}) {
       })),
       activeSection: () => page.evaluate(() => { const on = document.querySelector('#sections .sec.on'); return on ? on.dataset.sec : ''; }),
       chip: (name) => page.locator(`${SEL.chip}[data-g="${name.replace(/"/g, '\\"')}"]`).first(),
-      cardCount: () => page.locator(SEL.card).count(),
+      async cardCount() {
+        await api.listSettled();
+        return page.locator(SEL.card).count();
+      },
       card: (title) => page.locator(SEL.card).filter({ has: page.locator('b', { hasText: title }) }).first(),
       async waitPlaying({ minTime = 1, timeout = 30000 } = {}) {
         await page.waitForFunction(({ sel, minTime: min }) => {

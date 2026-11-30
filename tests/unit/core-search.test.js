@@ -739,3 +739,54 @@ test('the first query after a drop rebuilds the 60k index within budget and retu
   queries.slice(1).forEach((q, i) => assert.deepEqual(eng.search(pool, q).items.map(x => x.id), before[i + 1], q));
   assert.ok(firstMs < 400, `index build + query after a drop took ${firstMs.toFixed(0)} ms (build budget 150 ms)`);
 });
+
+test('typingPace: the first key waits 140 ms, keys of a burst wait longer up to the cap, a pause starts a new burst', () => {
+  const pace = S.typingPace();
+  assert.equal(pace.key(10000), 140, 'the first key of a burst');
+  assert.equal(pace.key(10140), 250, 'a key 140 ms later is part of the burst');
+  assert.equal(pace.key(10280), 360);
+  assert.equal(pace.key(10420), 450, 'three steps (470) are capped at 450');
+  assert.equal(pace.key(10560), 450);
+  assert.equal(pace.key(10860), 140, 'keys 300 ms apart are not a burst: a viewer on the on-screen keyboard gets a render per key');
+  assert.equal(pace.key(11500), 140, 'a pause starts over');
+  assert.equal(pace.key(11640), 250, 'and the next quick key is the second of a new burst');
+});
+
+test('typingPace: inside a burst it never waits less than twice the cost of the last render, nor more than the cap; a lone key keeps the base', () => {
+  const pace = S.typingPace();
+  pace.rendered(100);
+  assert.equal(pace.key(1000), 140, 'a lone key is answered at the base whatever the last render cost');
+  assert.equal(pace.key(1140), 250, 'burst, key 2: 140 + 110 already beats twice a 100 ms render');
+  pace.rendered(200);
+  assert.equal(pace.key(1280), 400, 'burst, key 3: twice a 200 ms render (400) beats 360');
+  pace.rendered(30);
+  assert.equal(pace.key(1420), 450, 'a cheap render leaves the grown wait (470, capped)');
+  pace.rendered(900);
+  assert.equal(pace.key(1560), 450, 'a very slow render is capped');
+  assert.equal(pace.key(9000), 140, 'and after a pause the next key is lone again');
+  pace.rendered(-5);
+  assert.equal(pace.key(9100), 250, 'nonsense costs count as none');
+  pace.rendered(NaN);
+  assert.equal(pace.key(9200), 360);
+});
+
+test('typingPace does not count the time a render blocked the page: a key that waited behind it was typed right after the last one', () => {
+  const pace = S.typingPace();
+  assert.equal(pace.key(0), 140);
+  pace.rendered(300); // the search for the first key ran from 140 to 440 ms; the second key was handled once it was over
+  assert.equal(pace.key(440), 450, '440 ms later by the clock, 140 ms later by the typist: a burst, and twice the render cost is capped');
+  assert.equal(pace.key(585), 450);
+  const slow = S.typingPace();
+  slow.key(0);
+  assert.equal(slow.key(440), 140, 'the same 440 ms without a render in between is a pause: the next key is lone');
+});
+
+test('typingPace reads its options at every call, so a fixed 140 ms debounce is one object away', () => {
+  const options = { base: 140, step: 0, max: 140, renderFactor: 0, fastMs: 0 };
+  const pace = S.typingPace(options);
+  pace.rendered(500);
+  assert.deepEqual([pace.key(0), pace.key(50), pace.key(100)], [140, 140, 140]);
+  Object.assign(options, { base: 60, max: 200 });
+  assert.equal(pace.key(1000), 60);
+  assert.equal(S.typingPace({ base: 'x', step: null }).key(0), 140, 'a damaged option falls back to its default');
+});
