@@ -1126,14 +1126,38 @@ function modesForUrl(u,isVod=false){
   if(PROGRESSIVE_URL.test(u))return['native','ts'];
   return isVod?['native','ts','hls']:['ts','hls','native'];
 }
+const PROXY_ADDRESS_HELP='The proxy address must look like http://192.168.1.100:8787: the PC that runs server.js, with its port.';
+/** What the "TV Companion Proxy" field holds, as {base} (/proxy is appended to it; '' means connect directly) or {error}. A missing
+ *  http:// is added (a remote has to type 192.168.1.100:8787), and a pasted /proxy tail, a query, a fragment and trailing slashes go. */
+function normalizeProxyAddress(raw){
+  let text=typeof raw==='string'?raw.trim():'';
+  if(!text)return{base:''};
+  if(text.length>2048||/\s/.test(text))return{error:PROXY_ADDRESS_HELP};
+  if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(text))text='http://'+text;
+  let url;
+  try{url=new URL(text)}catch{return{error:PROXY_ADDRESS_HELP}}
+  if(!/^https?:$/.test(url.protocol)||!url.hostname||url.username||url.password)return{error:PROXY_ADDRESS_HELP};
+  return{base:url.origin+url.pathname.replace(/\/+$/,'').replace(/\/proxy$/i,'')};
+}
+/** The proxy address in use ('' = none): the saved value, type-checked and parsed again, so a damaged one is never used. */
+function customProxyBase(){
+  return normalizeProxyAddress(store.get('proxyUrl','','urlOrEmpty')).base||'';
+}
+/** A request that fails outright while a proxy address is set is most often the proxy: not running, or started without
+ *  --allow-cross-site (the browser hides its 403 from the page). Say so instead of a bare "Failed to fetch". */
+function proxyFailure(err){
+  const base=customProxyBase();
+  if(!base||isAbort(err)||err?.message!=='Failed to fetch'||!navigator.onLine)return err;
+  return Object.assign(new Error(`Could not reach the proxy at ${base}. On that PC the server must be running and started with --allow-cross-site (node server.js --allow-cross-site). Clear the proxy address to connect directly.`),{code:'E_PROXY'});
+}
 function buildProxyUrl(targetUrl,ua=''){
-  const customProxy=String(store.get('proxyUrl','')||'').trim().replace(/\/+$/,'');
+  const customProxy=customProxyBase();
   if(customProxy)return`${customProxy}/proxy?url=${encodeURIComponent(targetUrl)}${ua?'&ua='+encodeURIComponent(ua):''}`;
   if(proxy)return`/proxy?url=${encodeURIComponent(targetUrl)}${ua?'&ua='+encodeURIComponent(ua):''}`;
   return targetUrl;
 }
 function hasProxyActive(){
-  return Boolean(proxy||String(store.get('proxyUrl','')||'').trim());
+  return Boolean(proxy||customProxyBase());
 }
 function buildPlayPlan(c){
   const plan=modesForUrl(c.url,c.isVod).map(m=>({url:c.url,m}));
@@ -1371,7 +1395,7 @@ async function singleRequest(url,ua,signal){
   }catch(fetchErr){
     // A cancelled, oversized or timed-out request is final; anything else (CORS, mixed content) gets the XHR fallback.
     if(isAbort(fetchErr)||fetchErr.code==='E_TOO_LARGE'||/timed out/i.test(fetchErr.message))throw fetchErr;
-    const res=await xhrRequest(reqUrl,'',25000,signal);
+    const res=await xhrRequest(reqUrl,'',25000,signal).catch(err=>{throw proxyFailure(err)});
     logApp(res.ok?'HTTP':'ERROR',`XHR GET ${url} -> ${res.status}`,res.ok?`${res.text.length}B`:res.text.slice(0,200));
     return res;
   }
@@ -1420,7 +1444,7 @@ function formatHttpError(res){
 function describeNetworkError(err){
   const m=String(err?.message||err||'');
   if(isAbort(err))return'Cancelled.';
-  if(/E_TOO_LARGE|larger than|View Logs/i.test(`${err?.code||''} ${m}`))return m; // already phrased for the viewer
+  if(/E_TOO_LARGE|E_PROXY|larger than|View Logs/i.test(`${err?.code||''} ${m}`))return m; // already phrased for the viewer
   if(!navigator.onLine)return"You're offline. Check your internet connection and try again.";
   if(/timed out|ETIMEDOUT|timeout/i.test(m))return'The server took too long to answer. Check the address and your connection, then try again.';
   if(/ENOTFOUND|EAI_AGAIN|getaddrinfo|ERR_NAME_NOT_RESOLVED/i.test(m))return"That server address can't be found. Check how it is spelled.";
@@ -1579,10 +1603,15 @@ async function loadPlaylist(){
   };
   const uaChoice=$('#ua').value;
   store.set('uaChoice',uaChoice);
-  if($('#proxyUrl'))store.set('proxyUrl',$('#proxyUrl').value.trim());
+  // Only a field the viewer can see is held to the rules; a valid address is saved as the normalised form (http:// added) and shown again.
+  const proxyField=$('#proxyUrl');
+  const proxyAddress=proxyField?normalizeProxyAddress(proxyField.value):{base:''};
+  const proxyChecked=Boolean(proxyField)&&!$('#p-proxy').hidden;
+  if(proxyField&&!proxyAddress.error){store.set('proxyUrl',proxyAddress.base);proxyField.value=proxyAddress.base}
   const uas=getUaCandidates(uaChoice);
   const scope=beginLoad(),{signal}=scope;
   try{
+    if(proxyChecked&&proxyAddress.error)throw Error(proxyAddress.error);
     let nextCat=null,nextXt=null,nextHealth=null;
     if(tab==='file'){
       const pasted=($('#m3uPaste')?.value||'').trim();
@@ -1757,11 +1786,22 @@ function hexToRgba(hex,alpha){
   const n=parseInt(h.length===3?h.split('').map(c=>c+c).join(''):h,16)||0;
   return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${alpha})`;
 }
+const SUB_HEX=/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+/** The subtitle look forced into type and range (size 8..200 px, #rgb/#rrggbb colours, background opacity 0..1) and written back, so a
+ *  damaged setting can neither throw here nor reach the style sheet. */
+function normalizeSubLook(){
+  const size=Number(subState.size);
+  subState.size=Number.isFinite(size)&&size>=8&&size<=200?size:24;
+  subState.color=typeof subState.color==='string'&&SUB_HEX.test(subState.color)?subState.color:'#ffffff';
+  subState.bgColor=typeof subState.bgColor==='string'&&SUB_HEX.test(subState.bgColor)?subState.bgColor:'#000000';
+  subState.bgAlpha=typeof subState.bgAlpha==='number'&&subState.bgAlpha>=0&&subState.bgAlpha<=1?subState.bgAlpha:0.75;
+}
 function applySubAppearance(){
-  const sz=Number(subState.size)||24;
-  const fg=subState.color||'#ffffff';
-  const alpha=Number.isFinite(subState.bgAlpha)?subState.bgAlpha:0.75;
-  const bg=alpha<=0?'transparent':hexToRgba(subState.bgColor||'#000000',alpha);
+  normalizeSubLook();
+  const sz=subState.size;
+  const fg=subState.color;
+  const alpha=subState.bgAlpha;
+  const bg=alpha<=0?'transparent':hexToRgba(subState.bgColor,alpha);
   const shadow=alpha<=0
     ?'-1.5px -1.5px 0 #000,1.5px -1.5px 0 #000,-1.5px 1.5px 0 #000,1.5px 1.5px 0 #000,0 2px 6px #000'
     :'0 1px 3px #000,0 0 6px #000';
