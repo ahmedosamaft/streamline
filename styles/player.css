@@ -59,6 +59,9 @@ main>.info p{margin:var(--sp-1) 0 0;color:var(--mute);font-size:var(--t-body);un
 #closePlayerBtn{--glyph:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")}
 #fsExitBtn{--glyph:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M16 21v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3'/%3E%3C/svg%3E")}
 /* TV: the now-playing panel and its actions are compact and sized from the window (--bar-*), and wrap instead of leaving their box */
+body.tv-mode .stage-hint .kb{display:none}
+body.tv-mode .seekhud{top:max(var(--sp-4),calc(5vh - var(--sp-3)))}
+body.tv-mode .msg{max-width:88%}
 body.tv-mode main>.info{padding:var(--sp-4) var(--sp-5);gap:var(--sp-4)}
 body.tv-mode main>.info h2{font-size:var(--bar-title)}
 body.tv-mode main>.info p{font-size:var(--t-cap)}

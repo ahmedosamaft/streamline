@@ -1973,11 +1973,11 @@ function activateSubtitleCues(cues,label,langCode,activeId='',autoClose=false){
   updateSubBtnLabel();
   const firstAt=fmtTime(cues[0].start),lastAt=fmtTime(cues[cues.length-1].end);
   const shortWarn=cur?.kind==='vod'&&cues[cues.length-1].end<360?' [Short clip/trailer sub]':'';
-  $('#subActiveInfo').textContent=`✓ ${subState.label}: ${cues.length} lines (${firstAt} – ${lastAt})${shortWarn}`;
+  $('#subActiveInfo').textContent=`${subState.label}: ${cues.length} lines (${firstAt} - ${lastAt})${shortWarn}`;
   if($('#subPreviewLine')&&cues[0]?.text)$('#subPreviewLine').textContent=cues[Math.min(2,cues.length-1)].text;
   $('#subTransBar').hidden=false;
   renderSubResultsList();
-  flashSubPreview(`✓ ${subState.label} Subtitles ON · First line at ${firstAt}`,3500);
+  flashSubPreview(`${subState.label} Subtitles ON · First line at ${firstAt}`,3500);
   showSeekHud(`CC: ${subState.label}`);
   if(autoClose&&isDialogOpen($('#subDlg')))closeDialogModal($('#subDlg'));
 }
