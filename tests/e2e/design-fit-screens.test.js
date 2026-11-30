@@ -88,6 +88,42 @@ suite('design-fit-screens', { profiles: ['tv'], size: 'small' }, ({ t }) => {
     assertFit(await walk(app, screensOf(GROUPS.keyboard)));
   });
 
+  t('the keyboard preview scrolls to keep the end of a long value in view: opening on one, typing, deleting', main, async (app) => {
+    await app.resize(1920, 1080);
+    await S.reset(app);
+    const view = () => app.evaluate(() => {
+      const box = document.getElementById('vkPreview');
+      const c = box.querySelector('.vk-caret').getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      return { inside: c.left >= b.left && c.right <= b.right, scrolls: box.scrollWidth > box.clientWidth + 1, caret: [Math.round(c.left), Math.round(c.right)], box: [Math.round(b.left), Math.round(b.right)] };
+    });
+    const press = async (selector, times) => {
+      await app.evaluate(({ selector, times }) => { for (let i = 0; i < times; i++) document.querySelector(selector).click(); }, { selector, times });
+      await S.frames(app);
+    };
+    await app.evaluate(() => {
+      switchDlgTab('url');
+      openDialogModal(document.getElementById('dlg'));
+      const url = document.getElementById('url');
+      url.value = 'http://provider.example:8080/get.php?username=demo&password=demo&type=m3u_plus&output=ts';
+      openVirtualKeyboard(url);
+    });
+    await app.page.waitForSelector('#vkbdDlg[open]');
+    await S.frames(app);
+    let seen = await view();
+    assert.ok(seen.scrolls, `the test needs a value wider than the preview: ${JSON.stringify(seen)}`);
+    assert.ok(seen.inside, `the keyboard opens on a long value with its end out of view: ${JSON.stringify(seen)}`);
+    await press('#vkGrid [data-vk-char="a"]', 8);
+    seen = await view();
+    assert.ok(seen.inside, `typing leaves the caret out of view: ${JSON.stringify(seen)}`);
+    await press('#vkGrid [data-vk-act="bksp"]', 60);
+    seen = await view();
+    assert.ok(seen.inside, `deleting leaves the caret out of view: ${JSON.stringify(seen)}`);
+    await press('#vkGrid [data-vk-act="bksp"]', 40);
+    seen = await view();
+    assert.ok(seen.inside && !seen.scrolls, `a short value is shown whole: ${JSON.stringify(seen)}`);
+  });
+
   t('toasts, the offline banner and the bar of remote hints fit', main, async (app) => {
     assertFit(await walk(app, screensOf(GROUPS.overlays)));
   });

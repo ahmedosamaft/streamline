@@ -424,11 +424,11 @@ body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:var(--sp-2) 0 var(-
 body.tv-mode #rail svg{width:88px;height:56px;padding:12px 29px}
 body.tv-mode #rail .sections{gap:var(--sp-2)}
 body.tv-mode .wrap{grid-template-columns:minmax(0,1fr) min(660px,42vw);gap:var(--sp-6);padding:var(--safe-y) var(--safe-x) 0 var(--sp-5)}
-body.tv-mode .groups,body.tv-mode .list,body.tv-mode .row-strip{scrollbar-width:none}
+body.tv-mode .groups,body.tv-mode .list,body.tv-mode .row-strip,body.tv-mode .vk-preview{scrollbar-width:none}
 body.tv-mode .g{max-width:min(24em,78vw,100%)}
 body.tv-mode .list{padding-block:var(--ring-reach);margin-top:calc(var(--ring-reach) * -1)}
 body.tv-mode #list.rows-mode{padding-top:var(--ring-reach)}
-body.tv-mode .groups::-webkit-scrollbar,body.tv-mode .list::-webkit-scrollbar,body.tv-mode .row-strip::-webkit-scrollbar{display:none}
+body.tv-mode .groups::-webkit-scrollbar,body.tv-mode .list::-webkit-scrollbar,body.tv-mode .row-strip::-webkit-scrollbar,body.tv-mode .vk-preview::-webkit-scrollbar{display:none}
 body.tv-mode .hero-banner{height:clamp(300px,30vh,320px);padding:0 var(--sp-7)}
 body.tv-mode .hero-body{gap:var(--sp-1)}
 body.tv-mode .hero-kicker,body.tv-mode .hero-plot,body.tv-mode .hero-nav{display:none}

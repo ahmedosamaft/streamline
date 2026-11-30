@@ -2704,6 +2704,15 @@ function updateVkPreview(){
   if(isPw)$('#vkTogglePw').textContent=vkState.showPw?'Hide':'Show';
   const disp=isPw&&!vkState.showPw?'•'.repeat(val.length):val;
   $('#vkPreviewTxt').textContent=disp;
+  keepVkCaretInView();
+}
+// A value longer than the preview scrolls it, so the end of what was typed (the caret) always shows.
+function keepVkCaretInView(){
+  const box=$('#vkPreview'),caret=box&&box.querySelector('.vk-caret');
+  if(!caret||!box.clientWidth)return;
+  const r=caret.getBoundingClientRect(),b=box.getBoundingClientRect(),left=b.left+box.clientLeft,right=left+box.clientWidth,pad=12;
+  if(r.right>right-pad)box.scrollLeft+=r.right-right+pad;
+  else if(r.left<left+pad)box.scrollLeft-=left+pad-r.left;
 }
 function applyVkInputChange(nextVal){
   const el=vkState.target;
@@ -2782,6 +2791,7 @@ function openVirtualKeyboard(el){
   renderVirtualKeyboard();
   const initialBtn=$('#vkGrid .vk-row .vk-btn')||$('#vkDoneTopBtn');
   openDialogModal($('#vkbdDlg'),initialBtn);
+  keepVkCaretInView();
 }
 function closeVirtualKeyboard(submit=false){
   const target=vkState.target;

@@ -163,7 +163,7 @@ body.tv-mode .sl-fatal{font-size:clamp(22px,1.46vw,28px)}`;
       });
     }
     if(!ready&&fatal)showFatal('');
-    else if(entry.count===1||toastText)errorToast(toastText||'Something went wrong, but the app kept running. Details are in Settings, Logs.');
+    else if(entry.count===1||toastText)errorToast(toastText||'Something went wrong, but the app kept running. Details are in Settings > Logs.');
   }
 
   global.addEventListener('error',ev=>{

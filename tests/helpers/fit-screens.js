@@ -229,7 +229,7 @@ const MAIN = [
   { id: 'toasts', scope: '.sl-host', go: async (app) => {
     await app.evaluate((long) => {
       SafetyNet.toast('Back online', { kind: 'info', ms: 60000 });
-      SafetyNet.toast('Something went wrong, but the app kept running. Details are in Settings, Logs.', { kind: 'error', ms: 60000 });
+      SafetyNet.toast('Something went wrong, but the app kept running. Details are in Settings > Logs.', { kind: 'error', ms: 60000 });
       SafetyNet.toast(`Could not play "${long.slice(0, 60)}"`, { kind: 'warn', ms: 60000 });
     }, LONG_EN);
     await until(app, () => [...document.querySelectorAll('.sl-toast')].every((t) => t.classList.contains('show')));
