@@ -32,6 +32,7 @@ final class NowPlaying {
     }
 
     static NowPlaying readFrom(Intent intent) {
+        if (intent == null) return new NowPlaying("", "", false, false, 0, 0);
         String title = intent.getStringExtra("title");
         String subtitle = intent.getStringExtra("subtitle");
         return new NowPlaying(

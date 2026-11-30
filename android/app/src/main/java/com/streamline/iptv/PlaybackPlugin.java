@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Rect;
 import android.os.Build;
+import android.util.Log;
 import android.webkit.WebView;
 import androidx.core.app.PictureInPictureModeChangedInfo;
 import androidx.core.content.ContextCompat;
@@ -34,6 +35,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 public class PlaybackPlugin extends Plugin {
 
     static final String NOTIFICATIONS = "notifications";
+    private static final String TAG = "PlaybackPlugin";
     private static final String PREFS = "playback";
     private static final String ASKED_FOR_NOTIFICATIONS = "askedForNotifications";
 
@@ -67,9 +69,18 @@ public class PlaybackPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         end();
-        getContext().unregisterReceiver(actions);
+        try {
+            getContext().unregisterReceiver(actions);
+        } catch (IllegalArgumentException notRegistered) {
+            // load() did not get that far
+        }
         getActivity().removeOnPictureInPictureModeChangedListener(pipChanged);
         getActivity().removeOnUserLeaveHintListener(userLeaving);
+    }
+
+    /** The player is gone (its renderer died): drop the notification, the media session and the floating window. Main thread. */
+    void endSession() {
+        end();
     }
 
     @PluginMethod
@@ -134,24 +145,36 @@ public class PlaybackPlugin extends Plugin {
         getBridge()
             .executeOnMainThread(() -> {
                 sessionActive = true;
-                pip.update(now.playing, now.live, aspect, windowRect(rect));
-                if (!PlaybackService.update(now)) start(now);
+                try {
+                    pip.update(now.playing, now.live, aspect, windowRect(rect));
+                    if (!PlaybackService.update(now)) start(now);
+                } catch (RuntimeException failure) {
+                    // The native surfaces are an extra: whatever fails here, the picture in the WebView keeps playing.
+                    Log.w(TAG, "native playback session update failed", failure);
+                }
                 call.resolve();
             });
     }
 
     private void start(NowPlaying now) {
+        if (PlaybackService.refused) return;
         try {
             ContextCompat.startForegroundService(getContext(), now.writeTo(new Intent(getContext(), PlaybackService.class)));
-        } catch (IllegalStateException refused) {
-            // Android does not allow a foreground service to start while the app is in the background; playback itself carries on.
+        } catch (RuntimeException refusedByAndroid) {
+            // Android 12+ does not allow a foreground service to start while the app is in the background
+            // (ForegroundServiceStartNotAllowedException); playback itself carries on, and the next update tries again.
         }
     }
 
     private void end() {
         sessionActive = false;
-        pip.disarm();
-        getContext().stopService(new Intent(getContext(), PlaybackService.class));
+        PlaybackService.refused = false;
+        if (pip != null) pip.disarm();
+        try {
+            getContext().stopService(new Intent(getContext(), PlaybackService.class));
+        } catch (RuntimeException ignored) {
+            // nothing to stop
+        }
     }
 
     private static double aspectOf(JSArray ratio) {
@@ -163,8 +186,8 @@ public class PlaybackPlugin extends Plugin {
 
     /** The picture's bounds in window pixels; the web app reports CSS pixels relative to its viewport. */
     private Rect windowRect(JSObject rect) {
-        if (rect == null) return null;
         WebView web = getBridge().getWebView();
+        if (rect == null || web == null) return null;
         float density = getContext().getResources().getDisplayMetrics().density;
         int[] origin = new int[2];
         web.getLocationInWindow(origin);
