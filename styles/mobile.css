@@ -88,9 +88,9 @@ body.mobile .star,body.mobile .del-h{align-self:flex-start;width:40px;height:40p
 
 /* ---------- watch page: the player is pinned on top, then the title block ---------- */
 body.mobile .stage{flex:none;width:100%;aspect-ratio:16/9;border-radius:0;border:0;box-shadow:none;background:#000}
-body.mobile .info{padding:12px var(--m-pad) 8px;gap:10px;border:0;border-radius:0;background:transparent}
-body.mobile .info h2{font-size:17px;font-weight:700;line-height:1.3}
-body.mobile .info p{margin:2px 0 0;font-size:12.5px}
+body.mobile main>.info{padding:12px var(--m-pad) 8px;gap:10px;border:0;border-radius:0;background:transparent}
+body.mobile main>.info h2{font-size:17px;font-weight:700;line-height:1.3}
+body.mobile main>.info p{margin:2px 0 0;font-size:12.5px}
 
 /* ---------- player controls (built by js/mobile-player.js, drawn inside the video frame) ----------
    The button row under the video is replaced by the overlay; those buttons stay in the DOM because the overlay presses them.
@@ -181,11 +181,11 @@ body.mobile .msg .pill:not(.pri){background:rgba(255,255,255,.16);color:#fff}
 /* a short landscape viewport (phone held sideways, not yet fullscreen): the player takes the whole screen */
 @media (orientation:landscape) and (max-height:500px){
   body.mobile:not(.no-media):not(.mini) .stage{aspect-ratio:auto;height:100vh;height:100dvh}
-  body.mobile:not(.no-media):not(.mini) .info,body.mobile:not(.no-media):not(.mini)>#rail{display:none}
+  body.mobile:not(.no-media):not(.mini) main>.info,body.mobile:not(.no-media):not(.mini)>#rail{display:none}
 }
 /* picture-in-picture: the floating window is the whole activity, so the page shows nothing but the picture */
 body.mobile.pip{background:#000}
-body.mobile.pip>header,body.mobile.pip>#rail,body.mobile.pip>.wrap>aside,body.mobile.pip .info,body.mobile.pip .mp,body.mobile.pip .msg,body.mobile.pip .subov,body.mobile.pip dialog{display:none!important}
+body.mobile.pip>header,body.mobile.pip>#rail,body.mobile.pip>.wrap>aside,body.mobile.pip main>.info,body.mobile.pip .mp,body.mobile.pip .msg,body.mobile.pip .subov,body.mobile.pip dialog{display:none!important}
 body.mobile.pip .stage{position:fixed;inset:0;z-index:900;width:100vw!important;height:100dvh!important;aspect-ratio:auto}
 
 /* ---------- in-app mini player (js/mobile-player.js "MiniPlayer") ----------
@@ -201,7 +201,7 @@ body.mobile.mini:not(.pip) main::before,body.mobile.mini:not(.pip) main::after{c
 body.mobile.mini:not(.pip) main::before{right:0;background:var(--line)}
 body.mobile.mini:not(.pip) main::after{width:calc(var(--p,0) * 1%);background:var(--grad)}
 body.mobile.mini:not(.pip) .stage{width:calc(var(--mini-h) * 16 / 9);height:var(--mini-h);aspect-ratio:auto}
-body.mobile.mini:not(.pip) .info{display:none}
+body.mobile.mini:not(.pip) main>.info{display:none}
 /* the overlay shrinks to a tap target (taps expand the player); only its loading spinner stays, scaled to fit */
 body.mobile.mini:not(.pip) .mp::before,body.mobile.mini:not(.pip) .mp-top,body.mobile.mini:not(.pip) .mp-bottom,body.mobile.mini:not(.pip) .mp-caption,body.mobile.mini:not(.pip) .mp-mini,body.mobile.mini:not(.pip) .mp-flash,body.mobile.mini:not(.pip) .mp-skip,body.mobile.mini:not(.pip) .mp-play,body.mobile.mini:not(.pip) .msg,body.mobile.mini:not(.pip) .subov{display:none!important}
 body.mobile.mini:not(.pip) .mp-spinner{width:22px;height:22px;border-width:3px}

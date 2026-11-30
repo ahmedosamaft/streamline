@@ -97,12 +97,9 @@ describe('Platform profiles', () => {
 
   test('capabilities differ per platform the way the UI relies on', () => {
     const { desktop, tv, mobile } = platform().PROFILES;
-    assert.deepEqual([desktop.dpadNavigation, tv.dpadNavigation, mobile.dpadNavigation], [false, true, false]);
-    assert.deepEqual([desktop.onScreenKeyboard, tv.onScreenKeyboard, mobile.onScreenKeyboard], [false, true, false]);
     assert.deepEqual([desktop.dialogPresentation, tv.dialogPresentation, mobile.dialogPresentation], ['modal', 'modal', 'page']);
     assert.deepEqual([desktop.lockLandscapeInFullscreen, tv.lockLandscapeInFullscreen, mobile.lockLandscapeInFullscreen], [false, false, true]);
     assert.equal(mobile.nativeVideoControls, false);
-    assert.equal(tv.nativeFullscreen, false);
   });
 
   test('mobile keeps the hero meta line short', () => {

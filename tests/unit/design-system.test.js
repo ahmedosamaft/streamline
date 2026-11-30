@@ -1,0 +1,317 @@
+'use strict';
+/* Design system pure logic: theme registry + legacy-key migration (js/theme.js), the UI kit helpers (js/ui-kit.js) and the
+ * rendering profile switch (Platform.fx in js/platform.js). Also keeps tokens.css, the theme registry and index.html in sync. */
+
+const { test, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { loadScripts, memoryStorage, ROOT } = require('../helpers/load-script');
+
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const Theme = require(path.join(ROOT, 'js/theme.js'));
+const UI = require(path.join(ROOT, 'js/ui-kit.js'));
+
+describe('Theme registry', () => {
+  test('every theme has a unique key, a name, three gradient stops and swatch colours', () => {
+    const keys = Theme.list.map((t) => t.key);
+    assert.equal(new Set(keys).size, keys.length);
+    for (const t of Theme.list) {
+      assert.ok(t.name && /^[A-Z]/.test(t.name), `${t.key} has a display name`);
+      assert.equal(t.g.length, 3, `${t.key} gradient`);
+      for (const c of [...t.g, t.bg, t.surf]) assert.match(c, /^#[0-9A-F]{6}$/i, `${t.key} colour ${c}`);
+    }
+    assert.equal(Theme.list.filter((t) => t.light).length, 1, 'exactly one light theme');
+  });
+
+  test('themes are named after the product, not after other products', () => {
+    const names = Theme.list.map((t) => t.name.toLowerCase());
+    for (const banned of ['youtube', 'netflix', 'twitch', 'spotify', 'ocean', 'yt']) assert.equal(names.some((n) => n.includes(banned)), false, banned);
+    assert.equal(Theme.defaultKey, 'ember');
+  });
+
+  test('keys stored by earlier versions resolve to the closest current theme', () => {
+    assert.deepEqual(
+      Object.fromEntries(['yt-dark', 'yt-light', 'netflix', 'twitch', 'spotify', 'ocean'].map((k) => [k, Theme.resolve(k)])),
+      { 'yt-dark': 'ember', 'yt-light': 'daylight', netflix: 'noir', twitch: 'orchid', spotify: 'jade', ocean: 'tide' }
+    );
+    for (const target of Object.values(Theme.legacy)) assert.ok(Theme.get(target), `${target} exists`);
+  });
+
+  test('current keys resolve to themselves; anything else, including prototype names, resolves to nothing', () => {
+    for (const t of Theme.list) assert.equal(Theme.resolve(t.key), t.key);
+    for (const bad of ['', 'nope', null, undefined, 5, {}, 'constructor', '__proto__', 'toString', 'hasOwnProperty']) assert.equal(Theme.resolve(bad), null, String(bad));
+  });
+
+  test('tokens.css declares exactly the registered themes', () => {
+    const css = read('styles/tokens.css');
+    const declared = [...css.matchAll(/\[data-theme="([a-z-]+)"\]/g)].map((m) => m[1]);
+    assert.deepEqual([...new Set(declared)].sort(), Theme.list.map((t) => t.key).sort());
+  });
+});
+
+describe('Theme at startup (browser-like environment)', () => {
+  const boot = ({ stored, search = '', light = false } = {}) => {
+    const localStorage = memoryStorage();
+    if (stored !== undefined) localStorage.setItem('theme', stored);
+    const dataset = {};
+    const meta = { content: '', setAttribute(k, v) { if (k === 'content') this.content = v; } };
+    const win = loadScripts(['js/theme.js'], {
+      localStorage,
+      location: { search },
+      matchMedia: () => ({ matches: light }),
+      document: { documentElement: { dataset }, querySelector: () => meta, getElementById: () => null, createElement: () => ({}) }
+    });
+    return { Theme: win.Theme, dataset, meta, localStorage };
+  };
+
+  test('first run follows the OS colour scheme', () => {
+    assert.equal(boot().dataset.theme, 'ember');
+    assert.equal(boot({ light: true }).dataset.theme, 'daylight');
+  });
+
+  test('a stored legacy key is migrated and written back under the new key (JSON or bare string)', () => {
+    const a = boot({ stored: JSON.stringify('netflix') });
+    assert.equal(a.dataset.theme, 'noir');
+    assert.equal(JSON.parse(a.localStorage.getItem('theme')), 'noir');
+    assert.equal(boot({ stored: 'twitch' }).dataset.theme, 'orchid');
+  });
+
+  test('an unknown stored value falls back to the OS-based default', () => {
+    assert.equal(boot({ stored: JSON.stringify('mystery') }).dataset.theme, 'ember');
+  });
+
+  test('?theme= overrides what is stored, and the browser theme-color follows the applied theme', () => {
+    const b = boot({ stored: JSON.stringify('noir'), search: '?theme=jade' });
+    assert.equal(b.dataset.theme, 'jade');
+    assert.equal(b.meta.content, '#071310');
+    assert.equal(boot({ stored: JSON.stringify('noir'), search: '?theme=bogus' }).dataset.theme, 'noir');
+  });
+
+  test('apply() rejects junk and survives storage that throws', () => {
+    const win = loadScripts(['js/theme.js'], { localStorage: { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); } }, location: { search: '' } });
+    assert.equal(win.Theme.apply('???'), 'ember');
+    assert.equal(win.Theme.apply('tide'), 'tide');
+  });
+});
+
+describe('UI kit text helpers', () => {
+  test('hue is stable, case/space-insensitive and within the colour wheel', () => {
+    assert.equal(UI.hue('The Last Horizon'), UI.hue('  the last horizon '));
+    for (const n of ['a', 'ظل القمر', '', null, undefined, 'x'.repeat(500)]) { const h = UI.hue(n); assert.ok(h >= 0 && h < 360 && Number.isInteger(h), String(n)); }
+    assert.notEqual(UI.hue('Alpha'), UI.hue('Omega'));
+  });
+
+  test('dir follows the first letter, ignoring digits, punctuation and brackets', () => {
+    const cases = [['The Last Horizon', 'ltr'], ['ظل القمر', 'rtl'], ['(2024) ليلة', 'rtl'], ['123 ظل', 'rtl'], ['Ahlan | أهلا', 'ltr'], ['שלום', 'rtl'], ['', 'ltr'], [null, 'ltr'], ['2024', 'ltr'], ['—  — ', 'ltr']];
+    for (const [text, want] of cases) assert.equal(UI.dir(text), want, JSON.stringify(text));
+  });
+
+  test('initials: acronyms stay whole, articles are skipped, Arabic uses the first letters without "ال"', () => {
+    assert.equal(UI.initials('The Last Horizon'), 'LH');
+    assert.equal(UI.initials('MBC 1'), 'MBC');
+    assert.equal(UI.initials('Up'), 'Up');
+    assert.equal(UI.initials('ظل القمر'), 'ظق');
+    assert.equal(UI.initials('Midnight   in    Cairo'), 'MC');
+    assert.equal(UI.initials('Supercalifragilistic'), 'S');
+    for (const empty of ['', '   ', '...', null, undefined]) assert.equal(UI.initials(empty), '?', JSON.stringify(empty));
+  });
+
+  test('esc neutralises markup and tolerates null', () => {
+    assert.equal(UI.esc('<img src=x onerror="a()">&\''), '&lt;img src=x onerror=&quot;a()&quot;&gt;&amp;&#39;');
+    assert.equal(UI.esc(null), '');
+    assert.equal(UI.esc(0), '0');
+  });
+
+  test('ratingValue shows one decimal for real ratings and nothing otherwise', () => {
+    assert.deepEqual(['7.3', '7', 7.25, ' 8.0 '].map(UI.ratingValue), ['7.3', '7.0', '7.3', '8.0']);
+    for (const none of ['', '0', 0, 'abc', null, undefined, '-1']) assert.equal(UI.ratingValue(none), '', String(none));
+  });
+});
+
+describe('UI kit badges', () => {
+  const NOW = Date.UTC(2026, 5, 1);
+  const secs = (daysAgo) => NOW / 1000 - daysAgo * 86400;
+
+  test('4K is detected as a word, in the name or the group, never inside another word', () => {
+    for (const t of ['Movie 4K', 'Movie UHD', 'Movie 2160p', '4K | Premieres', 'movie (4k)']) assert.equal(UI.flags({ name: t }, NOW).k4, true, t);
+    assert.equal(UI.flags({ name: 'x', group: '4K | Premieres' }, NOW).k4, true);
+    for (const t of ['4Kids Club', 'Super4K', 'Room 14K', 'Plain']) assert.equal(UI.flags({ name: t }, NOW).k4, false, t);
+  });
+
+  test('NEW needs a recent provider timestamp (3 weeks), never a future or missing one', () => {
+    assert.equal(UI.flags({ added: secs(3) }, NOW).isNew, true);
+    assert.equal(UI.flags({ added: secs(20) }, NOW).isNew, true);
+    assert.equal(UI.flags({ added: secs(22) }, NOW).isNew, false);
+    assert.equal(UI.flags({ added: secs(-5) }, NOW).isNew, false);
+    assert.equal(UI.flags({}, NOW).isNew, false);
+    assert.equal(UI.flags(null, NOW).isNew, false);
+  });
+
+  test('badges are for movies and series only', () => {
+    assert.match(UI.badgesHtml({ kind: 'vod', name: 'X 4K', added: secs(1) }, NOW), /bdg new.*bdg k4/);
+    assert.equal(UI.badgesHtml({ kind: 'vod', name: 'Plain' }, NOW), '');
+    assert.equal(UI.badgesHtml({ kind: 'live', name: 'CH 4K' }, NOW), '');
+    assert.equal(UI.badgesHtml({ kind: 'episode', name: 'S01 4K' }, NOW), '');
+    assert.equal(UI.badgesHtml(null, NOW), '');
+  });
+});
+
+describe('UI kit markup builders', () => {
+  test('state() escapes text, keeps action markup, and the root keeps .empty for D-pad focus', () => {
+    const html = UI.state({ icon: 'search', title: '<b>x</b>', text: 'a & b', actions: ['<button class="pill" data-jump="vod">Go</button>'], tone: 'error' });
+    assert.match(html, /^<div class="empty state error">/);
+    assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
+    assert.match(html, /a &amp; b/);
+    assert.match(html, /<button class="pill" data-jump="vod">Go<\/button>/);
+    assert.match(html, /href="#i-search"/);
+  });
+
+  test('state() can draw the animated brand streamlines instead of an icon', () => {
+    const html = UI.state({ art: 'streams', title: 'Welcome' });
+    assert.equal((html.match(/<rect /g) || []).length, 7);
+    assert.equal(html.includes('state-text'), false);
+    assert.equal(html.includes('state-actions'), false);
+  });
+
+  test('the streamline mark has seven bars growing to a tip, each with a stagger index', () => {
+    const svg = UI.streams('big');
+    const widths = [...svg.matchAll(/width="(\d+)" height="30"/g)].map((m) => Number(m[1]));
+    assert.deepEqual(widths, [76, 148, 220, 262, 220, 148, 76]);
+    assert.deepEqual([...svg.matchAll(/--i:(\d)/g)].map((m) => Number(m[1])), [0, 1, 2, 3, 4, 5, 6]);
+    assert.match(svg, /class="streams big"/);
+  });
+
+  test('skeletons announce themselves to screen readers and match the layout they stand for', () => {
+    assert.match(UI.skeleton('home', 'Loading <movies>'), /role="status"><span class="sr">Loading &lt;movies&gt;<\/span>/);
+    assert.equal((UI.skeleton('grid').match(/sk-card/g) || []).length, 14);
+    assert.ok(UI.skeleton('home').includes('sk-hero'));
+    assert.equal(UI.skeleton('live').includes('sk-hero'), false);
+    assert.ok(UI.skeleton('live').includes('sk-card wide'));
+    assert.equal((UI.skeleton('list').match(/sk-line/g) || []).length, 7);
+  });
+});
+
+describe('Platform.fx (visual effects profile)', () => {
+  const desktopUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const webosUA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.129 Safari/537.36 WebAppManager';
+  const boot = ({ ua = desktopUA, memory, cores, search = '', stored } = {}) => {
+    const localStorage = memoryStorage();
+    if (stored !== undefined) localStorage.setItem('fx', JSON.stringify(stored));
+    const toggles = [];
+    const body = { classList: { toggle: (name, on) => toggles.push([name, on]) } };
+    const win = loadScripts(['js/events.js', 'js/platform.js'], {
+      navigator: { userAgent: ua, deviceMemory: memory, hardwareConcurrency: cores },
+      location: { search },
+      localStorage,
+      document: { body, getElementById: () => null, createElement: () => ({}) }
+    });
+    return { win, fx: win.Platform.fx, toggles, localStorage };
+  };
+
+  test('auto: TVs, small-memory and few-core devices get lite; capable machines get full', () => {
+    assert.equal(boot({ ua: webosUA, memory: 8, cores: 8 }).fx.lite, true);
+    assert.equal(boot({ memory: 2, cores: 8 }).fx.lite, true);
+    assert.equal(boot({ memory: 8, cores: 4 }).fx.lite, true);
+    assert.equal(boot({ memory: 8, cores: 8 }).fx.lite, false);
+    assert.equal(boot({}).fx.lite, false, 'unknown hardware is treated as capable');
+  });
+
+  test('the user choice beats auto detection, and ?lite= beats the user choice', () => {
+    assert.equal(boot({ ua: webosUA, stored: 'full' }).fx.lite, false);
+    assert.equal(boot({ memory: 1, stored: 'full' }).fx.lite, false);
+    assert.equal(boot({ memory: 8, cores: 8, stored: 'lite' }).fx.lite, true);
+    assert.equal(boot({ memory: 8, cores: 8, stored: 'full', search: '?lite=1' }).fx.lite, true);
+    assert.equal(boot({ ua: webosUA, stored: 'lite', search: '?lite=0' }).fx.lite, false);
+  });
+
+  test('wantsLite is a pure function of its inputs', () => {
+    const { wantsLite } = boot().fx;
+    assert.equal(wantsLite({ mode: 'auto', profileId: 'tv' }), true);
+    assert.equal(wantsLite({ mode: 'auto', profileId: 'mobile', memory: 4, cores: 8 }), false);
+    assert.equal(wantsLite({ mode: 'lite', profileId: 'desktop' }), true);
+    assert.equal(wantsLite({ mode: 'full', profileId: 'tv', memory: 1 }), false);
+    assert.equal(wantsLite({ query: '1', mode: 'full' }), true);
+    assert.equal(wantsLite({ query: '0', mode: 'lite' }), false);
+    assert.equal(wantsLite(), false);
+  });
+
+  test('the fx-lite class is applied to <body> at startup and whenever the mode changes', () => {
+    const { fx, toggles, win } = boot({ memory: 8, cores: 8 });
+    assert.deepEqual(toggles.at(-1), ['fx-lite', false]);
+    const events = [];
+    win.Events.on('fx:change', (e) => events.push(e));
+    fx.set('lite');
+    assert.deepEqual(toggles.at(-1), ['fx-lite', true]);
+    assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ mode: 'lite', lite: true }]);
+    fx.set('full');
+    assert.deepEqual(toggles.at(-1), ['fx-lite', false]);
+  });
+
+  test('the choice is remembered; junk and unknown modes are ignored; broken storage does not throw', () => {
+    const { fx, localStorage } = boot();
+    fx.set('lite');
+    assert.equal(JSON.parse(localStorage.getItem('fx')), 'lite');
+    fx.set('turbo');
+    assert.equal(fx.mode, 'lite');
+    assert.equal(boot({ stored: 'turbo' }).fx.mode, 'auto');
+    const win = loadScripts(['js/platform.js'], { localStorage: { getItem() { throw new Error('x'); }, setItem() { throw new Error('y'); } } });
+    assert.equal(win.Platform.fx.mode, 'auto');
+    assert.doesNotThrow(() => win.Platform.fx.set('lite'));
+  });
+});
+
+describe('Stylesheets and markup stay consistent', () => {
+  const css = ['tokens', 'app', 'player', 'mobile'].map((n) => [n, read(`styles/${n}.css`)]);
+  const all = css.map(([, text]) => text).join('\n');
+
+  test('every var(--x) without a fallback is defined by a stylesheet, or set by the scripts that own it', () => {
+    const SET_BY_SCRIPTS = new Set(['h', 'p', 'i', 'a', 'a2', 'b', 's', 'sub-bg', 'sub-fg', 'sub-sz', 'sub-shadow']);
+    const defined = new Set([...all.matchAll(/(?:^|[{;\s])--([a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+    const used = [...all.matchAll(/var\(--([a-z0-9-]+)\s*(,)?/g)].filter((m) => !m[2]).map((m) => m[1]);
+    const missing = [...new Set(used)].filter((n) => !defined.has(n) && !SET_BY_SCRIPTS.has(n));
+    assert.deepEqual(missing, [], `undefined custom properties: ${missing.join(', ')}`);
+  });
+
+  test('no stylesheet hard-codes a competitor-style red/black palette for text or surfaces', () => {
+    assert.equal(/#ff0000|#e50914|#0f0f0f/i.test(all), false);
+  });
+
+  test('stylesheets are linked tokens-first and mobile-last, and the theme/ui scripts load in the head', () => {
+    const html = read('index.html');
+    const order = ['tokens', 'app', 'player', 'mobile'].map((n) => html.indexOf(`styles/${n}.css`));
+    assert.ok(order.every((i) => i > 0), 'all four stylesheets are linked');
+    assert.deepEqual([...order].sort((a, b) => a - b), order, 'tokens < app < player < mobile');
+    const head = html.slice(0, html.indexOf('</head>'));
+    assert.ok(head.includes('js/theme.js') && head.includes('js/ui-kit.js'));
+    assert.ok(head.indexOf('js/theme.js') > head.indexOf('styles/mobile.css'), 'theme.js runs after the CSS is linked, before first paint');
+  });
+
+  test('every selector in mobile.css is scoped to body.mobile (plus the one default-hidden page bar)', () => {
+    // Brace-aware: @media blocks are searched, @keyframes bodies are skipped.
+    const selectorsOf = (text) => {
+      const found = [];
+      let i = 0;
+      while (i < text.length) {
+        const open = text.indexOf('{', i);
+        if (open < 0) break;
+        const header = text.slice(i, open).trim();
+        let depth = 1, j = open + 1;
+        while (j < text.length && depth) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
+        const body = text.slice(open + 1, j - 1);
+        if (header.startsWith('@media') || header.startsWith('@supports')) found.push(...selectorsOf(body));
+        else if (!header.startsWith('@')) found.push(...header.split(',').map((s) => s.trim()).filter(Boolean));
+        i = j;
+      }
+      return found;
+    };
+    const selectors = selectorsOf(read('styles/mobile.css').replace(/\/\*[\s\S]*?\*\//g, ''));
+    assert.ok(selectors.length > 100, `parsed ${selectors.length} selectors`);
+    assert.deepEqual(selectors.filter((s) => !s.startsWith('body.mobile') && s !== '.page-bar'), []);
+  });
+
+  test('the TV profile is the only place that sets the 28px body size', () => {
+    const tv = read('styles/tokens.css').match(/body\.tv-mode\{[\s\S]*?\}/)[0];
+    assert.match(tv, /--t-body:28px/);
+  });
+});

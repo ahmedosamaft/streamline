@@ -17,10 +17,7 @@
   const PROFILES={
     desktop:{
       id:'desktop',
-      dpadNavigation:false,      // mouse/keyboard; user may still opt in to TV mode
-      onScreenKeyboard:false,
       dialogPresentation:'modal',
-      nativeFullscreen:true,
       lockLandscapeInFullscreen:false,
       nativeVideoControls:true,  // the browser's own <video> controls (unless TV mode is on)
       fullscreenBar:true,        // the app's remote-friendly fullscreen bar (js/app.js showFsCtrlBar)
@@ -29,10 +26,7 @@
     },
     tv:{
       id:'tv',
-      dpadNavigation:true,
-      onScreenKeyboard:true,
       dialogPresentation:'modal',
-      nativeFullscreen:false,
       lockLandscapeInFullscreen:false,
       nativeVideoControls:true,  // shown only when TV mode is switched off; otherwise the app draws remote-friendly controls
       fullscreenBar:true,
@@ -41,10 +35,7 @@
     },
     mobile:{
       id:'mobile',
-      dpadNavigation:false,
-      onScreenKeyboard:false,    // the OS soft keyboard is used
       dialogPresentation:'page', // dialogs become full-screen pages with a back button
-      nativeFullscreen:true,
       lockLandscapeInFullscreen:true,
       nativeVideoControls:false, // touch controls are drawn inside the video frame (js/mobile-player.js)
       fullscreenBar:false,
