@@ -94,7 +94,7 @@ suite('settings', {}, ({ t, profile }) => {
     assert.equal(await storedTheme(app), pick);
   });
 
-  t('an unknown stored theme falls back to a real one', { open: { storage: { theme: 'no-such-theme' } }, test: { todo: 'js/app.js applyTheme(): the stored key is used as is, so an unknown value leaves the page unthemed' } }, async (app) => {
+  t('an unknown stored theme falls back to a real one', { open: { storage: { theme: 'no-such-theme' } } }, async (app) => {
     const known = (await swatches(app)).map((s) => s.key);
     assert.ok(known.includes(await theme(app)), `theme "${await theme(app)}" is not one of ${known.join(', ')}`);
   });

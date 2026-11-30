@@ -162,21 +162,54 @@ const ANCHORS = {
   ]
 };
 
+// Opt-in (createCatalog({ hostile: true })): categories and movies that break naive rendering, escaping and lookups.
+// The movies take vod indices 17+ in every size (right after the anchors above).
+const HOSTILE_CATEGORIES = [
+  { id: 91, name: '__proto__', w: 0, lang: 'en' },
+  { id: 92, name: 'constructor', w: 0, lang: 'en' },
+  { id: 93, name: 'Favorites', w: 0, lang: 'en' },
+  { id: 94, name: '<b>Bold</b> & "quoted" <i>category</i>', w: 0, lang: 'en' },
+  { id: 95, name: 'Z'.repeat(300), w: 0, lang: 'en' },
+  { id: 96, name: '', w: 0, lang: 'en' }
+];
+const HOSTILE_VOD = [
+  { name: '<img src=x onerror="window.__xss=1">', cat: 3, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: HTML in the title' },
+  { name: '"><script>window.__xss=2</script>', cat: 3, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: script tag in the title' },
+  { name: "'); window.__xss=3; ('", cat: 3, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: quotes that break out of a JS string' },
+  { name: '&lt;b&gt;Fish &amp; Chips&lt;/b&gt; &#x1F525; &nbsp;', cat: 3, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: HTML entities that must stay literal' },
+  { name: 'W'.repeat(300), cat: 4, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: 300 characters without a space' },
+  { name: `5000 characters ${'long title '.repeat(450)}`.slice(0, 5000), cat: 4, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: 5000 character title' },
+  { name: '👨‍👩‍👧‍👦 Family Night 🏳️‍🌈 👍🏽', cat: 5, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: ZWJ emoji sequences' },
+  { name: '\u202eevil gnirts\u202c RLO', cat: 5, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: bidi override characters' },
+  { name: 'Z\u0335\u0321\u0353a\u0337\u0300l\u0338\u030fg\u0336\u0301o\u0335 text', cat: 5, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: stacked combining marks' },
+  { name: 'Tab\there\nNewline\u0000Null\u0007Bell', cat: 6, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: control characters' },
+  { name: 'Lone\ud800Surrogate Title', cat: 6, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: lone surrogate (encodeURIComponent throws on it)' },
+  { name: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ — تشكيل كامل', cat: 1, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: Arabic with full diacritics' },
+  { name: '   ', cat: 6, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: whitespace-only name' },
+  { name: 'constructor', cat: 92, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: title and category named like Object.prototype members' },
+  { name: '__proto__', cat: 91, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: __proto__ as title and category' },
+  { name: 'Movie in the Favorites category', cat: 93, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: provider category named like the special Favorites chip' },
+  { name: 'Movie in a category with markup', cat: 94, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: category name with HTML' },
+  { name: 'Movie in a 300 character category', cat: 95, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: very long category name' },
+  { name: 'Movie in an unnamed category', cat: 96, year: '2020', rating: '5.0', ext: 'mp4', note: 'hostile: empty category name' }
+];
+
 function cumulative(list) {
   let total = 0;
   const cum = list.map((c) => (total += c.w));
   return { cum, total };
 }
 
-function createCatalog({ size = 'default', seed = 1337, counts } = {}) {
+function createCatalog({ size = 'default', seed = 1337, counts, hostile = false } = {}) {
   const dims = counts || SIZES[size];
   if (!dims) throw new Error(`Unknown mock size "${size}" (use ${Object.keys(SIZES).join(', ')})`);
   const sd = (Number(seed) >>> 0) || 1;
   const cats = {
-    vod: CATEGORIES.vod,
+    vod: hostile ? CATEGORIES.vod.concat(HOSTILE_CATEGORIES) : CATEGORIES.vod,
     series: CATEGORIES.series,
     live: CATEGORIES.live
   };
+  const anchors = hostile ? { ...ANCHORS, vod: ANCHORS.vod.concat(HOSTILE_VOD) } : ANCHORS;
   const weights = { vod: cumulative(cats.vod), series: cumulative(cats.series), live: cumulative(cats.live) };
 
   const idOf = (kind, i) => ID_BASE[kind] + i;
@@ -282,7 +315,7 @@ function createCatalog({ size = 'default', seed = 1337, counts } = {}) {
   // ---- images ----
   function imageClass(kind, id) {
     const i = indexOf(kind, id);
-    const anchor = i >= 0 ? (ANCHORS[kind] || [])[i] : null;
+    const anchor = i >= 0 ? (anchors[kind] || [])[i] : null;
     if (anchor) return anchor.poster || 'ok';
     const h = hash32(sd, KIND.img, Number(id)) % 1000;
     if (h < 15) return 'missing';
@@ -302,7 +335,7 @@ function createCatalog({ size = 'default', seed = 1337, counts } = {}) {
   // ---- items ----
   function baseFor(kind, i) {
     const r = makeRng(sd, KIND[kind], i);
-    const anchor = ANCHORS[kind][i] || null;
+    const anchor = anchors[kind][i] || null;
     const cat = anchor ? cats[kind].find((c) => c.id === anchor.cat) : pickCategory(kind, r);
     return { r, anchor, cat };
   }
@@ -562,9 +595,9 @@ function createCatalog({ size = 'default', seed = 1337, counts } = {}) {
   }
 
   const known = {
-    vod: ANCHORS.vod.map((a, i) => ({ index: i, id: idOf('vod', i), name: a.name, category: cats.vod.find((c) => c.id === a.cat).name, ext: a.ext, note: a.note })),
-    series: ANCHORS.series.map((a, i) => ({ index: i, id: idOf('series', i), name: a.name, category: cats.series.find((c) => c.id === a.cat).name, seasons: a.seasons, episodesPerSeason: a.eps, note: a.note })),
-    live: ANCHORS.live.map((a, i) => ({ index: i, id: idOf('live', i), name: a.name, category: cats.live.find((c) => c.id === a.cat).name }))
+    vod: anchors.vod.map((a, i) => ({ index: i, id: idOf('vod', i), name: a.name, category: cats.vod.find((c) => c.id === a.cat).name, ext: a.ext, note: a.note })),
+    series: anchors.series.map((a, i) => ({ index: i, id: idOf('series', i), name: a.name, category: cats.series.find((c) => c.id === a.cat).name, seasons: a.seasons, episodesPerSeason: a.eps, note: a.note })),
+    live: anchors.live.map((a, i) => ({ index: i, id: idOf('live', i), name: a.name, category: cats.live.find((c) => c.id === a.cat).name }))
   };
 
   return {
@@ -588,4 +621,4 @@ function createCatalog({ size = 'default', seed = 1337, counts } = {}) {
   };
 }
 
-module.exports = { createCatalog, SIZES, ANCHORS, CATEGORIES, hash32, mulberry32, makeRng, TIME_BASE };
+module.exports = { createCatalog, SIZES, ANCHORS, CATEGORIES, HOSTILE_VOD, HOSTILE_CATEGORIES, hash32, mulberry32, makeRng, TIME_BASE };

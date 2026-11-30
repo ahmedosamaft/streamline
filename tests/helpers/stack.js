@@ -166,6 +166,8 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
     setFaults: (rules) => mock.faults.configure(rules),
     resetFaults: () => mock.faults.reset(),
     stats: () => ({ ...mock.stats, log: mock.stats.log.slice() }),
+    /** Provider API and playlist requests still being served; media and images do not count. */
+    pending: () => mock.pending(),
     resetStats: async () => { await fetch(`${mockUrl}/__mock/stats`, { method: 'POST' }); },
     setConfig: (patch) => Object.assign(mock.config, patch),
     /** Back to a healthy provider: no faults, fresh counters, default config. */

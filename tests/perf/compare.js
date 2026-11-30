@@ -23,7 +23,7 @@ const load = (f) => {
 const A = load(files[0]);
 const B = load(files[1]);
 
-console.log(`A: ${A.label} (${A.branch || '?'}@${A.commit || '?'}${A.dirty ? '+dirty' : ''})   B: ${B.label} (${B.branch || '?'}@${B.commit || '?'}${B.dirty ? '+dirty' : ''})`);
+console.log(`A: ${A.label} (${A.branch || '?'}@${A.commit || '?'}${A.dirty ? '+dirty' : ''}${A.note ? `, ${A.note}` : ''})   B: ${B.label} (${B.branch || '?'}@${B.commit || '?'}${B.dirty ? '+dirty' : ''}${B.note ? `, ${B.note}` : ''})`);
 console.log(`chrome ${A.chrome} / ${B.chrome}, runs ${A.runs} / ${B.runs}\n`);
 
 const rows = compareReports(A, B, { all }).filter((r) => !cellArg || r.cell.startsWith(cellArg));
