@@ -10,7 +10,7 @@ Prerequisites, commands and outputs for every target, deploying to a real LG TV,
 |---|---|---|
 | Browser / LAN TV browser | `npm.cmd run tv-server` (same-origin LAN server; `npm.cmd run tv-server:companion` adds `--allow-cross-site` for the TV Companion Proxy) | `http://localhost:8787` (also `http://<pc-ip>:8787`) |
 | Windows dev | `npm.cmd start` | Electron window |
-| Windows installer | `npm.cmd run dist` (or `node node_modules\electron-builder\cli.js --win`) | `dist\Streamline Setup <version>.exe`, `dist\Streamline <version>.exe` (portable), `dist\win-unpacked\` |
+| Windows installer | `npm.cmd run dist` (or `node node_modules\electron-builder\cli.js --win`) | `dist\Streamline Setup <version>.exe`, `dist\Streamline <version>.exe` (portable), `dist\win-unpacked\`; check it with `node tests\robust\run.js --file electron-packaged` ([section 5](#5-windows-electron)) |
 | LG webOS | `npm.cmd run build:lg` (`node build-lg-tv.js`) | `dist\lg-webos\`, `dist\com.streamline.iptv_<version>_all.ipk` |
 | Android web layer | `npm.cmd run android:sync` (`node build-android.js`; `--no-sync` stages only) | `www\`, `android\app\src\main\assets\public` |
 | Android APK | `cd android; .\gradlew.bat assembleDebug --no-daemon` | `android\app\build\outputs\apk\debug\app-debug.apk` |
@@ -21,7 +21,7 @@ Prerequisites, commands and outputs for every target, deploying to a real LG TV,
 |---|---|---|
 | everything | Node 22 or newer, `npm.cmd install` | Capacitor CLI requires Node >= 22 (this machine has 26.13.1). `package.json` has no `engines` field |
 | browser, LAN | nothing else; real Google Chrome for testing | the VS Code Simple Browser, Firefox and Safari cannot play Matroska |
-| Windows | `electron` and `electron-builder` (devDependencies, both `latest`) | first build downloads Electron and NSIS tooling (needs internet); no code signing is configured, so SmartScreen may warn. macOS and Linux packages must be built on those systems (`package.json` has `mac`/`linux` targets) |
+| Windows | `electron` and `electron-builder` (devDependencies, both `latest`: 45.5.0 and 26.18.0 when the package was last verified) | the first build downloads Electron and the NSIS tooling (needs internet; later builds run from the tool caches, see section 5); no code signing is configured, so SmartScreen may warn. macOS and Linux packages must be built on those systems (`package.json` has `mac`/`linux` targets) |
 | LG webOS | webOS CLI: `npm.cmd install -g @webos-tools/cli` (3.2.6 here) | gives `ares-package`, `ares-install`, `ares-launch`, `ares-inspect`, `ares-setup-device`, `ares-novacom`, `ares-device`. Without it `build-lg-tv.js` falls back to a built-in packager. Also: the **Developer Mode** app on the TV (needs a free LG developer account) and the TV and PC on one network |
 | Android | **JDK 21**, Android SDK **Platform 36** (`platforms;android-36`), **build-tools 36.0.0**, platform-tools | the generated project compiles for Java 21 (`android/app/capacitor.build.gradle`); AGP 8.13.0 and Gradle 8.14.3 come with the wrapper (downloaded on first build); `minSdk 24`, `compileSdk`/`targetSdk 36`. Android Studio installs all of it and is optional |
 | Android emulator | system image `android-37.0` `google_apis_playstore` `x86_64`, AVD `Medium_Phone_API_37.0` (1080x2400, 420 dpi) | created in Android Studio's Device Manager; Windows hypervisor acceleration (WHPX) must work |
@@ -165,10 +165,36 @@ On a phone: enable USB debugging and run `adb devices` then the same `install -r
 ## 5. Windows (Electron)
 
 ```powershell
-npm.cmd run dist          # electron-builder for the host OS; on Windows: NSIS installer + portable exe (package.json "build")
+npm.cmd run dist                                          # electron-builder for the host OS; on Windows: NSIS installer + portable exe (package.json "build")
+node node_modules\electron-builder\cli.js --win --dir     # only dist\win-unpacked\ (about 25 s): enough to test the package
+node tests\robust\run.js --file electron-packaged         # smoke-test dist\win-unpacked\Streamline.exe (about 30 s, see TESTING.md)
 ```
 
-About 2 to 3 minutes; close a running Streamline first or the installer cannot be overwritten. Output in `dist\`: `Streamline Setup <version>.exe`, `Streamline <version>.exe`, `win-unpacked\Streamline.exe`. `package.json` `build.files` must keep listing `main.js`, `preload.js`, `index.html`, `styles/**/*`, `js/**/*`, `icon.ico` and `package.json` (`styles/` and `js/` were missing once, see commit `127aa10`: the packaged app could not load its scripts and styles); hls.js and mpegts.js ship as production dependencies. Logs: `%APPDATA%\Streamline\logs\streamline.log`.
+Close a running Streamline first or the installer cannot be overwritten. Output in `dist\` (1.2.0, measured on 30 November 2026):
+
+| File | Size | What it is |
+|---|---|---|
+| `Streamline Setup 1.2.0.exe` (+ `.blockmap`) | 122.0 MB | NSIS one-click installer, per user (`%LOCALAPPDATA%\Programs\Streamline`) |
+| `Streamline 1.2.0.exe` | 111.0 MB | portable: unpacks itself into `%TEMP%` on every start, hands its arguments (`--user-data-dir=...`) to the app and removes the files on exit |
+| `win-unpacked\Streamline.exe` | 250 MB (the folder: 73 files, 359 MB) | the unpacked app; its `resources\app.asar` is 1.3 MB |
+
+**Tools and offline builds** (Windows 10.0.26200, Node 26.13.1, `electron` 45.5.0 = Chromium 156, `electron-builder` 26.18.0): a full build takes 2.5 to 3 minutes once the tool caches are warm (`%LOCALAPPDATA%\electron\Cache` holds the Electron zip, `%LOCALAPPDATA%\electron-builder\Cache` NSIS 3.0.4.1, nsis-resources 3.4.1 and 7zip) and then needs no network. It needs no code-signing tool and no symlink privilege either: with no certificate configured electron-builder only says "signing is skipped" and never downloads `winCodeSign`, so there was nothing to work around. It warns "author is missed in the package.json": the version info of `Streamline.exe` then keeps Electron's company name (`GitHub, Inc.`; the installer and the portable exe show none), the product name, version (`1.2.0`) and copyright are right.
+
+**What is inside `app.asar`** (38 files): `main.js`, `preload.js`, `index.html`, `icon.ico`, `package.json`, `js/**` (`js/core/*` included: `main.js` requires `./js/core/redact.js`), `styles/**` and, from `node_modules`, only what the page loads at run time (the `playback-libs` block of `index.html`): `hls.js/dist/hls.min.js` and `mpegts.js/dist/mpegts.js`, with the `package.json` and `LICENSE` of both. The libraries load lazily from `file://` inside the archive (Electron reads asar paths for the renderer too). `build.files` lists the app files plus four negated patterns for `node_modules`: electron-builder adds the production dependencies by itself and (as read in its `fileMatcher`) applies **only the negated patterns** of `files` to them, so a later positive pattern does not bring a file back; the exclusions are written for the files inside a package (`!node_modules/<package>/**`). Without them the package carried the three Capacitor plugin packages with their Android Gradle build folders (Android builds write those into `node_modules`: about 3,800 files in `app.asar.unpacked`, some paths longer than MAX_PATH once installed), and the sources, source maps and unused builds of hls.js and mpegts.js: 24 MB of asar and 5,500 entries instead of 1.3 MB and 46. `package.json` `build.files` must also keep listing `styles/**/*` and `js/**/*` (they were missing once, see commit `127aa10`: the packaged app could not load its scripts and styles). A production dependency that `main.js` itself will need one day goes into the first negated pattern (`!(hls.js|mpegts.js|<it>)`) and into `PACKAGED_MODULES` of `tests/robust/electron-packaged.test.js`.
+
+**Icon.** `icon.ico` has seven PNG frames (16, 24, 32, 48, 64, 128, 256 px; the small ones are the five-bar variant). The first version of the new brand icon had every frame but the 256 px one cropped to a dark corner (the frames were rendered concurrently on one page); `scripts/build-brand.js` renders them one at a time now and `tests/unit/brand-icon.test.js` reads the pixels of every frame. The icon resource of `Streamline.exe`, of the installer and of the portable exe is pixel-for-pixel that 256 px frame (read back through the Windows API).
+
+**What the package test does and does not cover.** `electron-packaged.test.js` launches `dist\win-unpacked\Streamline.exe` with Playwright on a throw-away profile (never `%APPDATA%\Streamline`) against the mock provider: the file check of `app.asar`, the executable's version and icon, the window, the preload bridge, lazy library loading from the archive, login, catalog, search, playback, the log and disk cache without credentials, a relaunch with the provider blocked, a relaunch without IndexedDB, and a clean exit of every process ([TESTING.md](TESTING.md)). It does **not** run the installer: the installer and the real app share the app id `com.streamline.iptv`, so installing a test build replaces (and uninstalling removes) the copy a user has installed. Inspect the installer and the portable exe with 7-Zip instead, which opens both as a 7z archive of the app (the electron-builder cache has `7za.exe`):
+
+```powershell
+$z = (Get-ChildItem "$env:LOCALAPPDATA\electron-builder\Cache\7zip@1.0.0" -Recurse -Filter 7za.exe | Select-Object -First 1).FullName
+& $z l "dist\Streamline Setup 1.2.0.exe"                                   # the file list: Streamline.exe, locales, resources\app.asar, no app.asar.unpacked
+& $z e -o"tests\.cache\pkg-check" -y "dist\Streamline 1.2.0.exe" resources\app.asar; (Get-FileHash tests\.cache\pkg-check\app.asar).Hash   # the same hash as dist\win-unpacked\resources\app.asar
+```
+
+On 30 November the `app.asar` inside the installer and inside the portable exe was byte-identical to the unpacked one, and the portable exe, started by hand with `--user-data-dir` and `--remote-debugging-port` (and `TEMP` pointed into the checkout), opened its window from its unpacked `resources\app.asar` and answered like the unpacked app. The first start of a fresh build takes 15 to 20 seconds (most likely Windows Defender scanning the new 250 MB executable); the next ones 1 to 3.
+
+Logs and the catalog cache live in the user data folder (`%APPDATA%\Streamline\logs\streamline.log`, `catalog-cache.json` with the Xtream password protected by Windows DPAPI); `--user-data-dir=<folder>` moves both.
 
 ## 6. Versioning and tags
 
@@ -222,6 +248,9 @@ Agents do not move tags and never push unless the task says so. Release checklis
 | Android: catalog loads but streams fail | try `"CapacitorHttp": { "enabled": false }` in `capacitor.config.json` and sync again (then CORS/proxy apply) |
 | Electron build fails to overwrite the installer | close the running app; delete `dist\win-unpacked` if locked |
 | Electron: new Electron or builder behaves differently | both are `latest` in `package.json`; check `node_modules\electron\package.json` |
+| `electron-packaged` test: "the package is stale or incomplete" | `dist\` was built from other files than the checkout under test (an edit since the build, or another branch): `npm.cmd run dist` again |
+| `electron-packaged` test: `electron.launch: Timeout` or no window | the app dies before it opens a window, usually because a file the main process requires is missing from `app.asar` (run the test's first case, it names it) or a package it needs was excluded from `node_modules` by `build.files`; start `dist\win-unpacked\Streamline.exe` from a terminal to see the error |
+| the package has thousands of files, an `app.asar.unpacked` folder, or the installer fails on a long path | the negated `node_modules` patterns of `build.files` are gone (section 5): the Capacitor plugin build folders ride along |
 | Login works in the app but streams answer HTML/503, or a second client breaks the first | the IPTV account allows one simultaneous connection: close other players |
 | Port 8787 already in use | another `server.js` is running (`Get-NetTCPConnection -LocalPort 8787`), or use `--port=8799` (or `$env:PORT`) |
 
