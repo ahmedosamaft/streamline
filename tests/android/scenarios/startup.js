@@ -10,6 +10,8 @@
  *   mem         PSS of the app process and of the WebView renderer once the page has settled
  * Options: --runs=5  --settle=5000 (ms to let the page settle before reading) */
 
+const { coldStartRun } = require('../measure');
+
 const pad = (value) => (Number.isFinite(value) ? Math.round(value) : 'n/a');
 
 module.exports = {
@@ -19,35 +21,7 @@ module.exports = {
     const settleMs = Number(args.settle) || 5000;
     const rows = [];
 
-    for (let run = 1; run <= runs; run++) {
-      const system = dev.coldStart();
-      const page = await dev.page({ timeoutMs: 30000 });
-      await dev.sleep(settleMs);
-      const processStart = dev.processStartEpochMs();
-      const web = await dev.webTimings(page);
-      const memory = dev.memory();
-      page.close();
-
-      const sincePid = (offset) => web.origin + offset - processStart;
-      const longTasks = web.tasks.filter((task) => task.start < settleMs);
-      const lastLongTaskEnd = longTasks.reduce((end, task) => Math.max(end, task.start + task.duration), 0);
-      rows.push({
-        run,
-        totalMs: system.totalMs,
-        waitMs: system.waitMs,
-        nativeMs: web.origin - processStart,
-        fpMs: sincePid(web.paint['first-paint']),
-        fcpMs: sincePid(web.paint['first-contentful-paint']),
-        lcpMs: web.lcp ? sincePid(web.lcp.t) : NaN,
-        dclMs: sincePid(web.dcl),
-        settledMs: lastLongTaskEnd ? sincePid(lastLongTaskEnd) : NaN,
-        busyMs: longTasks.reduce((sum, task) => sum + task.duration, 0),
-        cls: Number(web.shifts.reduce((sum, shift) => sum + shift.value, 0).toFixed(3)),
-        appPssMb: memory.app ? memory.app.pssKb / 1024 : NaN,
-        webPssMb: memory.renderer ? memory.renderer.pssKb / 1024 : NaN
-      });
-    }
-
+    for (let run = 1; run <= runs; run++) rows.push({ run, ...(await coldStartRun({ settleMs })) });
     const shown = (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, key === 'cls' ? value : pad(value)]));
     log(table(rows.map(shown)));
     const summary = {};
