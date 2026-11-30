@@ -274,10 +274,10 @@ Method that held up in the sprint: measure the baseline and the head in the same
 
 | Scenario | Checks |
 |---|---|
-| `startup`, `trace`, `launch`, `ab` | cold-start timing, the `Startup` log timeline, the frame timeline (no white flash or blank frame between splash and page), A/B of two APKs |
+| `startup`, `trace`, `launch`, `splash`, `ab` | cold-start timing, the `Startup` log timeline, the frame timeline (no white flash or blank frame between splash and page), the splash waiting for the first paint while every poster fails, A/B of two APKs |
 | `memory`, `huge`, `posters`, `cycles` | meminfo through boot, scrolling, playing and closing; a 58,000-item catalog; 600x900 to 2000x3000 posters; open/close cycles must not grow Activities or WebViews |
 | `http`, `poster-host` | huge JSON through Capacitor HTTP vs `fetch` vs XHR; a title still starts while a poster host never answers |
-| `crash`, `service`, `plugins`, `matrix` | renderer crashes and process death, media notification and foreground service, every Capacitor plugin answers, screens x densities x font scales x orientations x themes |
+| `crash`, `service`, `back`, `plugins`, `matrix` | renderer crashes and process death, media notification and foreground service, the Back chain on the device and Back at the root parking the task, every Capacitor plugin answers, screens x densities x font scales x orientations x themes |
 
 ## Oracles and baselines
 
