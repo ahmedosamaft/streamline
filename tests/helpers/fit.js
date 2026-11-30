@@ -67,7 +67,7 @@ const fit = (app, spec) => app.evaluate(({ container, boxes = [], controls = [],
       if (el.scrollWidth > el.clientWidth + 1) problems.push(`${sel} scrolls sideways (${el.scrollWidth} > ${el.clientWidth})`);
     }
   }
-  const check = (el, sel, focusable) => {
+  const check = (el, focusable) => {
     const r = rect(el);
     const lost = sides(out(cbox, r));
     if (lost) problems.push(`${name(el)} leaves ${container} by ${lost}`);
@@ -89,8 +89,8 @@ const fit = (app, spec) => app.evaluate(({ container, boxes = [], controls = [],
       if (cs.overflowX === 'visible' && el.scrollWidth > el.clientWidth + 1) problems.push(`the label of ${name(el)} spills out of its button (${el.scrollWidth} > ${el.clientWidth})`);
     }
   };
-  for (const sel of controls) for (const el of document.querySelectorAll(sel)) if (shown(el)) check(el, sel, true);
-  for (const sel of texts) for (const el of document.querySelectorAll(sel)) if (shown(el)) check(el, sel, false);
+  for (const sel of controls) for (const el of document.querySelectorAll(sel)) if (shown(el)) check(el, true);
+  for (const sel of texts) for (const el of document.querySelectorAll(sel)) if (shown(el)) check(el, false);
   return problems;
 }, spec);
 

@@ -62,17 +62,19 @@ const worstCase = (app) => app.evaluate((title) => {
   document.getElementById('fsTime').textContent = '02:13:45 / 02:45:00';
 }, LONG_AR);
 
+/** Two animation frames: whatever the last change did to the layout has been drawn. */
+const settle = (app) => app.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
 async function layout(app, which) {
   if (which === 'fullscreen') {
     await app.evaluate(() => { if (!isFullscreen()) setFullscreen(true); });
-    await app.sleep(150);
     await app.press('Up'); // shows the bar on every profile; the video is paused, so it stays
     await app.page.waitForFunction(() => document.getElementById('fsCtrlBar').classList.contains('show'), null, { timeout: 5000 });
   } else {
     await app.evaluate(() => { if (isFullscreen()) exitFullscreenMode(); });
     await app.page.waitForFunction(() => !isFullscreen(), null, { timeout: 5000 });
-    await app.sleep(250);
   }
+  await settle(app);
 }
 
 // What the app itself stores after watching these: a one-line title, a long Arabic one (finished, a favourite), a channel with an
@@ -126,7 +128,7 @@ suite('design-fit', {}, ({ t, profile }) => {
       for (const [w, h] of WINDOWS[profile]) {
         await layout(app, 'inline');
         await app.resize(w, h);
-        await app.sleep(200);
+        await settle(app);
         for (const factor of FACTORS) {
           for (const which of ['fullscreen', 'inline']) {
             await layout(app, which);
@@ -181,7 +183,7 @@ suite('design-fit', {}, ({ t, profile }) => {
     await app.section('history');
     await app.page.waitForFunction(() => document.querySelectorAll('#list .ch').length >= 4);
     await stress(app, { factor: 1.3, roots: ['#list'] });
-    await app.sleep(150);
+    await settle(app);
     if (SHOTS) await app.screenshot('rows-history-wide');
     assertCentred(await fitRows(app), { del: true, profile });
   });
