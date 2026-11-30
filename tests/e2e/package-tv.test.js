@@ -172,6 +172,9 @@ for (const { name, skip } of PACKAGERS) {
       assert.deepEqual([state.profile, state.smartTv, state.bodyTv, state.fatal], ['tv', true, true, false]);
       assert.deepEqual(state.missing, [], 'every script ran and published its global');
       assert.ok(state.counts.every((n) => n > 0), `section counts ${state.counts}`);
+      // the subtitle module (regexes, typed arrays, Arabic text) survives minification
+      const sub = await app.evaluate(() => { const cues = Core.Subtitles.parse('\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>Hi</i> مرحبا\r\n'); return { cues: cues.map((c) => [c.start, c.end, c.text]), shown: Core.Subtitles.activeAt(cues, 1.5), lang: Core.Subtitles.langName('ar') }; });
+      assert.deepEqual(sub, { cues: [[1, 2, 'Hi مرحبا']], shown: ['Hi مرحبا'], lang: 'Arabic' });
       assert.ok((await app.cardCount()) > 0, 'cards are on screen');
       await app.press('Down');
       await app.press('Right');
