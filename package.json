@@ -11,7 +11,7 @@
     "android:sync": "node build-android.js",
     "android:open": "npx cap open android",
     "tv-server": "node server.js",
-    "test": "node --test tests/unit/",
+    "test": "node --test \"tests/unit/**/*.test.js\"",
     "test:e2e": "node tests/e2e/run.js",
     "test:robust": "node tests/robust/run.js",
     "test:perf": "node tests/perf/run.js"
