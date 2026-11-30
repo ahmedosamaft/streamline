@@ -12,7 +12,7 @@ Scripts (`package.json`; use `npm.cmd`, because `npm.ps1` is blocked by the Powe
 | `npm.cmd test` | `node --test "tests/unit/**/*.test.js"` (pure logic, no browser, no network) |
 | `npm.cmd run test:e2e` | `node tests/e2e/run.js` (Playwright on system Chrome, three profiles, mock provider) |
 | `npm.cmd run test:robust` | `node tests/robust/run.js` (faults, storage abuse, hostile and huge catalogs, CPU/heap limits, monkey, leaks, credential leaks) |
-| `npm.cmd run test:perf` | `node tests/perf/run.js --label <name>` (numbers; compare with `tests/perf/compare.js`) |
+| `npm.cmd run test:perf` | `node tests/perf/run.js --label <name> [--images raster]` (numbers; compare with `tests/perf/compare.js`; `tests/perf/forensics/` finds out why a number moved) |
 | `node tests\android\run.js <scenario>` | on-device checks over adb ([docs/ANDROID.md](../../docs/ANDROID.md)) |
 
 Runner flags (e2e, robust): `--profile mobile,tv,desktop --grep text --file part --root dir --size tiny|small|default|huge --headed --verbose --todo --json --list`. `tests/reports/` and `tests/.cache/` are git-ignored: screenshots, perf reports and temp builds go there and are never committed.
@@ -23,7 +23,7 @@ Runner flags (e2e, robust): `--profile mobile,tv,desktop --grep text --file part
 2. **No parallel playback against a real account** (it usually allows one stream). The mock models limits (`maxConnections`) so that "second stream refused" stays testable.
 3. **Accessibility snapshots, `page.content()`, HAR files and screenshots echo input values.** Even with the mock, never paste them anywhere that could later hold real data.
 4. **Stub every external service.** The app calls Stremio's OpenSubtitles v3 and Cinemeta, `rest.opensubtitles.org`, `subs5.strem.io`, Google Translate and provider logo hosts. Route them to local fixtures (`context.route`), or open the app with `isolate: true` (aborts every non-local request); a test must pass with the network cable pulled.
-5. **Local images only** in mock catalogs: the mock serves generated SVG posters.
+5. **Local images only** in mock catalogs: the mock serves generated SVG posters, or with `images: 'raster'` (`--images raster`) PNG bodies on the same URLs. Performance gates use `raster`: an SVG poster is a document of its own that lays out and paints on the main thread and distorts main-thread numbers.
 6. **Deterministic.** Wait for conditions, not time (`app.waitFor`, `waitPlaying`, `R.outcome`); `Math.random` is seeded by the harness (`seedRandom`); fuzzing uses a printed seed (`SL_SEED`); no test depends on the order of other tests.
 7. **A known app bug is `{ todo: 'reason' }`**, never a weakened assertion; when it is fixed the runner lists it under FIXED and the flag goes.
 8. **Every bug fix lands with a test that fails without the fix.** When a fix changes behaviour an old test pinned, change that test in the same commit and say why.
@@ -46,7 +46,8 @@ Use system **Google Chrome** (`chromium.launch({channel:'chrome'})`). The VS Cod
 - Playback media: the mock serves `tests/fixtures/sample.webm` for every movie, episode and channel URL; live HLS/TS behaviour is not covered by it.
 - Faults to cover: 401/403, 503, HTML instead of JSON, empty list, truncated JSON, slow start (> `SUPERVISOR.startMs`), mid-stream stall (> `SUPERVISOR.stallMs`), connection reset, huge catalog, malformed M3U, Arabic and very long titles, missing images (`mock: { hostile: true }` has the odd titles).
 - Unit tests stay free of DOM and network. UMD modules: `require('../../js/core/x.js')`; browser scripts: `loadScripts([...])` from `tests/helpers/load-script.js`. Shared data builders: `tests/unit/core-fixtures.js`.
-- Put timing budgets in robust tests only as generous guards; precise numbers belong to `tests/perf`.
+- Put timing budgets in robust tests only as generous guards; precise numbers belong to `tests/perf` (measure interleaved against a baseline: the host is shared and noisy, boot times vary by about 200 ms).
+- A TV test that opens a dialog belongs in `tests/e2e/player-tvdialogs.test.js` (focus hand-back, key gating); a settings-validation test in `player-settings-guard.test.js`; a server flag or proxy rule in `tests/robust/player-server.test.js`; the Companion flow in `player-companion.test.js`; a design invariant (overflow, clipped ring, placeholders) in `design.test.js`.
 
 ## Output
 

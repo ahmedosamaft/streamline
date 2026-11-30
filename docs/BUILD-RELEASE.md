@@ -8,7 +8,7 @@ Prerequisites, commands and outputs for every target, deploying to a real LG TV,
 
 | Target | Command | Output |
 |---|---|---|
-| Browser / LAN TV browser | `npm.cmd run tv-server` | `http://localhost:8787` (also `http://<pc-ip>:8787`) |
+| Browser / LAN TV browser | `npm.cmd run tv-server` (same-origin LAN server; `npm.cmd run tv-server:companion` adds `--allow-cross-site` for the TV Companion Proxy) | `http://localhost:8787` (also `http://<pc-ip>:8787`) |
 | Windows dev | `npm.cmd start` | Electron window |
 | Windows installer | `npm.cmd run dist` (or `node node_modules\electron-builder\cli.js --win`) | `dist\Streamline Setup <version>.exe`, `dist\Streamline <version>.exe` (portable), `dist\win-unpacked\` |
 | LG webOS | `npm.cmd run build:lg` (`node build-lg-tv.js`) | `dist\lg-webos\`, `dist\com.streamline.iptv_<version>_all.ipk` |
@@ -50,28 +50,30 @@ $sdkmanager = "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat"
 
 ```powershell
 npm.cmd install
-npm.cmd run tv-server              # node server.js: allow-listed static files, /ping, hardened /proxy; PORT env var, default 8787 (0 = a free port)
+npm.cmd run tv-server              # node server.js: allow-listed static files, /ping, hardened /proxy; default port 8787 (--port=0 = a free one)
+npm.cmd run tv-server:companion    # the same with --allow-cross-site: what the TV Companion Proxy setting of the webOS/Android app needs
 npm.cmd start                      # Electron against the working tree (no build step)
 ```
 
-Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODING.md](VIBE-CODING.md) for the profile setup). The server logs its LAN URLs and the active proxy policy; open one in an LG TV's web browser, or enter it in **+ Playlist > TV Companion Proxy** inside the webOS app when the provider needs a custom User-Agent or blocks cross-origin requests. Another port: `$env:PORT = 8799; node server.js`.
+Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODING.md](VIBE-CODING.md) for the profile setup). The server logs its LAN URLs and, one line each, the security settings in force (loopback targets, cross-site callers, extra Host names) and what set them; open a LAN URL in an LG TV's web browser (same origin: no setting needed), or enter it in **+ Playlist > TV Companion Proxy** inside the webOS app when the provider needs a custom User-Agent or blocks cross-origin requests (start `tv-server:companion` for that). Another port: `node server.js --port=8799`.
 
-`server.js` listens on `0.0.0.0` by default (`HOST` changes it). Its `/proxy` is guarded: it always refuses link-local, multicast, reserved and cloud-metadata targets and the server itself, re-checks every redirect and the resolved address, answers 403 to cross-site browsers and unknown Host names, accepts only GET/HEAD/OPTIONS and sends no CORS headers by default. Environment variables (set them in the same PowerShell session):
+`server.js` listens on `0.0.0.0` by default (`--host=127.0.0.1` keeps it on this machine). Its `/proxy` is guarded: it always refuses link-local, multicast, reserved and cloud-metadata targets and the server itself, re-checks every redirect and the resolved address, answers 403 to cross-site browsers and unknown Host names, accepts only GET/HEAD/OPTIONS and sends no CORS headers by default. **Every setting is a command-line flag and an environment variable**; a flag wins over its variable, `--flag=false` turns a switch off, an unknown option is refused (exit code 2, with a "did you mean" hint) and `node server.js --help` lists them. The flags read the same in cmd, PowerShell and a Unix shell, so nobody needs `$env:` syntax:
 
-| Variable | Effect |
-|---|---|
-| `PORT` | listen port (default 8787; `0` picks a free one) |
-| `HOST` | bind address (default `0.0.0.0`) |
-| `PROXY_ALLOW_LOOPBACK=1` | allow targets on `127.0.0.0/8` and `::1` (a mock provider on this PC, or an IPTV server on the same machine) |
-| `PROXY_ALLOW_CROSS_SITE=1` | accept cross-site callers and send `Access-Control-Allow-Origin: *`: **needed by the "TV Companion Proxy" setting of the webOS and Android apps**, which call the server from `file://` or `http://localhost` |
-| `PROXY_ALLOWED_HOSTS=a,b` | more Host names accepted on `/proxy` (a DNS name of this PC that does not end in `.localhost`, `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain`) |
-| `PROXY_TIMEOUT_MS`, `PROXY_MAX_BYTES` | upstream timeout (25000) and buffered-response cap (80 MB) |
+| Flag | Variable | Effect |
+|---|---|---|
+| `--port=N` | `PORT` | listen port (default 8787; `0` picks a free one) |
+| `--host=ADDRESS` | `HOST` | bind address (default `0.0.0.0`) |
+| `--allow-loopback` | `PROXY_ALLOW_LOOPBACK=1` | allow targets on `127.0.0.0/8` and `::1` (a mock provider on this PC, or an IPTV server on the same machine) |
+| `--allow-cross-site` | `PROXY_ALLOW_CROSS_SITE=1` | accept cross-site callers and send `Access-Control-Allow-Origin: *`: **needed by the "TV Companion Proxy" setting of the webOS and Android apps**, which call the server from `file://` or `http://localhost` |
+| `--allowed-hosts=a,b` | `PROXY_ALLOWED_HOSTS=a,b` | more Host names accepted on `/proxy` (a DNS name of this PC that does not end in `.localhost`, `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain`) |
+| (none) | `PROXY_TIMEOUT_MS`, `PROXY_MAX_BYTES` | upstream timeout (25000) and buffered-response cap (80 MB) |
 
 ```powershell
-$env:PROXY_ALLOW_CROSS_SITE = '1'; npm.cmd run tv-server     # the TV Companion Proxy flow
+npm.cmd run tv-server:companion                                    # the TV Companion Proxy flow (node server.js --allow-cross-site)
+node server.js --allow-loopback --allowed-hosts=nas.example.com    # a provider on this PC and one more Host name
 ```
 
-Every setting is also a command-line flag **(sprint/player, `ea66142`; not in integration yet)**: `--port=N`, `--host=ADDRESS`, `--allow-loopback`, `--allow-cross-site`, `--allowed-hosts=a,b`. A flag wins over its variable and reads the same in cmd, PowerShell and a Unix shell, so the Companion flow becomes `node server.js --allow-cross-site` (or `npm.cmd run tv-server -- --allow-cross-site`); `node server.js --help` lists them. An `npm run tv-server:companion` script is planned and does not exist yet. Even guarded, run the server only on a network you trust.
+Even guarded, run the server only on a network you trust. A Companion address typed into the app may omit `http://` and may end in `/proxy`: the app normalises it ([ARCHITECTURE.md](ARCHITECTURE.md) section 7).
 
 ## 3. LG webOS TV
 
@@ -142,7 +144,7 @@ Gradle runs with `org.gradle.jvmargs=-Xmx1536m` (`android/gradle.properties`); `
 & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Only debug-signed APKs are produced by `assembleDebug`, and there is no release keystore in the repo. **(sprint/android)** The `release` build type is shrunk with R8 and resource shrinking (`minifyEnabled true`, `shrinkResources true`, keep rules for the two own plugins) and is unsigned; `node tests\android\release.js [--install] [--inspectable]` builds it, signs it with the **debug** key for a local test and reports the size (details in [ANDROID.md](ANDROID.md#release-build-r8-sprintandroid)). A published APK needs its own keystore, kept outside the repo.
+Only debug-signed APKs are produced by `assembleDebug`, and there is no release keystore in the repo. The `release` build type is shrunk with R8 and resource shrinking (`minifyEnabled true`, `shrinkResources true`, keep rules for the two own plugins) and is unsigned; `node tests\android\release.js [--install] [--inspectable]` builds it, signs it with the **debug** key for a local test and reports the size (details in [ANDROID.md](ANDROID.md#release-build-r8)). A published APK needs its own keystore, kept outside the repo.
 
 ### Emulator and device
 
@@ -181,7 +183,7 @@ The version is **1.2.0** and lives in:
 
 README.md quotes file names with the version; update them when you bump.
 
-**Tag convention.** One tag `vX.Y.Z` per version. While a version is being iterated, **the tag is force-moved to the newest commit of that version** after every commit, not a new tag per commit. The maintainers used `git tag -f -a v1.2.0 -m "Streamline v1.2.0"` (`v1.1.0` is annotated that way; `v1.0.0` and the current `v1.2.0` are lightweight; either works, keep one style). State at the time of writing (`git tag -l`, `git log --decorate`): `v1.0.0` at `70a3f5f` (also `origin/master`), `v1.1.0` at `427a576`, `v1.2.0` at `4e6e3a2` (the in-app mini player commit); later commits (brand, test tooling, the overnight quality sprint) are not under it yet, and the local `origin/master` ref is still `70a3f5f` (`v1.0.0`), i.e. nothing since has been pushed.
+**Tag convention.** One tag `vX.Y.Z` per version. While a version is being iterated, **the tag is force-moved to the newest commit of that version** after every commit, not a new tag per commit. The maintainers used `git tag -f -a v1.2.0 -m "Streamline v1.2.0"` (`v1.1.0` is annotated that way; `v1.0.0` and the current `v1.2.0` are lightweight; either works, keep one style). State at the time of writing (`git tag -l`, `git log --decorate`): `v1.0.0` at `70a3f5f` (also `origin/master`), `v1.1.0` at `427a576`, `v1.2.0` at `4e6e3a2` (the in-app mini player commit); later commits (brand, test tooling, the overnight quality sprint) are not under it yet, and the local `origin/master` ref is still `70a3f5f` (`v1.0.0`), i.e. nothing since has been pushed ([STATUS.md](STATUS.md)).
 
 ```powershell
 git log --oneline --decorate -n 15      # where is the tag?
@@ -204,7 +206,7 @@ Agents do not move tags and never push unless the task says so. Release checklis
 | `build-lg-tv.js` says `(built-in)` | `ares-package` failed or is missing (`ares-package.cmd --version`); the output is valid but unminified |
 | `git status` shows `icon.png` / `largeIcon.png` modified | something regenerated them: `scripts/build-brand.js` on purpose, or an old checkout of `build-lg-tv.js` (the current one only rebuilds a missing icon from `icon.ico`); `git restore icon.png largeIcon.png` unless the brand changed |
 | `stage-web: index.html no longer references node_modules/...` | the `playback-libs` JSON block in `index.html` and `LIBRARIES` in `scripts/stage-web.js` drifted apart; they must name the same two paths |
-| `/proxy` answers 403 `Proxy refused: ...` | the guard refused the caller or the target; the message says which: `PROXY_ALLOW_CROSS_SITE=1` (TV Companion Proxy), `PROXY_ALLOW_LOOPBACK=1` (a provider on this PC), `PROXY_ALLOWED_HOSTS=<name>` (unusual Host name) |
+| `/proxy` answers 403 `Proxy refused: ...` | the guard refused the caller or the target; the message says which: `--allow-cross-site` (`npm.cmd run tv-server:companion`, for the TV Companion Proxy), `--allow-loopback` (a provider on this PC), `--allowed-hosts=<name>` (unusual Host name); the variables `PROXY_ALLOW_CROSS_SITE`, `PROXY_ALLOW_LOOPBACK`, `PROXY_ALLOWED_HOSTS` do the same. In the app a bare "Failed to fetch" with a Companion address set is reported as "Could not reach the proxy at ..." |
 | `npm test` runs nothing or fails on the glob | `node --test "tests/unit/**/*.test.js"` needs Node 22 or newer |
 | e2e or perf cannot start the browser | install Google Chrome: the harness launches `channel: 'chrome'` |
 | `JAVA_HOME is not set` or `Unsupported class file major version` | wrong or missing JDK: use JDK 21 and set `JAVA_HOME` in the same session |
@@ -221,8 +223,8 @@ Agents do not move tags and never push unless the task says so. Release checklis
 | Electron build fails to overwrite the installer | close the running app; delete `dist\win-unpacked` if locked |
 | Electron: new Electron or builder behaves differently | both are `latest` in `package.json`; check `node_modules\electron\package.json` |
 | Login works in the app but streams answer HTML/503, or a second client breaks the first | the IPTV account allows one simultaneous connection: close other players |
-| Port 8787 already in use | another `server.js` is running (`Get-NetTCPConnection -LocalPort 8787`), or set `$env:PORT` |
+| Port 8787 already in use | another `server.js` is running (`Get-NetTCPConnection -LocalPort 8787`), or use `--port=8799` (or `$env:PORT`) |
 
 ## 8. CI
 
-`.github/workflows/ci.yml` runs on pushes to `master`/`main` and on pull requests (Node 22, `ELECTRON_SKIP_BINARY_DOWNLOAD=1`): **unit** (`npm ci`, `npm test`, `node build-android.js --no-sync`, `node build-lg-tv.js` with the built-in packager) and **e2e** (`npm run test:e2e` on the runner's Chrome; `tests/reports/` is uploaded when it fails). Gradle, Electron packaging, the robust and perf suites and the device scenarios are not in CI; run them locally before a release ([TESTING.md](TESTING.md), [ANDROID.md](ANDROID.md)).
+`.github/workflows/ci.yml` runs on pushes to `master`/`main` and on pull requests (Node 22, `ELECTRON_SKIP_BINARY_DOWNLOAD=1`): **unit** (`npm ci`, `npm test`, `node build-android.js --no-sync`, `node build-lg-tv.js` with the built-in packager) and **e2e** (`npm run test:e2e` on the runner's Chrome; `tests/reports/` is uploaded when it fails). Gradle, Electron packaging, the robust and perf suites and the device scenarios are not in CI; run them locally before a release ([TESTING.md](TESTING.md), [ANDROID.md](ANDROID.md)). The workflow has not run on GitHub yet because nothing has been pushed: expect to fix what the Linux runner finds on its first run ([STATUS.md](STATUS.md)).
