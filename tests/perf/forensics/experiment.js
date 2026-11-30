@@ -127,6 +127,9 @@ const VARIANTS = {
   'focus-no-scale': { rewrite: injectCss('body.tv-mode .tv-focus,body.tv-mode #list .ch.card.tv-focus .thumb{transform:none!important}') },
   'focus-static': { rewrite: injectCss('body.tv-mode .tv-focus,body.tv-mode #list .ch.card.tv-focus .thumb{transform:none!important;transition:none!important}') },
   'no-isolation': { rewrite: injectCss('.thumb{isolation:auto!important}') },
+  // Posters start at opacity 0 and fade in (full-effects profile: phones, desktop): every <img> is an effect node plus a transition until it loads.
+  'img-visible': { rewrite: injectCss('.thumb img:not(.ok){opacity:1!important}.thumb img{transition:none!important}') },
+  'img-visible-no-isolation': { rewrite: injectCss('.thumb img:not(.ok){opacity:1!important}.thumb img{transition:none!important}.thumb{isolation:auto!important}') },
   'search-deb-400': { rewrite: patchApp('const SEARCH_DEBOUNCE_MS=140;', 'const SEARCH_DEBOUNCE_MS=400;') },
   'no-thumb-mask': { rewrite: injectCss('.thumb.nop::after{display:none!important}') },
   'min-css': { rewrite: minifyCss },
@@ -135,6 +138,16 @@ const VARIANTS = {
       patchApp('<div class="card-grid">${cardsOf(filtered.slice(0,500),mixed)}</div></section>`);', '<div class="card-grid">${cardsOf(filtered.slice(0,48),mixed)}</div></section>`);gridRest=filtered.slice(48,500);gridMixed=mixed;'),
       patchApp('  list.innerHTML=parts.join(\'\');\n  if(heroPicks.length){drawHero();startHeroRotation()}\n}', '  list.innerHTML=parts.join(\'\');\n  if(heroPicks.length){drawHero();startHeroRotation()}\n  if(gridRest.length){const seq=window.__progSeq=(window.__progSeq||0)+1,rest=gridRest,grid=list.querySelector(\'.card-grid\'),mx=gridMixed;let at=0;const idle=window.requestIdleCallback||(f=>setTimeout(f,16));const next=()=>{if(seq!==window.__progSeq||!grid||!grid.isConnected)return;grid.insertAdjacentHTML(\'beforeend\',cardsOf(rest.slice(at,at+48),mx));at+=48;if(at<rest.length)idle(next,{timeout:300})};idle(next,{timeout:300})}\n}'),
       patchApp('function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){\n  const list=$(\'#list\');', 'function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){\n  let gridRest=[],gridMixed=false;\n  const list=$(\'#list\');')
+    )
+  },
+  // What the measurements above support, together: no identical re-render, a 48-card first paint with the rest in idle chunks, cards
+  // outside the viewport not laid out (content-visibility) and a focus ring that is not animated.
+  combo: {
+    rewrite: compose(
+      patchApp('<div class="card-grid">${cardsOf(filtered.slice(0,500),mixed)}</div></section>`);', '<div class="card-grid">${cardsOf(filtered.slice(0,48),mixed)}</div></section>`);gridRest=filtered.slice(48,500);gridMixed=mixed;'),
+      patchApp('  list.innerHTML=parts.join(\'\');\n  if(heroPicks.length){drawHero();startHeroRotation()}\n}', '  const html=parts.join(\'\');\n  if(list.__lastHtml===html&&list.firstElementChild&&list.firstElementChild===list.__lastFirst){if(heroPicks.length)startHeroRotation();return}\n  list.innerHTML=html;\n  list.__lastHtml=html;list.__lastFirst=list.firstElementChild;\n  if(heroPicks.length){drawHero();startHeroRotation()}\n  if(gridRest.length){const seq=window.__progSeq=(window.__progSeq||0)+1,rest=gridRest,grid=list.querySelector(\'.card-grid\'),mx=gridMixed;let at=0;const idle=window.requestIdleCallback||(f=>setTimeout(f,16));const next=()=>{if(seq!==window.__progSeq||!grid||!grid.isConnected)return;grid.insertAdjacentHTML(\'beforeend\',cardsOf(rest.slice(at,at+48),mx));at+=48;if(at<rest.length)idle(next,{timeout:300})};idle(next,{timeout:300})}\n}'),
+      patchApp('function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){\n  const list=$(\'#list\');', 'function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){\n  let gridRest=[],gridMixed=false;\n  const list=$(\'#list\');'),
+      injectCss('#list .ch{content-visibility:auto;contain-intrinsic-size:auto 250px}body.tv-mode .tv-focus,body.tv-mode #list .ch.card.tv-focus .thumb{transform:none!important;transition:none!important}')
     )
   },
   bundle: {
