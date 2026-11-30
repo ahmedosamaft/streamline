@@ -8,20 +8,23 @@ const episodeRows = (app) => app.page.$$eval('#list .ch', (els) => els.map((e) =
 const seasonChips = (app) => app.chips();
 const navVisible = (app) => app.evaluate(() => { const n = document.querySelector('#seriesNav'); return Boolean(n && !n.hidden); });
 
-/** Series tab -> search -> open the card, then wait until the episode list (or an empty/error state) is there. */
-async function openSeries(app, query, shownTitle = query) {
+/** Series tab -> search -> open the card, then wait for what the test expects: 'episodes' (the rows), 'empty' (a series
+ *  with no episodes) or 'error' (the provider failed). The page flashes an error state before loading (see the todo
+ *  test below), so an error is only believed once it names the failure. */
+async function openSeries(app, query, shownTitle = query, expect = 'episodes') {
   await app.section('series');
   await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'series');
   await app.search(query);
   await app.tap(app.card(shownTitle));
-  await app.page.waitForFunction(() => {
+  await app.page.waitForFunction((want) => {
     const nav = document.querySelector('#seriesNav');
     if (!nav || nav.hidden) return false;
-    if (document.querySelector('#list .ch')) return true;
     const list = document.querySelector('#list');
-    const loading = list.querySelector('.list-loader, .skel, .skeleton, [aria-busy="true"]') || /loading/i.test(list.textContent);
-    return !loading && Boolean(list.querySelector('.empty, .state'));
-  }, null, { timeout: 20000 });
+    const text = list.textContent;
+    if (want === 'episodes') return list.querySelectorAll('.ch').length > 0 && Boolean(document.querySelector('#groups .g'));
+    if (want === 'empty') return /no episodes/i.test(text);
+    return /50\d|unavailable|server returned|http/i.test(text);
+  }, expect, { timeout: 20000 });
 }
 
 suite('series', {}, ({ t, profile }) => {
@@ -133,9 +136,23 @@ suite('series', {}, ({ t, profile }) => {
   });
 
   t('a series with no episodes says so instead of showing an empty page', async (app) => {
-    await openSeries(app, 'Empty Series');
-    assert.match(await app.evaluate(() => document.querySelector('#list .empty').textContent), /no episodes/i);
+    await openSeries(app, 'Empty Series', 'Empty Series', 'empty');
+    assert.match(await app.evaluate(() => document.querySelector('#list').textContent), /no episodes/i);
     assert.equal((await episodeRows(app)).length, 0);
+  });
+
+  t('opening a series never flashes an error before the episodes load', { test: { todo: 'js/app.js openSeries(): render() runs before seriesLoading is set, so "Reconnect Xtream / Couldn\'t load" shows for a few frames' } }, async (app) => {
+    await app.section('series');
+    await app.search('Nile Detectives');
+    await app.page.evaluate(() => {
+      window.__states = [];
+      new MutationObserver(() => window.__states.push((document.querySelector('#list').textContent || '').trim().slice(0, 80)))
+        .observe(document.querySelector('#list'), { childList: true });
+    });
+    await app.tap(app.card('Nile Detectives'));
+    await app.page.waitForFunction(() => document.querySelectorAll('#list .ch').length === 24, null, { timeout: 20000 });
+    const states = await app.evaluate(() => window.__states);
+    assert.ok(!states.some((s) => /couldn.t load|reconnect/i.test(s)), `states seen: ${JSON.stringify(states)}`);
   });
 
   t('opening the same series again does not ask the provider again', async (app) => {
@@ -177,9 +194,9 @@ suite('series', {}, ({ t, profile }) => {
 
   t('a failing provider shows an error with a way out, and the series opens once it recovers', async (app) => {
     app.stack.setFaults({ target: 'get_series_info', kind: 'status', status: 503 });
-    await openSeries(app, 'Nile Detectives');
-    const text = await app.evaluate(() => document.querySelector('#list .empty').textContent);
-    assert.match(text, /503|unavailable|error|could not|failed/i);
+    await openSeries(app, 'Nile Detectives', 'Nile Detectives', 'error');
+    const text = await app.evaluate(() => document.querySelector('#list').textContent);
+    assert.match(text, /503|unavailable|error|could not|couldn.t|failed/i);
     app.stack.resetFaults();
     if (profile === 'tv') await app.press('Back');
     else if (profile === 'mobile') await app.back();
