@@ -1,6 +1,6 @@
 # Performance
 
-Budgets, how to measure, what was optimised and why, and what it costs. The slowest target is the LG TV (webOS 25, Chromium 120, a weak CPU and little memory), then low-end phones; every performance decision is made for them first. Rules for agents: [AGENTS.md](../AGENTS.md) (rules 10, 14, 15). Suites and harness: [TESTING.md](TESTING.md). Effects and the `fx-lite` profile: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md). Memory pressure: [ARCHITECTURE.md](ARCHITECTURE.md) section 6.
+Budgets, how to measure, what was optimised and why, what it costs, the measured results, the **gates** the remaining performance work is judged by and the roadmap. The slowest target is the LG TV (webOS 25, Chromium 120, a weak CPU and little memory), then low-end phones; every performance decision is made for them first. Rules for agents: [AGENTS.md](../AGENTS.md) (rules 10, 14, 15). Suites, harness and the forensics tools: [TESTING.md](TESTING.md). Effects and the `fx-lite` profile: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md). Memory pressure: [ARCHITECTURE.md](ARCHITECTURE.md) section 6. What is still open: [STATUS.md](STATUS.md).
 
 ## Targets and budgets
 
@@ -23,15 +23,18 @@ There are two kinds of numbers: **hard budgets** that fail a test, and **measure
 
 | Item | Value |
 |---|---|
-| list length | 500 items per list (`Showing first 500 of N`); card rows: 14 rows of 20 |
-| first screen | `fastBootV1` holds up to 220 movies and renders on the first frame |
+| list length | a grid draws at most `Platform.profile.gridCap` (500) cards, a search `searchCap` (TV 120, others 500), followed by "Showing first N of M items"; the vertical list beside a player stops at 500; card rows: 14 rows of 20 |
+| first screen | `fastBootV1` holds up to 220 movies and renders on the first frame; the platform classes are on `<body>` before the first layout |
+| identical writes | `setHtml` / `paintList` skip a write of the markup a container already shows (the second render of every boot, a keystroke that changes no result, a refresh that brings nothing) |
 | series episode lists kept in memory | the 40 most recently opened (`seriesEpisodeCache`); the open and the playing series are never dropped |
 | IndexedDB in-memory layer | 64 entries / 20,000 cost, never `catalogV*` |
 | search results memo | 8 results / 150,000 cost |
+| search warm-up | idle tasks of 1,024 titles (about 7 ms on a 6x CPU, under one frame) |
 | progress writes | held in memory per tick, written at most every 1.5 s (`WATCH_SAVE_MS`) and on `pagehide` / `visibilitychange` / `closePlayer` |
 | logs | 600 entries in the app and in Electron main; the safety net keeps 200 |
 | poster fades | only the first 8 images of a burst fade in |
-| hero | 32x48 canvas backdrop; tick 100 ms, 250 ms in lite |
+| hero | a 3x2 canvas backdrop (none in fx-lite); tick 100 ms, 250 ms in lite |
+| phone rows | `content-visibility:auto` on poster rows from the third down (`mobile.css`) |
 | network (`NET`) | 25 s to first byte, 25 s of silence, 100 MB body cap; Electron: 80 MB wire / 256 MB decoded, 5 min deadline |
 
 ## How to measure
@@ -56,6 +59,7 @@ node tests\perf\compare.js baseline.json dev.json --all --cell tv/default/6x
 | `--full` | every profile x size x CPU combination |
 | `--runs N` | boot repetitions per cell (default 3; huge defaults to 2) |
 | `--no-interact` | boot only |
+| `--images svg\|raster` | `svg` (default) serves the mock's SVG posters, comparable with older reports; **`raster` serves PNG bodies (342x513) that cost the page what a real catalog's JPEG posters cost**: an SVG poster is a document of its own that lays out and paints on the main thread (about 670 ms of a 6x TV cold boot, +25 % on the tab-switch p50). Use `raster` for any gate on main-thread time |
 | `--note TEXT` | free text kept in the report (needed for roots without git info) |
 
 Standard cells: mobile small 1x, default 1x, default 4x, default 4x on fast 3G, huge 1x; TV small 1x, default 1x, default 6x, huge 6x; desktop small, default, huge at 1x. The CPU throttle (`Emulation.setCPUThrottlingRate`) approximates a phone at 4x and the TV at 6x; the provider caches its big lists (`cacheLists`) so timings do not include generation. The first page of a fresh browser is booted once and thrown away.
@@ -84,77 +88,199 @@ The headline columns (`COLUMNS` in `tests/perf/report.js`) are: cold FCP, cold c
 | `node tests\perf\player-electron-bench.js --root DIR [--compare DIR]` | Electron main process: a large gzip catalog through the IPC HTTP client (round trip, main-thread stall, peak RSS) |
 | `app.metrics({ gc })`, `app.measureFrames(fn)`, `app.lag()`, `app.bootMarks()`, `app.resources()` | the same measurements inside a one-off test or script ([TESTING.md](TESTING.md#the-harness-testshelpersharnessjs)) |
 | `tests/perf/probes.js` | in-page timers (`probeClick`, `probeSearch`, `probeSeries`, a D-pad probe, a `render()` wrapper); serialised into the page, so they cannot use module scope |
-| `node tests\android\run.js startup\|launch\|memory\|huge\|http` (and `cycles`, `trace`, `ab` on sprint/android) | device cold start, first paint, memory, leaks ([ANDROID.md](ANDROID.md)) |
+| `node tests\android\run.js startup\|trace\|launch\|memory\|huge\|http\|cycles\|posters\|ab` | device cold start, first paint, memory, leaks, poster memory ([ANDROID.md](ANDROID.md)) |
+| `node tests\perf\forensics\collect.js --root DIR --label NAME --profile tv --cpu 6 --reps 4 --images raster` then `report.js --base A --head B` | the **forensics**: a Chrome trace and a V8 profile per phase (cold, warm, tab, chip, search, dpad, play) and side-by-side medians of where main-thread time went; `series.js`, `ab.js`, `css-bench.js`, `card-bench.js`, `waterfall.js` and `snapshot.ps1` complete it ([TESTING.md](TESTING.md#performance-forensics-testsperfforensics)) |
 | LG TV: `ares-device.cmd -d tv -r -id com.streamline.iptv` | CPU and memory of the running app on the real TV ([BUILD-RELEASE.md](BUILD-RELEASE.md)) |
 | Chrome DevTools Performance with CPU 4x or 6x | one interaction at a time; look for long tasks and forced layouts |
 
 ### Method
 
 1. Pick the cells that matter for your change (a list or render change: TV and mobile at `default` and `huge`; a boot change: cold and warm; a style change: scroll and tab p95).
-2. Export the code before your change (baseline recipe in [TESTING.md](TESTING.md#oracles-and-baselines)) and run both with the same command; or interleave them with `player-bench --compare`.
-3. Repeat when the difference is under about 10 percent: the machine's own load moves numbers by that much.
-4. Report the cell, the metric, before and after, and the commit; a speed claim without a number is not accepted.
-5. Fix regressions on the TV profile first; a win on desktop that costs the TV is not a win.
+2. Export the code before your change (baseline recipe in [TESTING.md](TESTING.md#oracles-and-baselines)) and run both with the same command; or interleave them with `player-bench --compare` or `forensics/series.js` (round-robin runs, so drifting host load reaches every root alike).
+3. This host is shared and noisy: identical variants differ by about +-200 ms in boot wall time. Conclusions come from (a) a series taken in a quiet window and (b) **paired, interleaved comparisons**: an in-page A/B (`forensics/ab.js`: the variant is toggled inside one running page, 8 to 10 rounds, "wins" = rounds faster) or paired boot variants. Repeat when a difference is under about 10 percent.
+4. Gate on main-thread numbers with `--images raster`; keep HTTP cache off (the LG app loads from `file://`, nothing is cached).
+5. Report the cell, the metric, before and after, and the commit; a speed claim without a number is not accepted.
+6. Fix regressions on the TV profile first; a win on desktop that costs the TV is not a win.
 
 ## What was optimised and why
 
 | Area | Change | Why / effect | Where |
 |---|---|---|---|
 | search | one folded haystack per catalog array and a few native `indexOf` scans plus a counting sort, instead of scoring every item per keystroke | in the first compare search p50 fell from about 1,000 ms to about 155 ms at 1x on small and default catalogs (75 to 85 percent less on every cell, except the huge catalog at 6x on the TV profile, where the gain was smaller) | `js/core/search.js` |
-| search | index built in idle slices (`Search.warm`, about 4 ms each) so the first search neither waits nor freezes a slow TV; a search that arrives earlier finishes the work itself | no jank, no cold first query | `core/search.js`, `setCatalog` |
-| search | debounce 140 ms (was 1 s); results memoised (8 / 150k cost); typo tolerance only for queries with no match, vocabulary freed 60 s after use | responsive without wasted work | `SEARCH_DEBOUNCE_MS`, `core/search.js` |
-| lists | favourites, continue-watching and category lookups come from cached per-array views (`Library.sectionView`, about 5 ms to build for 32k items) instead of rescanning every title on each render | cheaper `render()` on big catalogs | `core/library.js`, `render()` |
+| search | index built in idle slices (`Search.warm`, 1,024 titles per task: about 7 ms at 6x, was 4,096) so the first search neither waits nor freezes a slow TV; a search that arrives earlier finishes the work itself | no jank, no cold first query; a warm-up task of 12,000 titles fell from a median 8.74 ms to 1.03 ms at 1x (about 52 to 6 ms on the TV) | `core/search.js`, `setCatalog`, commit `e99ec6f` |
+| search | debounce 140 ms (was 1 s); results memoised (8 / 150k cost); typo tolerance only for queries with no match, vocabulary freed 60 s after use; the TV draws at most 120 results (`searchCap`) because every typed letter redraws them | responsive without wasted work | `SEARCH_DEBOUNCE_MS`, `core/search.js`, `renderCardsView` |
+| lists | favourites, continue-watching and category lookups come from cached per-array views (`Library.sectionView`) instead of rescanning every title on each render; the id and url maps behind "continue" are built only when something was favourited or watched | 32,000 items without progress: 31 ms to 0.03 ms per render at 1x (about 185 ms saved at 6x on a huge catalog) | `core/library.js`, `render()`, commit `e99ec6f` |
+| lists | **identical writes are skipped**: `setHtml` / `paintList` remember the markup last written to `#list`, `#groups`, `#seriesNav` and the hero, so the second render of every boot, a keystroke that changes no result and a refresh that brings nothing keep their nodes, images, scroll offset and focus ring (`#list.rows-mode` is toggled where the layout is decided, the header counters touch only text that changed) | TV 6x, interleaved, 4 reps: tab switch p50 373 to 324 ms (-13 %), chip p50 253 to 231 ms (-9 %), main-thread busy after ready cold 381 to 305 ms (-20 %) and warm 339 to 217 ms (-36 %); an identical `render()` 211 to 35 ms (in-page A/B, 8/8 rounds) | `app.js` `setHtml`, `paintList`, commit `34d3060` |
 | lists | playback events never rebuild the list (up to 500 rows): the playing row's bar is updated in place; pause/play label follows the click | no list rebuild on pause; lower main-thread cost during playback | `updatePlaybackProgress`, commit `30a2a1c` |
 | boot | `hls.js` and `mpegts.js` (about 630 KB) load on first use; a movie never loads them | cold transfer on a small catalog fell from about 1.2 MB to about 0.36 MB; less to parse before first paint | `js/lib-loader.js` |
 | boot | `fastBootV1` (220 movies) paints at once; each boot step is isolated; the raw IndexedDB payload (about 3.5 MB for 58,000 titles) is released once hydrated | fast first frame, lower resident memory | `bootStage`, `persistCatalog` |
+| boot | the platform classes (`mobile`, `tv-mode`) go on `<body>` from the first script in it, before the first layout | the first style pass is already final (a desktop layout that `app.js` redid was about a quarter of the TV's boot main-thread work) and nothing flashes | `js/platform.js`, `index.html` |
 | memory | series episode LRU (40), in-memory IndexedDB layer excludes the catalog, `memory:low` drops rebuildable caches cheapest-first, caches are rebuilt lazily | huge catalogs stay inside the TV's heap; heap after interactions fell by about 6 to 20 percent | `core/lru.js`, `core/memory.js`, `app.js` |
 | rendering | cheap thumbnails: 24 static hue classes, no per-element custom property, pseudo-elements only on `.nop`; one fade for a whole view; first 8 images of a burst fade | style recalculation per tab switch fell from about 43 ms to about 6 ms (commit `827c0ea`) | `styles/app.css`, `js/ui-kit.js`, `enterView` |
-| rendering | `fx-lite`: no backdrop blur, flat shadows, short transitions, no loops; hero backdrop is a 32x48 canvas stretched by CSS (no blur filter) | the TV and low-memory devices avoid GPU-heavy effects | `styles/tokens.css`, `Platform.fx`, `paintHeroBackdrop` |
+| rendering | `fx-lite`: no backdrop blur, flat shadows, short transitions, no loops; the hero backdrop is a 3x2 canvas stretched by CSS (no blur filter, none at all in lite) | the TV and low-memory devices avoid GPU-heavy effects | `styles/tokens.css`, `Platform.fx`, `paintHeroBackdrop` |
+| rendering | phones skip rendering poster rows below the fold (`content-visibility:auto` from the third row down) | less layout and paint on a long home screen | `styles/mobile.css` |
 | TV navigation | the focus mover reads geometry once per key (it was three passes), caches visibility rects, uses `checkVisibility()`, and in vertical lists checks visibility only outward from the focused row | lower D-pad latency; behaviour pinned by an oracle test | `moveTvFocus`, `collectFocusables`, `visibleRect` |
+| TV navigation | **the focus ring is static** (no scale, no transition; on a card the ring belongs to the poster and the card keeps `z-index:auto`) | key to painted 34 to 24 ms at 6x CPU (6/6 rounds), main-thread busy over the scenario 1510 to 994 ms; no compositor layer or extra compositing pass per press | `styles/app.css` `.tv-focus`, commit `af70723` |
 | player | play generations, lazy libraries, `isolated` video handlers, abortable network layer | no stale work after zapping; teardown plateaus (no leaks over 60 cycles) | `play`, `tryPlay`, `closePlayer` |
 | progress | watch state kept in memory and written at most every 1.5 s | a held seek key no longer does three JSON writes per tick on a TV | `scheduleWatchSave` |
 | Electron | async gzip decode with large output chunks and size caps, cancellable requests, catalog written array by array, no background throttling | the main process stays responsive during a 30+ MB catalog; a covered window keeps playing | `main.js` |
 | server | gzip cache, ETag/304, proxy timeouts, caps and abort on disconnect | fast LAN browser loads, no runaway proxy requests | `server.js` |
-| Android | brand splash until first paint, renderer-crash recovery, WebView destroyed with its activity (a recreation used to leak an Activity and a WebView), WebView text zoom instead of recreating, R8 shrink **(sprint/android)** | perceived start time, memory stability | `android/`, [ANDROID.md](ANDROID.md) |
+| Android | brand splash until first paint, renderer-crash recovery, WebView destroyed with its activity (a recreation used to leak an Activity and a WebView), WebView text zoom instead of recreating, R8 shrink | perceived start time, memory stability | `android/`, [ANDROID.md](ANDROID.md) |
 
 ## Known costs and trade-offs
 
-- **Boot work grew.** The core modules, the safety net and the redactor add script to parse and run before first paint. An early compare showed cold and warm "catalog ready" slower than the pre-sprint code on small catalogs while search, transferred bytes and memory were better; check the results table below, and use `profile-boot.js` to see where boot time goes before adding more.
+- **Boot work grew.** The core modules, the safety net, the redactor and a design system with more elements per card add script to parse and run and style to resolve before first paint. Measured against the pre-sprint code at TV 6x: cold ready +5 %, cold first cards +11 %, warm ready +30 % (script +72 ms, style +114 ms, paint +21 ms; the restyled elements grew from 1,902 to 2,655), while search, transferred bytes, memory and the work *after* ready got better (the head is lighter after ready: cold -186 ms, warm -142 ms busy). See the results below and the gates they are judged by; use `profile-boot.js` or `forensics/collect.js` to see where boot time goes before adding more.
 - **The search index and the typo vocabulary use memory** (a few MB each on a big catalog). They are built lazily, the vocabulary is freed 60 s after its last use, and both are dropped under memory pressure and rebuilt on the next query (about 100 ms for 60,000 titles).
 - **Idle warm-up competes with early interaction** on a slow TV; it is skipped while the app is under memory pressure and a query that arrives first builds the index itself.
 - **Redaction runs on every log line.** It is linear and bounded, but logging in a hot path is still wrong: never log from `timeupdate` or per-frame code.
 - **Lite mode trades polish for speed.** No blur and glow on the TV by design; do not "fix" that without a measurement.
-- **Lists stop at 500 items** so DOM size and style cost stay bounded; the user narrows by search or category.
+- **Lists stop at `gridCap` / `searchCap` cards** (500; 120 for a search on the TV) so DOM size and style cost stay bounded; the user narrows by search or category.
+- **A card costs about 6 elements.** The CSS itself is not the problem (a bisect of selector kinds, `:has()`, masks, shadows and `var()` found each within +-0.3 ms at 1x; the whole 92 KB / 942 selectors cost +0.7 ms first style and +0.6 ms recalc against the baseline shell); the style cost of the head comes from *more elements and per-card work* (300 TV cards: 28.1 ms in the baseline markup, 32.5 ms now, +16 %).
+- **SVG posters distort the numbers.** The mock's default posters are SVG documents that lay out and paint on the main thread; gate with `--images raster`.
 - **Throttled CPU is an approximation.** 4x and 6x slowdowns do not reproduce a real TV's GPU, memory bandwidth or storage; confirm important TV changes on the device.
 - **Perf numbers depend on the machine.** Compare runs from the same machine in the same session.
 
-## Results (to be filled at the end of the sprint)
+## Results
 
-Fill this table from the final perf report so the numbers have an owner and a date:
-
-```powershell
-node tests\perf\run.js --label final                       # on the merged master
-node tests\perf\compare.js baseline.json final.json --brief   # baseline = pre-sprint export (commit 6afc7bf), measured on the same machine
-```
+The numbers below come from the performance forensics of the sprint (`tests/perf/forensics/`, report `tests/reports/forensics/report.txt`, git-ignored; taken on 30 November 2026 by the host's clock): the pre-sprint code against the merged sprint tree, **before** the perf fixes of the last commits, which are measured separately further down.
 
 | | |
 |---|---|
-| Machine, Chrome version, date | _to be filled_ |
-| Baseline | _pre-sprint export `6afc7bf`, report `baseline.json`_ |
-| Final | _commit and report_ |
+| Machine | one shared Windows host (other agents ran browsers at 85 to 97 % CPU during the runs: identical variants differ by about +-200 ms in boot wall time) |
+| Browser | Chrome 158 headless, `Emulation.setCPUThrottlingRate` (TV 6x, mobile 4x); raster and decode threads are **not** slowed by the emulation |
+| Baseline | `git archive` of the pre-sprint commit `6afc7bf`, exported to `tests/.cache/sl-baseline` |
+| Head | the merged sprint tree (integration) before the perf fixes |
+| Series | TV 6x and mobile 4x, 4 reps each, baseline and head interleaved, medians; HTTP cache off (the LG app loads from `file://`); posters served as PNG 342x513 (`--images raster`) |
+| Recorded | cold boot (fresh storage), warm boot (catalog cached), 8 tab switches, 6 chip switches, a 5-key search burst ("harbo", keys 140 ms apart), 20 D-pad Down presses (TV), movie start; main-thread milliseconds at the throttle of the run |
 
-| Cell (profile/size/CPU) | Cold ready (ms) | Warm ready (ms) | Search p50 (ms) | Tab p50 (ms) | D-pad p95 (ms) | Jank > 50 ms | Heap after (MB) | DOM nodes | Cold bytes (kB) | Play start (ms) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| mobile/small/1x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | n/a | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| mobile/default/4x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | n/a | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| mobile/huge/1x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | n/a | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| tv/default/1x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| tv/default/6x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| tv/huge/6x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| desktop/default/1x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | n/a | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| desktop/huge/1x | _TBD_ | _TBD_ | _TBD_ | _TBD_ | n/a | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
+A full standard-cell series of `tests/perf/run.js` on the final master has not been recorded; produce one with `node tests\perf\run.js --label final --images raster` and `node tests\perf\compare.js baseline.json final.json --brief` (baseline = a `6afc7bf` export measured on the same machine in the same session).
 
-Write each cell as `baseline -> final (change)`, taken from `compare.js --brief`. Add the Android device numbers (`startup`, `memory`, `huge` scenarios: device, build, median cold start in ms, peak PSS in MB) in a second table when they are measured.
+### TV default 6x (median of 4 reps)
+
+| Phase | Baseline (ms) | Merged tree before the fixes (ms) | Delta | % |
+|---|---|---|---|---|
+| cold boot: catalog ready | 2479 | 2597 | +118 | +5 % |
+| cold boot: first cards painted | 1618 | 1803 | +185 | +11 % |
+| warm boot: catalog ready | 1150 | 1501 | +351 | +30 % |
+| warm boot: first cards painted | 580 | 604 | +24 | +4 % |
+| tab switch p50 (live 546 to 666, series 415 to 483, vod 315 to 337) | 356 | 371 | +15 | +4 % |
+| chip switch p50 | 232 | 259 | +27 | +12 % |
+| D-pad, 20 presses, main-thread busy | 4738 | 3929 | -809 | -17 % |
+| movie start (click to playing) | 2894 | 2641 | -253 | -9 % |
+| search burst "harbo", main-thread busy | 614 | 2736 | +2122 | x4.5 |
+
+With the mock's default SVG posters the tab p50 delta is +25 % (343 to 429) instead of +4 %: per-image load handlers times SVG documents. That is why gates use `--images raster`.
+
+### Mobile default 4x (median of 4 reps)
+
+| Phase | Baseline (ms) | Merged tree before the fixes (ms) | Delta | % |
+|---|---|---|---|---|
+| cold boot: catalog ready | 1501 | 1535 | +34 | +2 % |
+| cold boot: first cards painted | 521 | 675 | +154 | +29 % |
+| warm boot: catalog ready | 561 | 818 | +256 | +46 % |
+| warm boot: first cards painted | 268 | 337 | +69 | +26 % |
+| tab switch p50 / busy per 8 switches | 206 / 2808 | 243 / 3691 | +37 / +882 | +18 % / +31 % |
+| chip switch p50 / busy per 6 switches | 120 / 2295 | 140 / 3643 | +20 / +1348 | +17 % / +59 % |
+| search burst, main-thread busy | 312 | 1672 | +1360 | x5.4 |
+| movie start | 1760 | 1732 | -28 | -2 % |
+
+### Where the TV warm boot's +351 ms goes (until catalog ready, busy ms)
+
+Script +72 (169 to 241), style +114 (177 to 290; elements restyled 1,902 to 2,655), task overhead +47, paint +21 (frames 13 to 37), GC +5, parse +5, layout -3, remainder about +75 (requestResource +21 for 287 to 313 requests, compositing, hit tests, image paint +7). The cold boot (+118 ms) is script +44, style +80, layout +60, paint +33, task overhead +16, IPC -13. The IndexedDB read callback is not part of it (20 ms against 22 ms); the search warm-up runs after ready. After ready the merged tree is **lighter** (cold -186 ms, warm -142 ms busy): deferred work moved behind first interactive.
+
+### Measured effect of the fixes shipped since
+
+| Fix | Commit | Measured (TV profile at 6x CPU unless noted) |
+|---|---|---|
+| skip identical list, chip and hero writes | `34d3060` | tab p50 373 to 324 ms (-13 %), chip p50 253 to 231 ms (-9 %), main-thread busy after ready: cold 381 to 305 ms (-20 %), warm 339 to 217 ms (-36 %), warm busy until ready 1042 to 993 ms (-5 %); an identical `render()` 211 to 35 ms in an in-page A/B (8/8 rounds). Cold and warm ready and first cards were **inconclusive** in that series (cold ready 2011 to 2166, cold first cards 1397 to 1582, overlapping per-rep ranges, read as host noise: nothing of the change runs before the first render); to be re-measured on a quiet machine. Interleaved `ff34d46` against the change, 4 reps, mock default catalog, raster posters |
+| static TV focus ring | `af70723` | D-pad key to painted median 34.1 to 24.0 ms (6/6 rounds faster, 500-card grid), main-thread busy over the scenario 1510 to 994 ms |
+| lazy library lookup maps | `e99ec6f` | 32,000 items without progress 31.06 to 0.03 ms per render at 1x (about 185 ms at 6x on a huge catalog), 2,000 items 1.03 to 0.01 ms; with progress the maps are still built (27.81 to 22.26 ms) |
+| search warm-up in 1,024-title tasks | `e99ec6f` | one task for 12,000 titles: median 8.74 to 1.03 ms, max 9.95 to 3.80 ms at 1x (about 52 to 6 ms median at 6x) |
+
+### Other measurements worth keeping
+
+- **CSS is not the problem.** Bisect at 1x, 25 rounds, interleaved (`css-bench.js`): the head's 92,764-byte CSS costs 2.60 ms first style and 1.60 ms recalc against 1.90 / 1.00 for the baseline's own shell and CSS; without `mobile.css` 2.40 / 1.60, without `player.css` 2.40 / 1.60, with `var()` baked to literals 2.30 / 1.40; removing `:has()`, `:not()`, pseudo-elements, masks, shadows, transitions, gradients or `calc()` stays within +-0.3 ms each. Static CSS grew from 71.2 to 92.8 KB, 698 to 780 rules, 823 to 942 selectors, `var()` uses 328 to 886. The head's style cost is **more elements and per-card work**: 300 TV cards cost 32.5 ms (parse 3.7, style 6.6, layout 22.2) against 28.1 ms (+16 %, about +26 ms at 6x).
+- **Bundling and minifying are not worth it yet.** JS raw 230 to 356 KB (the data layer +97 KB, safety net 10.6, ui-kit 7.6, theme 3.1, lib-loader 3.1), minified 160 to 233 KB (-34 %), gzip 154 to 104 KB; CSS raw 69.5 to 90.6 KB, minified 64.6 to 81.5 KB; `index.html` 21.6 to 26.5 KB. The main-thread cost of all that script is small (V8 compile 4 to 6 ms at 6x, evaluation of every file except `app.js` about 14 ms); in paired `file://` boots a bundle helped warm and hurt cold, inside the noise, with an expected gain of at most 25 to 40 ms (and `ares-package` minifies the `.ipk` anyway). If wanted: concatenate only the 16 scripts at the end of `<body>`, in order.
+- **Deferrals already in place.** hls.js and mpegts.js are lazy (the baseline paid 13.6 + 6.1 ms of evaluation and 650 KB on a cold 6x boot); the search warm-up runs after ready; the hero paint is 2.6 ms in steady state and 41 ms only on the first decode.
+- **Compositing.** On the TV the focus ring was the largest single cost per D-pad press (`PaintArtifactCompositor::Update`, 66 ms of a press); on phones every poster `<img>` starting at `opacity:0` with a transition created 112 effect nodes against 9 and 120 isolated `.thumb` boxes against 1 (the wip/perf-css prototype removes them).
+
+### Measurement artifacts to know about
+
+- SVG posters (the mock default): +25 % tab p50 for the merged tree instead of +4 %; use `--images raster` for gates. The mock's "Huge Poster Movie" is a 3 MB SVG document in SVG mode (a 350 to 800 ms single task at 6x) and a 1500x2250 PNG in raster mode.
+- Earlier `tests/perf` reports showed negative warm columns for script, layout, style and task time (the counters restart per document and the old code subtracted the previous document); fixed in `tests/perf/scenarios.js`, so re-run to get valid warm numbers.
+- Playwright request interception breaks cross-origin provider requests in this setup; the forensics serve variants as copies instead (`tests/.cache/vroot`).
+- `ProxyMain::Stop` (a compositor handshake of 140 to 260 ms in cold boots) appears in both trees and is a reload/teardown artifact: ignore it.
+
+### Earlier standard-cell compare (indicative)
+
+An earlier `tests/perf/run.js` compare of the pre-sprint export against the integration branch at `c090558` (an earlier tree state than the forensics above; Chrome 158, 3 runs per cell, **SVG posters**, so the main-thread columns are pessimistic for the merged tree). It is kept for what the forensics do not cover: search, memory and bytes. Each cell reads baseline to merged tree.
+
+| Cell | Cold ready (ms) | Warm ready (ms) | Search p50 (ms) | Tab p50 (ms) | Heap after boot (MB) | Cold bytes (kB) |
+|---|---|---|---|---|---|---|
+| mobile/default/4x | 1,775 to 2,177 (+23 %) | 503 to 925 (+84 %) | 2,041 to 302 (-85 %) | 309 to 459 (+48 %) | 5.71 to 5.13 (-10 %) | 2,169 to 1,354 (-38 %) |
+| mobile/huge/1x | 856 to 1,034 (+21 %) | 233 to 309 (+32 %) | 1,082 to 214 (-80 %) | 90 to 100 (+10 %) | 39.3 to 31.4 (-20 %) | 23,559 to 22,744 (-3 %) |
+| tv/default/6x | 3,067 to 3,854 (+26 %) | 1,221 to 1,951 (+60 %) | 2,698 to 671 (-75 %) | 559 to 855 (+53 %) | 5.72 to 5.14 (-10 %) | 2,185 to 1,374 (-37 %) |
+| tv/huge/6x | 6,386 to 7,625 (+19 %) | 2,173 to 2,788 (+28 %) | 2,581 to 1,660 (-36 %) | 684 to 998 (+46 %) | 39.3 to 31.3 (-20 %) | 23,575 to 22,765 (-3 %) |
+| desktop/default/1x | 538 to 421 (-22 %) | 154 to 160 (+4 %) | 1,021 to 162 (-84 %) | 75 to 89 (+17 %) | 5.60 to 5.05 (-10 %) | 2,195 to 1,380 (-37 %) |
+
+What it shows, and still holds: search is 75 to 85 % faster everywhere except the huge catalog on the TV (-36 %), memory after boot is 6 to 20 % lower, a cold small-catalog boot transfers 70 % fewer bytes (the libraries load lazily). What it overstated: the main-thread columns (cold, warm, tab), which the later raster-poster series puts at +5 %, +30 % and +4 % on the TV; and the play-start deltas (+13 to +60 % here), which the later series did not reproduce (-9 % on the TV, -2 % on mobile).
+
+Android device numbers (`startup`, `trace`, `memory`, `huge` scenarios: device, build, median cold start in ms, peak PSS in MB) have not been recorded in this document; add them to a second table when they are measured on a quiet host.
+
+## Gates
+
+A gate is a rule the remaining performance work is judged by: it passes when the merged tree is not worse than the pre-sprint baseline on the same machine, in the same interleaved series (`forensics/series.js`), with `--images raster`. "Last measured" is the table above, taken **before** the fixes of the previous section unless a fix is named.
+
+### TV, default catalog, 6x CPU
+
+| Gate | Baseline (ms) | Last measured (ms) | Status |
+|---|---|---|---|
+| cold boot: catalog ready at most the baseline | 2479 | 2597 (+5 %) | **OPEN**: behind the baseline |
+| cold boot: first cards at most the baseline | 1618 | 1803 (+11 %) | **OPEN**: behind the baseline |
+| warm boot: catalog ready at most the baseline + 5 % (1208) | 1150 | 1501 (+30 %) | **OPEN**: behind the baseline |
+| warm boot: first cards at most the baseline | 580 | 604 (+4 %) | unconfirmed: only measured before the fixes, borderline |
+| tab switch p50 at most the baseline | 356 | 371; 324 after `34d3060` | met after the fix (324 vs 356; measured in different sessions: confirm in one interleaved series) |
+| chip switch p50 at most the baseline | 232 | 259; 231 after `34d3060` | at the baseline (231 vs 232, inside the noise) |
+| D-pad, 20 presses, busy at most the baseline | 4738 | 3929 (-17 %); the static ring then cut key to painted 34 to 24 ms | met |
+| search burst (5 keys) busy at most 1,200 ms | 614 | 2736 | **OPEN**: behind the baseline (3 to 5 renders of 130 to 290 ms; the 1 s debounce used to collapse a burst into one) |
+| movie start at most the baseline | 2894 | 2641 (-9 %) | met |
+
+### Mobile, default catalog, 4x CPU
+
+| Gate | Baseline (ms) | Last measured (ms) | Status |
+|---|---|---|---|
+| cold boot: catalog ready at most the baseline + 2 % (1531) | 1501 | 1535 (+2 %) | at the limit (4 ms over) |
+| warm boot: ready and first cards at most the baseline | 561 / 268 | 818 / 337 (+46 % / +26 %) | **OPEN** (not re-measured on mobile since the fixes) |
+| tab and chip switch p50 at most the baseline | 206 / 120 | 243 / 140 (+18 % / +17 %) | **OPEN** (the TV fix of `34d3060` is shared code: re-measure) |
+| search burst busy at most 1,000 ms | 312 | 1672 | **OPEN** |
+
+The run that closes these gates is the one after the roadmap items below, taken on a quiet host: update the table and the date when it is done.
+
+## Roadmap (what to do next, in the order of its payoff)
+
+None of this is on `master`; the two `wip/` branches are unmerged prototypes (`git branch --no-merged master`).
+
+| # | Item | Where | Expected effect (TV 6x unless noted) | Serves |
+|---|---|---|---|---|
+| 1 | **Progressive first paint of lists.** The module is written and unit-tested (11 tests) but nothing loads it: write the head (hero and the first 48 cards, 24 on a phone or for search results) and hand the rest to idle chunks | `wip/perf-js` (`6350b7d`): `js/list-chunks.js`, `tests/unit/list-chunks.test.js` | tab -216 ms (-47 %), chip -36 ms; mobile 4x tab -141 ms, chip -31 ms; together with content-visibility on cards and the static ring (the "combo" in the forensics): tab 515 to 280, cold first cards -326 ms (6/6 paired boots), cold ready -193 ms (5/6), warm ready -325 ms (4/6) | cold ready, cold first cards, warm ready, tab, chip |
+| 2 | **content-visibility on cards, posters without an `opacity:0` start, a batched image handler.** Cards get the ring's room as padding cancelled by a negative margin (paint containment would clip the 12 px TV ring) and an estimated `contain-intrinsic-size`; only a desktop with full effects fades the first 8 images of a burst in, in one animation frame | `wip/perf-css` (`1411566`), **UNVERIFIED prototype, not for merge as is** | tab 491.7 to 319.6 ms (-147 ms, 5/6 rounds), busy 1829 to 1392 ms, layout 472 to 252 ms, chip -12 ms; mobile 4x tab -116 ms (8/8), chip -34 ms, and without the opacity start tab busy -555 ms (3/3), chip -509 ms (3/3), compositing pass 576 to 332 ms. Expected to overlap with item 1 (combined -233 ms against -216 ms for progressive alone) | tab, chip, mobile gates |
+| 3 | **Search: adaptive debounce and cheaper results.** Debounce at least twice the last render time (cap 450 ms), skip an identical result list (done in `34d3060`), draw the first 24 results and the rest in idle | not started | -1.2 to -1.8 s per 5-key burst | search burst gate (TV and mobile) |
+| 4 | **Movie start without rebuilding the list.** `play()` calls `render()` and rebuilds the list behind the player (about 1.4 s of 3.4 s busy: set `innerHTML` 291 ms, forced layout 758 ms, text shaping 361 ms): update the playing row in place | not started (shared with the baseline) | up to -1.4 s busy at the start of a title | movie start |
+| 5 | **Forced-layout reads once per move.** `visibleRect()` runs `checkVisibility` and `closest` per card; read rects once and check visibility only for the chosen target | not started | about 0 to -50 ms (it moves the recalc that happens anyway; little net gain) | D-pad |
+| 6 | Smaller boot items from the ranked list: lazy vocabulary and monogram initials after first interactive (-30 to -50 ms warm), hero backdrop painted on idle or skipped on the TV (-10 to -40 ms cold), dialogs and the SVG sprite out of the first parse (-10 to -25 ms), one `rAF`-batched pass for image load handlers (-15 to -30 ms), fewer re-renders to cut GC | not started | together about -80 to -170 ms warm | warm ready (the combo projects 1,176 ms against the baseline's 1,150: parity needs these) |
+
+Projected with items 1 and 2 plus the shipped fixes (a paired in-page and boot estimate, not a measurement of the merged tree): cold ready about 2,404 ms (baseline 2,479), cold first cards about 1,477 (1,618), warm first cards about 555 (580), tab about 140 (356), chip about 208 (232), warm ready about 1,176 (1,150).
+
+The resume plan of item 1 (from the commit body of `6350b7d`; the order matters):
+
+1. `index.html`: `<script src="js/list-chunks.js"></script>` before `js/app.js` (the `core-umd` test lists only `js/core/*`, so it is unaffected).
+2. `paintList(html, rows, tail)`: the identical-write check must also hold `ListChunks.same(tail.parts)`; a write without a tail calls `listTail.cancel()`. Build **all** card strings eagerly (about 35 ms at 6x for 500 cards; the identity check needs them), write the head and hand the rest to the tail: a grid view into `.card-grid`, one card per part; the "All" view into `#list`, one row section per part; compact rows (`cur` set) into `#list`, rows then the "morenote" as the last part.
+3. Everything that looks for a card by id or index calls `listTail.through(idx)` first: `restoreTvFocusDescriptor` (`list-ch`, `list-star`), `step()`, `closePlayer` and the series Back handler (`'#list .ch[data-item-id=...]'`), the `.ch.on` lookups. The first write must already cover `max(focused item index, playing item index) + 40` (`shownItems` keeps all items; only DOM creation is deferred).
+4. D-pad: before a move that starts in `#list`, `listTail.through(dataset.idx + 40)` so Down at the last rendered card finds the next row.
+5. Touch: a passive scroll listener on `#list`; when `scrollHeight - scrollTop - clientHeight < 2 * clientHeight`, `flush(listTail.size)`.
+6. Scroll position: when `list.scrollTop > 0` and the view key is unchanged, render everything synchronously (a shorter list would clamp it).
+
+Each step needs the TV navigation oracle (`player-tvnav`), `tv-navigation`, `browse`, `search` and `favorites` e2e files green, then a forensics series against the baseline.
 
 ## Performance checklist for a change
 
