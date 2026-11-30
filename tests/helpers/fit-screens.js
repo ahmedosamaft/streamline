@@ -39,6 +39,7 @@ async function reset(app) {
     if (isDialogOpen(document.getElementById('vkbdDlg'))) closeVirtualKeyboard(false);
     for (const d of [...document.querySelectorAll('dialog[open]')]) closeDialogModal(d);
     document.body.classList.remove('search-kbd-open');
+    if (window.__slHistory) { historyList = window.__slHistory; window.__slHistory = null; }
     if (typeof cur !== 'undefined' && cur) closePlayer();
     activeSeries = null;
     activeSeason = 'All Seasons';
@@ -114,8 +115,24 @@ async function inspect(app, screen = {}) {
     if (dialog) found.push(...(await scan(app)));
   }
   if (!screen.scope && !screen.safe) found.push(...(await rings(app)));
+  found.push(...(await glyphs(app)));
   return found;
 }
+
+/** Text the app writes itself must not use symbol characters: a webOS font has no glyph for them (a box, or an emoji square in Chrome on
+ *  Windows). The data of the catalog (titles, categories, a typed query) is not the app's. */
+const GLYPHS = '[\\u2190-\\u21FF\\u2300-\\u23FF\\u25A0-\\u25FF\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F]|[\\u{1F000}-\\u{1FAFF}]';
+const OWN_TEXT = '#tvRemoteBar,#rail,#vkbdDlg,#tvSelectDlg,#settingsDlg,#dlg,#tvExitDlg,.sl-host,.sl-offline,.sl-fatal,#fsCtrlBar,.acts,#seekHud,.state-title,.state-actions,.snav .back';
+const glyphs = (app) => app.evaluate(({ own, src }) => {
+  const re = new RegExp(src, 'u');
+  const out = [];
+  for (const el of document.querySelectorAll(own)) {
+    if (!el.checkVisibility({ checkVisibilityCSS: true })) continue;
+    const m = re.exec(el.innerText || '');
+    if (m) out.push({ kind: 'glyph', el: el.id ? `#${el.id}` : el.className ? `.${String(el.className).split(' ')[0]}` : el.tagName.toLowerCase(), text: `draws "${m[0]}" (U+${m[0].codePointAt(0).toString(16).toUpperCase()}), which a TV font may not have`, px: 0 });
+  }
+  return out;
+}, { own: OWN_TEXT, src: GLYPHS });
 
 const SUB_RESULTS = [
   { id: 'a1', lang: 'ara', langLabel: 'Arabic', fileName: 'Midnight.Harbor.2019.1080p.BluRay.x264.YIFY.ar.srt', source: 'OpenSubtitles' },
@@ -166,7 +183,7 @@ const MAIN = [
   { id: 'favorites-empty', go: async (app) => { await app.section('series'); await app.evaluate(() => { groupBySec.series = 'Favorites'; render(); }); await until(app, () => document.querySelector('#list .state')); } },
   { id: 'history-all', go: async (app) => { await app.section('history'); await until(app, () => document.querySelectorAll('#list .ch').length >= 4); } },
   { id: 'history-in-progress', go: async (app) => { await app.section('history'); await app.evaluate(() => { groupBySec.history = 'In Progress'; render(); }); await frames(app); } },
-  { id: 'history-empty', go: async (app) => { await app.section('history'); await app.evaluate(() => { groupBySec.history = 'Channels'; render(); }); await app.evaluate(() => { historyList = []; render(); }); await until(app, () => document.querySelector('#list .state')); } },
+  { id: 'history-empty', go: async (app) => { await app.section('history'); await app.evaluate(() => { groupBySec.history = 'Channels'; render(); window.__slHistory = historyList; historyList = []; render(); }); await until(app, () => document.querySelector('#list .state')); } },
   { id: 'settings', go: async (app) => { await openDialog(app, 'settingsDlg', '#addBtn'); } },
   { id: 'add-playlist-xtream', go: async (app) => { await app.evaluate(() => { switchDlgTab('xt'); openDialogModal(document.getElementById('dlg')); }); } },
   { id: 'add-playlist-m3u-link', go: async (app) => { await app.evaluate(() => { switchDlgTab('url'); openDialogModal(document.getElementById('dlg')); }); } },

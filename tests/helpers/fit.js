@@ -1,13 +1,20 @@
 'use strict';
-/* Layout-fit probes for the design tests (tests/e2e/design-fit.test.js).
+/* Layout-fit probes for the design tests (tests/e2e/design-fit.test.js, tests/e2e/design-fit-screens.test.js).
  *
- *  stress(app, { factor })   draws text the way a TV does: the real LG panel renders wider text than desktop Chrome (webOS system
+ *  stress(app, { factor, roots })  draws text the way a TV does: the real LG panel renders wider text than desktop Chrome (webOS system
  *                            fonts, Arabic and Latin fallbacks), so the harness alone never shows an overflow the TV shows. A wide
- *                            font stack, a little tracking and a text-size factor are applied to everything under the player.
+ *                            font stack, a little tracking and a text-size factor are applied to everything under `roots` (the
+ *                            player by default, 'body' for a whole screen: call it again after the screen redraws).
  *  fit(app, spec)            measures a control bar: every control inside its container, inside the overscan-safe area of the
  *                            window and inside every clipping ancestor, no label spilling out of its button, no box scrolling
  *                            sideways, and the focus ring of each focusable control unclipped. Returns the list of problems.
- *  fitRows(app)              the boxes of the parts of the list rows (row, thumbnail, text block, heart, remove button). */
+ *  fitRows(app)              the boxes of the parts of the list rows (row, thumbnail, text block, heart, remove button).
+ *  scan(app, spec)           looks at a whole screen (the open dialog, else the page) for anything that does not fit: text or controls in
+ *                            the safe band of the window, cut off by a clipping box, the app's own text cut with an ellipsis, content
+ *                            sticking out of its box, boxes that scroll sideways, controls covering each other, a word broken across
+ *                            lines, a placeholder wider than its field. Returns [{ kind, el, text, px }].
+ *  rings(app)                puts the D-pad focus on every focusable of the open layer and checks that its ring is never clipped.
+ *  idle(app), format(found)  waits for the layout to stand still; one line per problem. */
 
 const WIDE_FONTS = "Verdana,'DejaVu Sans',Tahoma,'Segoe UI',sans-serif";
 
@@ -233,7 +240,8 @@ const scan = (app, spec = {}) => app.evaluate(({ scope, safe, margins, exempt, d
     const lines = new Set(rects.map((r) => Math.round(r.top / 3))).size;
     if (lines > 1) {
       let broken = '';
-      for (const m of node.nodeValue.matchAll(/\S{3,}/g)) {
+      // a word breaks across lines where it has no hyphen or slash to break at; the first matching part is reported
+      for (const m of node.nodeValue.matchAll(/[^\s\-/|+&.,:;()]{3,}/g)) {
         range.setStart(node, m.index);
         range.setEnd(node, m.index + m[0].length);
         if (new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 3))).size > 1) { broken = m[0]; break; }
@@ -262,10 +270,15 @@ const scan = (app, spec = {}) => app.evaluate(({ scope, safe, margins, exempt, d
       let who = null;
       const reach = (r) => Math.max(!ox ? Math.max(box.l - r.l, r.r - box.r) : 0, !oy ? Math.max(box.t - r.t, r.b - box.b) : 0);
       const carries = (ch) => ch.matches('button,a,input,select,textarea,svg,img') || [...ch.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
+      // a part that paints nothing (no background, border or shadow) shows only its text: its line box or its padding may reach
+      // out of the parent (a title with a negative margin, a label with a tall line-height) without anything showing
+      const bare = (ch, c) => !ch.matches('button,a,input,select,textarea,svg,img') && c.backgroundImage === 'none' && c.boxShadow === 'none' && (c.backgroundColor === 'rgba(0, 0, 0, 0)' || c.backgroundColor === 'transparent') && ['Top', 'Right', 'Bottom', 'Left'].every((s) => !parseFloat(c[`border${s}Width`]));
+      const inkOf = (ch) => texts.filter((t) => ch.contains(t.el)).reduce((u, t) => ({ l: Math.min(u.l, t.tr.l), r: Math.max(u.r, t.tr.r), t: Math.min(u.t, t.tr.t), b: Math.max(u.b, t.tr.b) }), { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity });
       for (const ch of el.children) {
         const cc = cs(ch);
         if (cc.position === 'absolute' || cc.position === 'fixed' || cc.display === 'none' || !carries(ch) || !shown(ch)) continue;
-        const d = reach(rectOf(ch));
+        const ink = bare(ch, cc) ? inkOf(ch) : null;
+        const d = reach(ink && ink.r > ink.l ? ink : rectOf(ch));
         if (d > worst) { worst = d; who = ch; }
       }
       for (const t of texts) {
@@ -331,8 +344,8 @@ const scan = (app, spec = {}) => app.evaluate(({ scope, safe, margins, exempt, d
   return found;
 }, { scope: spec.scope || 'auto', safe: spec.safe ?? 0.05, margins: spec.margins || null, exempt: spec.exempt || [], data: [...DATA_TEXT, ...(spec.data || [])], ignore: [...IGNORE, ...(spec.ignore || [])], scrollX: [...SCROLL_X, ...(spec.scrollX || [])], scrollY: [...SCROLL_Y, ...(spec.scrollY || [])], cuts: [...CUTS, ...(spec.cuts || [])] });
 
-/** One line per problem of `scan`. */
-const describe = (found) => found.map((p) => `${p.kind}: ${p.el} ${p.text}${p.px ? ` [${p.px}px]` : ''}`);
+/** One line per problem of `scan` or `rings`. */
+const format = (found) => found.map((p) => `${p.kind}: ${p.el} ${p.text}${p.px ? ` [${p.px}px]` : ''}`);
 
 /**
  * Puts the D-pad focus on every focusable of the open layer (the page or the dialog; of a long list only the first and the last few
@@ -390,4 +403,4 @@ const rings = (app, { reach = 12, edge = 4 } = {}) => app.evaluate(({ reach, edg
 /** Waits until the layout stands still: two animation frames and no running transition or animation that ends (a looping one may go on). */
 const idle = (app) => app.page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(document.getAnimations().every((a) => a.effect && a.effect.getComputedTiming().iterations === Infinity))))), null, { timeout: 5000, polling: 50 });
 
-module.exports = { stress, unstress, fit, fitRows, scan, rings, idle, describe, WIDE_FONTS, DATA_TEXT };
+module.exports = { stress, unstress, fit, fitRows, scan, rings, idle, format, WIDE_FONTS, DATA_TEXT };
