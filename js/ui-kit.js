@@ -124,7 +124,13 @@
       // the hero's poster has no placeholder behind it: without a picture the hero simply shows its gradient
       if(el&&el.tagName==='IMG'&&el.classList.contains('hero-poster')){el.remove();return}
       if(!thumbImg(el))return;
-      el.parentElement.classList.add('nop');
+      const thumb=el.parentElement;
+      // a card carries no monogram while its picture is expected to load (renderThumb, lazyIni): it is the initials of its title
+      if(thumb.dataset&&thumb.dataset.ini===undefined){
+        const card=thumb.closest&&thumb.closest('.ch'),title=card&&card.querySelector('b');
+        thumb.dataset.ini=initials(title?title.textContent:'');
+      }
+      thumb.classList.add('nop');
       el.remove();
     },true);
     // Pictures are visible as soon as they load, so a phone or a TV never touches a loaded image (a class per image dirtied style

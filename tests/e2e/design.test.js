@@ -27,8 +27,9 @@ suite('design', {}, ({ t, profile }) => {
       const thumbs = [...document.querySelectorAll('#list .thumb')];
       const inline = thumbs.filter((t) => t.hasAttribute('style')).length;
       const noHue = thumbs.filter((t) => !/\bhu\d+\b/.test(t.className)).length;
-      // force every poster to fail: the placeholders appear, and none may print a stream id
-      thumbs.forEach((t) => { t.classList.add('nop'); t.querySelector('img')?.remove(); });
+      // fail every poster the way the browser reports it: ui-kit.js drops the picture and the placeholder takes its place (a card with a
+      // picture carries no monogram until then: it is made from the title)
+      thumbs.forEach((t) => t.querySelector('img')?.dispatchEvent(new Event('error')));
       const shown = thumbs.map((t) => getComputedStyle(t, '::before').content).filter((c) => c && c !== 'none' && c !== 'normal');
       return { n: thumbs.length, inline, noHue, shown: shown.length, withId: shown.filter((c) => /\d{3,}|·/.test(c)) };
     });

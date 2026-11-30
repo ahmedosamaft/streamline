@@ -101,7 +101,7 @@ The helpers are pure string builders (unit-tested in `tests/unit/design-system.t
 | segmented control | `.seg` with `button[role=radio]` | Settings "Visual effects" (`#fxSeg`) |
 | theme swatch | `.sw` (+ `.light`, `.on`) | built from `Theme.list`; swatch colours via `--a --a2 --b --s` |
 | row | `.ch` (list rows), with `.tx` (`<b>` title + `.gr` meta), `.star` (favourite), `.del-h` | `.on` marks the playing row |
-| card | `#list .ch.card` > `.thumb` (+ `.hu0..23`, `.nop`, `data-k`, `data-ini`) + title | poster grid and rows; `.pbar` progress, `.bdgs/.bdg`, `.card-rate`, `.card-fav`, `.live-tag`, `.ep-no` overlays |
+| card | `#list .ch.card` > `.thumb` (+ `.hu0..23`, `.nop`, `data-k`, `data-ini` on a thumbnail without a picture and on a row) + `<b>` title + `.gr` meta (only when there is something to say) | poster grid and rows; `.pbar` progress, `.bdgs/.bdg`, `.card-rate`, `.card-fav`, `.live-tag`, `.ep-no` overlays |
 | hero | `.hero-banner#heroBanner` (built by `drawHero`), `.hero-title`, `.hero-dots`, `.hero-nav` | a tiny canvas (a 3x2 colour field of the poster's upper half) stretched by CSS gives the soft backdrop without a blur filter; not drawn at all in fx-lite; a failed poster leaves the gradient |
 | hint | `p.hint` (`UI.hint`, `UI.correctedHint`) | a quiet pill above search results |
 | state | `UI.state(...)` | empty, error and first-run screens |
@@ -180,7 +180,7 @@ Titles mix scripts ("Ocean 2 - الجزء الثاني"). The rules:
 
 ## Generated poster fallbacks
 
-A missing, slow or broken poster never leaves a flat grey box or shifts the layout. `renderThumb` always renders the `.thumb` box with a hashed gradient (`hu0..hu23`) and a monogram (`data-ini` from `UI.initials`, drawn by `.nop::before`; provider country tags, flags and emoji never become the monogram) plus a small kind icon (`data-k` = `live`, `series`, `ep`, default movie); `<img>` sits on top and is visible as soon as it loads (nothing is toggled per picture; only a desktop with full effects fades the first few of a burst in). `UI.watchImages` removes a failed image and adds `.nop`. Pseudo-elements exist only on `.nop` thumbs, so a loaded picture never resolves them (a unit test pins this), and no per-thumbnail custom property or inline style is used.
+A missing, slow or broken poster never leaves a flat grey box or shifts the layout. `renderThumb` always renders the `.thumb` box with a hashed gradient (`hu0..hu23`) and a monogram (`data-ini` from `UI.initials`, drawn by `.nop::before`; provider country tags, flags and emoji never become the monogram) plus a small kind icon (`data-k` = `live`, `series`, `ep`, default movie); `<img>` sits on top and is visible as soon as it loads (nothing is toggled per picture; only a desktop with full effects fades the first few of a burst in). `UI.watchImages` removes a failed image and adds `.nop`. A **card** whose poster is expected to load carries no `data-ini` (`renderThumb(..., lazyIni)`: building 280 cards fell from 18.8 to 7.2 ms of script at 6x, most of it the initials of titles nobody sees): the same handler makes it from the card's title when the picture fails, and a thumbnail that has one (a row, an episode) keeps it. Pseudo-elements exist only on `.nop` thumbs, so a loaded picture never resolves them (a unit test pins this), and no per-thumbnail custom property or inline style is used.
 
 ## Brand assets
 

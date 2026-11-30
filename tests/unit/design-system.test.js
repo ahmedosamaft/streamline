@@ -184,6 +184,32 @@ describe('UI kit image hooks', () => {
     assert.ok(!other.removed && other.parentClasses.size === 0, 'images outside a thumbnail are left alone');
   });
 
+  test('a card whose thumbnail carries no monogram gets one made from its title when the picture fails; a thumbnail that has one keeps it', () => {
+    const { handlers } = setup();
+    const fail = (dataset, title) => {
+      const classes = new Set();
+      const card = { querySelector: (sel) => (sel === 'b' ? { textContent: title } : null) };
+      const thumb = { dataset, classList: { contains: (c) => c === 'thumb', add: (c) => classes.add(c) }, closest: (sel) => (sel === '.ch' ? card : null) };
+      const img = { tagName: 'IMG', parentElement: thumb, removed: false, remove() { this.removed = true; }, classList: { contains: () => false } };
+      handlers.error({ target: img });
+      return { classes, img };
+    };
+    const lazy = {};
+    const { classes, img } = fail(lazy, 'The Last Horizon');
+    assert.equal(lazy.ini, 'LH');
+    assert.ok(classes.has('nop') && img.removed, 'and the placeholder takes over as before');
+    const arabic = {};
+    fail(arabic, 'AR| قناة الجزيرة');
+    assert.equal(arabic.ini, UI.initials('AR| قناة الجزيرة'), 'the same monogram the markup used to carry');
+    const kept = { ini: 'E12' };
+    fail(kept, 'An episode title');
+    assert.equal(kept.ini, 'E12');
+    // a fake without a card around it (or without a dataset) still falls back, whatever it lacks
+    const alone = { dataset: {}, classList: { contains: (c) => c === 'thumb', add() {} }, closest: () => null };
+    assert.doesNotThrow(() => handlers.error({ target: { tagName: 'IMG', parentElement: alone, remove() {}, classList: { contains: () => false } } }));
+    assert.equal(alone.dataset.ini, UI.initials(''));
+  });
+
   test('a hero poster that failed is dropped, so the hero shows its gradient instead of a broken-image box', () => {
     const { handlers, make } = setup();
     const poster = make(false);

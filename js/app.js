@@ -427,13 +427,14 @@ const THUMB_KIND={TV:'live',MOV:'vod',SER:'series',EP:'ep'};
 // Poster / thumbnail. The generated placeholder (hashed gradient + monogram, drawn by CSS from --h and data-ini) sits behind
 // the image, so a missing, slow or broken picture never leaves a flat grey block or shifts the layout (ui-kit.js drops a
 // failed <img> and marks the box .nop).
-function renderThumb(it,badge,prog,extra=''){
+function renderThumb(it,badge,prog,extra='',lazyIni=false){
   const pct=prog?(prog.completed?100:(prog.pct||(prog.pos>=5?8:0))):0;
   const bar=pct>0?`<div class="pbar"><span style="width:${Math.min(100,pct)}%"></span></div>`:'';
   const kind=THUMB_KIND[badge]||'vod';
-  const ini=kind==='ep'?`E${it.epNum||''}`:UI.initials(dispName(it));
+  // a card whose picture is expected to load carries no monogram: ui-kit.js derives it from the title if the picture fails (lazyIni)
+  const ini=it.logo&&lazyIni?'':` data-ini="${esc(kind==='ep'?`E${it.epNum||''}`:UI.initials(dispName(it)))}"`;
   const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="">`:'';
-  return `<div class="thumb ${UI.hueClass(it.name)}${it.logo?'':' nop'}" data-k="${kind}" data-ini="${esc(ini)}">${img}${extra}${bar}</div>`;
+  return `<div class="thumb ${UI.hueClass(it.name)}${it.logo?'':' nop'}" data-k="${kind}"${ini}>${img}${extra}${bar}</div>`;
 }
 function renderProgBadge(prog){
   if(!prog)return'';
@@ -492,7 +493,8 @@ function buildCard(it,idx,showGroup=false){
   const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
   const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
   const title=dispName(it),d=UI.dir(title);
-  return `<div class="ch card${live?' wide':''}${isOn?' on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">${renderThumb(it,badge,prog,extra)}<b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
+  const caption=lead||metaText?`<span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span>`:''; // no empty meta line: a card without one is a box less
+  return `<div class="ch card${live?' wide':''}${isOn?' on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">${renderThumb(it,badge,prog,extra,true)}<b>${esc(title)}</b>${caption}</div>`;
 }
 function heroMetaHtml(it){
   const rate=UI.ratingValue(it.rating);
