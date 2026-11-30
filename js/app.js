@@ -1268,7 +1268,7 @@ function render(){
 let lastTickTs=0,seekBurstDelta=0,seekBurstCount=0,seekBurstTarget=null,seekHudTimer=null,lastSeekAt=0;
 // Every play() and closePlayer() starts a new generation. Engine events, supervisor timers and library loads that belong
 // to an older one compare against it and drop out, so zapping A→B→C always ends with exactly C playing.
-let playGen=0,watchSaveTimer=0,lastFailureRetryable=false,listRefreshTimer=0,listStale=false;
+let playGen=0,watchSaveTimer=0,lastFailureRetryable=false;
 const WATCH_SAVE_MS=1500;
 /** Progress is kept in memory on every tick but written to localStorage lazily: three JSON writes per held seek key cost real time on a TV. */
 function scheduleWatchSave(){
@@ -1539,7 +1539,7 @@ function play(c,opts={}){
   isStreamLoading=true;
   playFailures=[];
   setStageStatus('loading',resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…');
-  store.set('last',item.id||item.url);clearTimeout(listRefreshTimer);listStale=false;render();
+  store.set('last',item.id||item.url);render();
   Events.emit('player:open',item);
   const plan=buildPlayPlan(item);
   logApp('INFO',`Playing "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
@@ -2940,7 +2940,6 @@ function closePlayer(){
   isStreamLoading=false;
   activeStep=-1;activeMode='';failStep=null;
   seekBurstDelta=0;seekBurstCount=0;seekBurstTarget=null;
-  clearTimeout(listRefreshTimer);listStale=false;
   renderStageIdlePrompt();
   render();
   Events.emit('player:close');
@@ -3044,7 +3043,6 @@ function exitFullscreenMode(){
   if(tvMode)setTvFocus($('#stage'));
   showSeekHud('← Minimized');
   renderSubOverlayNow();
-  if(listStale)scheduleListRefresh();
 }
 function toggleFullscreen(opts){
   if(Date.now()-lastFsToggleAt<300)return;
@@ -3070,13 +3068,8 @@ function isolated(...steps){
     try{step()}catch(err){SafetyNet.report(err,{source:'player'})}
   }
 }
-// The list carries progress badges; it is refreshed once things settle instead of rebuilding up to 500 rows on every pause.
-function scheduleListRefresh(){
-  clearTimeout(listRefreshTimer);
-  if(isFullscreen()){listStale=true;return} // not visible now; refreshed when fullscreen is left
-  listStale=false;
-  listRefreshTimer=setTimeout(()=>{listRefreshTimer=0;render()},400);
-}
+// Playback events never rebuild the list (up to 500 rows): the playing row's bar is updated in place by updatePlaybackProgress(),
+// everything else is redrawn when a title opens or closes.
 {
   const v=$('#v');
   const initVol=Number(store.get('vol',1));
@@ -3090,7 +3083,7 @@ function scheduleListRefresh(){
   on('timeupdate',()=>{if(!v.paused&&v.readyState>=2)clearLoadingMsg()},()=>updatePlaybackProgress(false),refreshFsBar,renderSubOverlayNow);
   on('play',()=>setPlayPauseLabel(false),updateFsCtrlUI,()=>{if(isFsCtrlVisible())showFsCtrlBar(false)},ensureSubTicker,renderSubOverlayNow);
   on('playing',()=>setPlayPauseLabel(false),applyResumeIfNeeded,clearLoadingMsg,updateFsCtrlUI,ensureSubTicker,renderSubOverlayNow);
-  on('pause',()=>setPlayPauseLabel(true),()=>updatePlaybackProgress(true),updateFsCtrlUI,()=>{if(isFullscreen())showFsCtrlBar(false)},renderSubOverlayNow,scheduleListRefresh);
+  on('pause',()=>setPlayPauseLabel(true),()=>updatePlaybackProgress(true),updateFsCtrlUI,()=>{if(isFullscreen())showFsCtrlBar(false)},renderSubOverlayNow);
   on('seeked',()=>{if(v.currentTime>=1)resumeApplied=true},()=>updatePlaybackProgress(true),updateFsCtrlUI,renderSubOverlayNow);
   on('ended',onPlaybackEnded);
   // One error path for every engine: hls.js recovers first, a step that is still starting hands over to the next engine,
@@ -3115,7 +3108,6 @@ function scheduleListRefresh(){
     $('#fs').textContent=isFullscreen()?'Exit Fullscreen':'Fullscreen';
     if(slTextTrack)slTextTrack.mode=document.fullscreenElement===v&&subState.enabled&&subState.cues.length?'showing':'hidden';
     renderSubOverlayNow();
-    if(listStale&&!isFullscreen()){listStale=false;scheduleListRefresh()}
   });
   // Progress reaches storage whenever the page may disappear (close, TV standby, Android backgrounding).
   const flushProgress=()=>{updatePlaybackProgress(true);flushWatchSave()};
