@@ -55,7 +55,7 @@
     const folder = o.folder || { fold: Text.fold, foldInto: Text.foldInto, codesToString: Text.codesToString };
     const fold = folder.fold;
     const MAXE = Text.MAX_EXPANSION, MAXI = Text.MAX_INPUT;
-    const SLICE = o.slice || 4096; // items folded per warm-up task
+    const SLICE = o.slice || 1024; // items folded per warm-up task: about 7 ms on a 6x throttled CPU, under one frame
     let errorSink = typeof o.onError === 'function' ? o.onError : null;
     const failed = err => { if (errorSink) { try { errorSink(err); } catch { /* a failing logger must not hide the fallback */ } } };
     let indexes = new WeakMap();
@@ -109,7 +109,7 @@
     }
     /**
      * Resumable index construction: step(count) folds the next `count` items, finish() completes the rest and returns
-     * the index. warm() runs it in short slices (a 60k-title catalog is ~60 ms in one go, ~15 slices of ~4 ms).
+     * the index. warm() runs it in short slices (a 60k-title catalog is ~60 ms in one go, ~60 slices of ~1 ms).
      */
     function createBuilder(items) {
       const n = items.length, fi = folder.foldInto;
