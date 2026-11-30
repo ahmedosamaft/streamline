@@ -583,6 +583,61 @@ describe('core data layer', () => {
           await app.close();
         }
       });
+
+      // Start-up decides whether to download again from what the cache held, not from the raw payload (which is released once hydrated).
+      const providerCalls = () => stack.stats().log.filter((e) => e.p.includes('player_api.php')).length;
+      const waitForCalls = async (app, above, ms = 15000) => {
+        const until = Date.now() + ms;
+        while (providerCalls() <= above && Date.now() < until) await app.sleep(100);
+        return providerCalls() - above;
+      };
+
+      test(`[${profile}] start-up from a fresh cached catalog does not download it again`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          const before = providerCalls();
+          await app.reload();
+          await app.sleep(2000); // long enough for a wrongly forced refresh to start
+          assert.equal(providerCalls() - before, 0, 'no request to the provider');
+          assert.ok((await app.snapshot()).cards > 0);
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] start-up from a stale cached catalog shows it at once and refreshes it in the background`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.evaluate(async () => {
+            const c = await idbCache.get('catalogV3');
+            c.savedAt = Date.now() - 5 * 3600 * 1000;
+            await idbCache.set('catalogV3', c);
+          });
+          const before = providerCalls();
+          await app.reload();
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'the cached catalog is listed');
+          assert.ok(await waitForCalls(app, before) > 0, 'a background refresh asked the provider');
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] start-up with only the fast-start snapshot downloads the full catalog`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.evaluate(async () => { await idbCache.set('catalogV3', null); });
+          const before = providerCalls();
+          await app.page.goto(`${app.appUrl}/${app.profileDef.query}`, { waitUntil: 'domcontentloaded' });
+          assert.ok(await waitForCalls(app, before) > 0, 'the full catalog is requested');
+          await app.waitReady();
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod));
+        } finally {
+          await app.close();
+        }
+      });
     });
   }
 });

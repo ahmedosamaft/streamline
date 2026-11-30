@@ -3922,9 +3922,10 @@ async function refreshCatalogInBackground(loadedFromCache){
   applyTvModeState(tvMode);
 
   // 2. Hydrate full catalog from IndexedDB or Electron disk cache
-  let idbCat=null;
+  let idbCat=null,hadIdbCatalog=false;
   await bootStage('catalog-cache',async()=>{
     idbCat=await idbCache.get('catalogV3');
+    hadIdbCatalog=Boolean(idbCat);
     if(idbCat&&(idbCat.live?.length||idbCat.vod?.length||idbCat.series?.length)){
       cacheSavedAt=Number(idbCat.savedAt)||0;
       setCatalog(idbCat,idbCat.xtSession||null,loadedFromCache);
@@ -3938,7 +3939,8 @@ async function refreshCatalogInBackground(loadedFromCache){
         loadedFromCache=true;
       }
     }
-  },async()=>{idbCat=null;await idbCache.set('catalogV3',null)});
+    idbCat=null; // hydrated: the raw payload (about 3.5 MB for 58,000 titles) must not stay alive through the network refresh below
+  },async()=>{idbCat=null;hadIdbCatalog=false;await idbCache.set('catalogV3',null)});
   if(xtSession?.pass&&!$('#xp').value){
     $('#xp').value=xtSession.pass;
     saveXtDraft();
@@ -3966,7 +3968,7 @@ async function refreshCatalogInBackground(loadedFromCache){
   applyTvModeState(tvMode);
 
   // 3. If no cache exists yet, show loading screen until fetched; if cache is stale (> 4h), refresh in background while keeping cached UI live!
-  const needsFullFetch=!loadedFromCache||(!idbCat&&!api);
+  const needsFullFetch=!loadedFromCache||(!hadIdbCatalog&&!api);
   const isStale=cacheSavedAt>0&&(Date.now()-cacheSavedAt)>4*3600*1000;
   if((needsFullFetch||isStale)&&$('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value){
     tab='xt';
