@@ -56,6 +56,9 @@ let shownItems=[],fav=new Set(store.get('fav',[])),cur=null,hls=null,mp=null,pro
 let historyList=store.get('watchHistory',[]),watchProg=store.get('watchProg',{}),seriesLast=store.get('seriesLast',{});
 let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',series:'All',history:'All'};
 let resumeTarget=0,resumeApplied=true,lastProgSaveTs=0,isStreamLoading=false;
+// Playback supervisor (see failPlayback): every stream must end up playing or in an error card, never an endless spinner.
+const SUPERVISOR={startMs:45000,stallMs:30000,mediaRecoveries:2};
+let startTimer=0,stallTimer=0,mediaRecoveries=0,activeStep=-1,activeMode='',failStep=null;
 const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
 const DEFAULT_XT_USER='392849864';
 const isSmartTvUA=Platform.isSmartTv;
@@ -1388,27 +1391,61 @@ function onPlaybackEnded(){
 function clearLoadingMsg(){
   if(!isStreamLoading)return;
   isStreamLoading=false;
+  clearTimeout(startTimer);
   setStageStatus('ready');
 }
 // The stage message doubles as the player status line. UI layers (e.g. the mobile controls) follow it through "player:status".
-function setStageStatus(state,text=''){
+function setStageStatus(state,text='',extra={}){
   const msg=$('#msg');
   msg.dataset.state=state;
   msg.textContent=text;
-  Events.emit('player:status',{state,text});
+  Events.emit('player:status',{state,text,...extra});
 }
-function teardown(){const v=$('#v');v.onerror=null;if(hls){hls.destroy();hls=null}if(mp){mp.destroy();mp=null}}
+function teardown(){if(hls){hls.destroy();hls=null}if(mp){mp.destroy();mp=null}}
+function stopSupervisor(){clearTimeout(startTimer);clearTimeout(stallTimer);startTimer=stallTimer=0}
+/** Ends playback with an error card: every step failed, the stream never started, stalled, or the media element died mid-play. */
+function failPlayback(c,reason){
+  if(cur!==c)return;
+  if(reason){
+    playFailures.push(String(reason));
+    logApp('WARN',`Playback failed for "${c.name}"`,reason);
+  }
+  stopSupervisor();
+  isStreamLoading=false;
+  teardown();
+  const failure=playFailure(c);
+  logApp('ERROR',`Could not play "${c.name}"`,playFailures.join(' | '));
+  setStageStatus('error',failure.text,{retryable:failure.retryable});
+}
+/** hls.js can usually carry on after a decoder hiccup: give it a couple of tries before the step is abandoned. */
+function recoverMedia(){
+  if(!hls||mediaRecoveries>=SUPERVISOR.mediaRecoveries)return false;
+  mediaRecoveries++;
+  logApp('WARN',`Media error, recovering (${mediaRecoveries}/${SUPERVISOR.mediaRecoveries})`,cur?.name||'');
+  hls.recoverMediaError();
+  return true;
+}
 const PROGRESSIVE_URL=/\.(mp4|mkv|webm|mov|m4v|avi)(\?|$)/i;
-// A media file is not an HLS playlist: when hls.js is only a fallback for such a URL it gives up fast instead of retrying for a minute.
-const QUICK_MANIFEST_POLICY={default:{maxTimeToFirstByteMs:10000,maxLoadTimeMs:10000,timeoutRetry:{maxNumRetry:0,retryDelayMs:0,maxRetryDelayMs:0},errorRetry:{maxNumRetry:0,retryDelayMs:0,maxRetryDelayMs:0}}};
 let playFailures=[];
-function playFailureNote(){
-  const code=playFailures.map(r=>/HTTP (\d{3})/.exec(r)?.[1]).find(Boolean);
-  return code?` (server replied ${code})`:'';
+// Containers some engines cannot open at all; canPlayType() answers "" for those (e.g. MKV in a browser built without Matroska).
+const CONTAINER_MIME={mkv:'video/x-matroska',avi:'video/x-msvideo'};
+function unsupportedContainer(url){
+  const ext=(/\.([a-z0-9]{2,4})(?:\?|$)/i.exec(String(url||''))||[])[1]?.toLowerCase();
+  const mime=CONTAINER_MIME[ext];
+  return mime&&!$('#v').canPlayType(mime)?ext.toUpperCase():'';
+}
+/** Final "could not play" status: a missing container is final (no retry); otherwise name the HTTP error when a loader saw one. */
+function playFailure(item){
+  const container=unsupportedContainer(item.url);
+  if(container)return{retryable:false,text:`This device can't play ${container} files, so this title can't be played here. Try it on another device.`};
+  const http=playFailures.map(r=>Number(/HTTP (\d{3})/.exec(r)?.[1])).find(code=>code>=400);
+  if(!http&&playFailures.some(r=>/timed out|stalled/i.test(r)))return{retryable:true,text:"The stream stopped responding. It may be offline, or your account's connection limit was reached. Try again in a moment."};
+  return{retryable:true,text:`Could not play this stream${http?` (server replied ${http})`:''}. It may be offline, max connections reached, or format unsupported. Check Logs for details.`};
 }
 function modesForUrl(u,isVod=false){
   if(/\.m3u8(\?|$)/i.test(u))return['hls','native','ts'];
-  if(PROGRESSIVE_URL.test(u))return['native','hls','ts'];
+  // A movie file is never an HLS playlist, so hls.js would only download the movie for nothing.
+  if(PROGRESSIVE_URL.test(u))return['native','ts'];
   return isVod?['native','ts','hls']:['ts','hls','native'];
 }
 function buildProxyUrl(targetUrl,ua=''){
@@ -1456,40 +1493,46 @@ function play(c,opts={}){
   Events.emit('player:open',item);
   const plan=buildPlayPlan(item);
   logApp('INFO',`Playing "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
+  stopSupervisor();
+  mediaRecoveries=0;
+  startTimer=setTimeout(()=>{if(cur===item&&isStreamLoading)failPlayback(item,'Timed out waiting for the stream to start')},SUPERVISOR.startMs);
   tryPlay(item,plan,0);
 }
 function tryPlay(c,plan,i){
   if(cur!==c)return;
   const stepItem=plan[i],v=$('#v');
   const next=reason=>{
+    if(cur!==c||activeStep!==i)return; // a late event from a step that has already been replaced
     if(reason){
       playFailures.push(String(reason));
       logApp('WARN',`Playback step ${stepItem?.m||'?'} failed for "${c.name}"`,reason);
     }
     tryPlay(c,plan,i+1);
   };
+  activeStep=i;
   teardown();
-  if(!stepItem){
-    isStreamLoading=false;
-    logApp('ERROR',`Could not play "${c.name}" after trying all modes`);
-    setStageStatus('error',`Could not play this stream${playFailureNote()}. It may be offline, max connections reached, or format unsupported. Check Logs for details.`);
-    return;
-  }
+  if(!stepItem){failPlayback(c);return}
+  activeMode=stepItem.m;
+  failStep=next;
   const {m}=stepItem,u=hasProxyActive()?buildProxyUrl(stepItem.url,xtSession?.ua||activeUA):stepItem.url;
   if(m==='hls'){
     if(!(window.Hls&&Hls.isSupported()))return next('HLS not supported');
-    hls=new Hls({lowLatencyMode:!c.isVod,startPosition:!resumeApplied&&resumeTarget>0?resumeTarget:-1,...(PROGRESSIVE_URL.test(stepItem.url)?{manifestLoadPolicy:QUICK_MANIFEST_POLICY}:{})});
+    hls=new Hls({lowLatencyMode:!c.isVod,startPosition:!resumeApplied&&resumeTarget>0?resumeTarget:-1});
     hls.loadSource(u);hls.attachMedia(v);
     hls.on(Hls.Events.MANIFEST_PARSED,()=>applyResumeIfNeeded());
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,()=>syncHlsSubtitleList());
-    hls.on(Hls.Events.ERROR,(_e,d)=>{if(d.fatal)next(`${d.type}/${d.details}${d.response?.code?' HTTP '+d.response.code:''}`)});
+    hls.on(Hls.Events.ERROR,(_e,d)=>{
+      if(!d.fatal)return;
+      if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recoverMedia())return;
+      next(`${d.type}/${d.details}${d.response?.code?' HTTP '+d.response.code:''}`);
+    });
     v.play().catch(()=>{});
   }else if(m==='ts'){
     if(!(window.mpegts&&mpegts.isSupported()))return next('MPEG-TS not supported');
     mp=mpegts.createPlayer({type:'mpegts',isLive:!c.isVod,url:u});mp.attachMediaElement(v);
     mp.on(mpegts.Events.ERROR,(t,d,info)=>next(`${t}/${d}${info?.code?' HTTP '+info.code:''}`));
     mp.load();Promise.resolve(mp.play()).catch(()=>{});
-  }else{v.onerror=()=>next('Native video element error');v.src=u;v.play().catch(()=>{})}
+  }else{v.src=u;v.play().catch(()=>{})}
 }
 function step(d){
   const playable=shownItems.filter(x=>x.url);
@@ -2695,6 +2738,7 @@ function closePlayer(){
   updatePlaybackProgress(true);
   if(isFullscreen())exitFullscreenMode();
   const prevId=cur.id;
+  stopSupervisor();
   teardown();
   const v=$('#v');
   try{v.pause();v.removeAttribute('src');v.load()}catch{}
@@ -2827,6 +2871,22 @@ function toggleFullscreen(opts){
   v.addEventListener('pause',()=>{setPlayPauseLabel(true);updatePlaybackProgress(true);updateFsCtrlUI();if(isFullscreen())showFsCtrlBar(false);renderSubOverlayNow();render()});
   v.addEventListener('seeked',()=>{if(v.currentTime>=1)resumeApplied=true;updatePlaybackProgress(true);updateFsCtrlUI();renderSubOverlayNow()});
   v.addEventListener('ended',()=>{onPlaybackEnded()});
+  // One error path for every engine: hls.js recovers first, a step that is still starting hands over to the next engine,
+  // and a stream that was already playing ends in the error card.
+  v.addEventListener('error',()=>{
+    if(!cur||!activeMode)return;
+    const e=v.error;
+    const reason=`${activeMode==='native'?'Native video':'Media element'} error ${e?.code||'?'}${e?.message?': '+e.message:''}`;
+    if(activeMode==='hls'&&recoverMedia())return;
+    if(isStreamLoading&&failStep)failStep(reason);else failPlayback(cur,reason);
+  });
+  // A buffering spell that never ends (dead connection) must not leave the spinner up forever.
+  v.addEventListener('waiting',()=>{
+    clearTimeout(stallTimer);
+    if(!cur||isStreamLoading)return;
+    stallTimer=setTimeout(()=>{if(cur&&!v.paused&&v.readyState<3)failPlayback(cur,`Playback stalled for ${SUPERVISOR.stallMs/1000} s`)},SUPERVISOR.stallMs);
+  });
+  ['playing','canplay','seeked','pause','ended','emptied'].forEach(type=>v.addEventListener(type,()=>clearTimeout(stallTimer)));
   document.addEventListener('fullscreenchange',()=>{
     if(!document.fullscreenElement&&!tvMode)document.body.classList.remove('stage-fs');
     $('#fs').textContent=isFullscreen()?'Exit Fullscreen':'Fullscreen';

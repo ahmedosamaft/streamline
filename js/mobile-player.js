@@ -296,14 +296,17 @@
     reset(){this.autoEntered=false}
   };
 
-  /** Playback failure card (#msg): adds the Try again / Close buttons. The app rewrites #msg on every status change. */
+  /** Playback failure card (#msg): adds the Try again / Close buttons. The app rewrites #msg on every status change.
+   *  Retrying is pointless when the device simply cannot open the file format, so only Close is offered then. */
   const FailureCard={
     init(){
-      Events.on('player:status',({state})=>{
+      Events.on('player:status',({state,retryable})=>{
         if(state!=='error')return;
+        const canRetry=retryable!==false;
         const actions=document.createElement('div');
         actions.className='mp-msg-actions';
-        actions.innerHTML='<button type="button" class="pill pri" data-msg-act="retry">Try again</button><button type="button" class="pill" data-msg-act="close">Close</button>';
+        actions.innerHTML=(canRetry?'<button type="button" class="pill pri" data-msg-act="retry">Try again</button>':'')
+          +`<button type="button" class="pill${canRetry?'':' pri'}" data-msg-act="close">Close</button>`;
         statusLine.appendChild(actions);
       });
       statusLine.addEventListener('click',e=>{
