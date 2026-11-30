@@ -59,8 +59,11 @@ body.mobile #logDlg .logbox{height:calc(100dvh - 190px)}
 body.mobile #subDlg .sublist{height:34dvh}
 /* ---------- YouTube-style shell (mobile only; every rule is scoped to body.mobile) ---------- */
 body.mobile{--card-gap:12px;--r-card:12px;--r-hero:20px}
-body.mobile>header{gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) var(--m-pad) 8px;background:var(--bg);transition:margin-top .22s ease,opacity .22s ease;z-index:6}
-body.mobile.m-bar-hidden>header{margin-top:calc(-56px - env(safe-area-inset-top));opacity:0;pointer-events:none}
+body.mobile>header{gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) var(--m-pad) 8px;background:var(--bg);transition:margin-top .22s ease;z-index:6}
+body.mobile>header>*{transition:opacity .22s ease}
+/* the bar slides away but its band behind the status bar stays, so the clock and icons never draw over the content */
+body.mobile.m-bar-hidden>header{margin-top:-56px;pointer-events:none}
+body.mobile.m-bar-hidden>header>*{opacity:0}
 body.mobile .m-logo{display:flex;flex-direction:column;flex:none;line-height:.92;font-weight:900;letter-spacing:-.05em;font-size:13px}
 body.mobile .m-logo span:first-child{color:var(--text)}
 body.mobile .m-logo span:last-child{color:var(--acc);font-style:italic}
@@ -161,7 +164,7 @@ body.mobile .mp-title{flex:1;min-width:0;display:none;padding:0 6px;font-size:15
 body.mobile.stage-fs .mp-title{display:block}
 body.mobile .mp-tools{display:flex;margin-left:auto}
 body.mobile.stage-fs .mp-tools{margin-left:0}
-body.mobile .mp:not(.can-restart) [data-act="restart"],body.mobile .mp:not(.can-episodes) [data-act="episodes"]{display:none}
+body.mobile .mp:not(.can-restart) [data-act="restart"],body.mobile .mp:not(.can-episodes) [data-act="episodes"],body.mobile .mp:not(.can-pip) [data-act="pip"]{display:none}
 body.mobile .mp.fav [data-act="favorite"] svg{fill:var(--heart);stroke:var(--heart)}
 body.mobile .mp.cc [data-act="subtitles"]::after{content:"";position:absolute;left:50%;bottom:7px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--acc)}
 
@@ -225,6 +228,16 @@ body.mobile .msg .pill:not(.pri){background:rgba(255,255,255,.16);color:#fff}
   body.mobile:not(.no-media) .stage{aspect-ratio:auto;height:100vh;height:100dvh}
   body.mobile:not(.no-media) .info,body.mobile:not(.no-media)>#rail{display:none}
 }
+
+/* held sideways the catalog grid fills the width with posters instead of two oversized columns */
+@media (orientation:landscape) and (max-height:500px){
+  body.mobile .card-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+}
+
+/* picture-in-picture: the floating window is the whole activity, so the page shows nothing but the picture */
+body.mobile.pip{background:#000}
+body.mobile.pip>header,body.mobile.pip>#rail,body.mobile.pip>.wrap>aside,body.mobile.pip .info,body.mobile.pip .mp,body.mobile.pip .msg,body.mobile.pip .subov,body.mobile.pip dialog{display:none!important}
+body.mobile.pip .stage{position:fixed;inset:0;z-index:900;width:100vw!important;height:100dvh!important;aspect-ratio:auto}
 
 /* bottom navigation: icon over label, selected = bold white icon (no pill tile) */
 body.mobile #rail{background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:7}

@@ -6,6 +6,8 @@
   if(!Platform.isMobile)return;
 
   const byId=id=>document.getElementById(id);
+  const BACKGROUND_RESUME_MS=10000; // after the page is hidden, the WebView's own pauses are expected for this long
+  const BACKGROUND_RESUME_TRIES=5;  // ...and are answered with at most this many resumes
 
   /** Top-bar profile/settings button reuses the existing Settings flow. */
   const SettingsEntry={
@@ -58,5 +60,118 @@
     }
   };
 
-  [SettingsEntry,HidingTopBar,SettingsPage].forEach(feature=>feature.init());
+  /** Keeps the system status bar legible. The strip behind it is black on the watch page and the theme background
+   *  everywhere else, so NativeBridge is told which colour sits there and picks the matching icon style. */
+  const StatusBarTone={
+    titleOpen:false,
+    last:'',
+    init(){
+      Events.on('player:open',()=>this.set(true));
+      Events.on('player:close',()=>this.set(false));
+      Events.on('theme:change',()=>this.apply());
+      this.apply();
+    },
+    set(titleOpen){
+      this.titleOpen=titleOpen;
+      this.apply();
+    },
+    backdrop(){
+      if(this.titleOpen)return 'rgb(0, 0, 0)';
+      const probe=document.createElement('i');
+      probe.style.cssText='position:absolute;visibility:hidden;color:var(--bg)';
+      document.body.appendChild(probe);
+      const color=getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    },
+    apply(){
+      const color=this.backdrop();
+      if(color===this.last)return;
+      this.last=color;
+      NativeBridge.setStatusBarBackdrop(color);
+    }
+  };
+
+  /** Playback outside the app window (Android). Mirrors the player into the native media session, a foreground
+   *  service with a notification and lock-screen controls that keeps the sound going once the app is left, and into
+   *  the picture-in-picture window. The buttons of both come back here as player actions. Nothing is sent before the
+   *  picture actually plays, and the session ends with the player, a failure, or the end of the title. */
+  const PlaybackSession={
+    item:null,
+    started:false,    // the open title has begun to play
+    sent:false,       // the native session exists; it outlives a title change until the next title plays or the player closes
+    userPaused:false, // a native pause button was pressed: the background resume must leave the picture alone
+    /** Native button → the same buttons / intents the on-screen controls use (js/app.js owns the playback logic). */
+    ACTIONS:{
+      play:()=>{PlaybackSession.userPaused=false;byId('v').play().catch(()=>{})},
+      pause:()=>{PlaybackSession.userPaused=true;byId('v').pause()},
+      seekBack:()=>byId('seekBackBtn')?.click(),
+      seekForward:()=>byId('seekFwdBtn')?.click(),
+      seekTo:({position})=>Events.emit('player:seek-to',{time:position}),
+      stop:()=>byId('closePlayerBtn')?.click()
+    },
+    init(){
+      const video=byId('v');
+      Events.on('player:open',item=>{this.item=item;this.started=false});
+      Events.on('player:status',({state})=>{if(state==='error')this.end()});
+      Events.on('player:close',()=>{this.item=null;this.end()});
+      Events.on('player:enter-pip',()=>{this.push();NativeBridge.playback.enterPip()});
+      video.addEventListener('playing',()=>{this.started=true;this.push()});
+      ['pause','seeked','durationchange','loadedmetadata'].forEach(type=>video.addEventListener(type,()=>this.push()));
+      video.addEventListener('ended',()=>this.end());
+      new ResizeObserver(()=>this.push()).observe(byId('stage'));
+      NativeBridge.playback.onAction(message=>this.ACTIONS[message?.action]?.(message));
+      NativeBridge.playback.onPipChange(({active})=>{
+        document.body.classList.toggle('pip',active);
+        Events.emit('player:pip',{active});
+      });
+      if(Platform.isNativeApp)this.carryOnInBackground(video);
+    },
+    /** The WebView pauses the picture when the page is hidden (app left, floating window closed, screen off), and may
+     *  do so again a moment after the first resume. It plays on when asked, so a title that was playing is resumed, for
+     *  a few tries inside a short window; the foreground service is what keeps the process alive. A pause the user asked
+     *  for (notification, headset, lock screen) is respected, and so is the end of the title. */
+    carryOnInBackground(video){
+      let leftAt=0;
+      let carrying=false;
+      let resumes=0;
+      document.addEventListener('visibilitychange',()=>{
+        carrying=document.hidden&&this.started&&!video.paused;
+        leftAt=performance.now();
+        resumes=0;
+        this.userPaused=false;
+      });
+      video.addEventListener('pause',()=>{
+        if(!carrying||!document.hidden||this.userPaused||video.ended)return;
+        if(performance.now()-leftAt>BACKGROUND_RESUME_MS||resumes>=BACKGROUND_RESUME_TRIES)return;
+        resumes++;
+        video.play().catch(()=>{});
+      });
+    },
+    end(){
+      this.started=false;
+      if(!this.sent)return;
+      this.sent=false;
+      NativeBridge.playback.stop();
+    },
+    push(){
+      if(!this.item||!this.started)return;
+      this.sent=true;
+      const video=byId('v');
+      const box=byId('stage').getBoundingClientRect();
+      NativeBridge.playback.update({
+        title:byId('title')?.textContent||this.item.name||'',
+        subtitle:this.item.group||'',
+        playing:!video.paused&&!video.ended,
+        live:!this.item.isVod,
+        position:video.currentTime||0,
+        duration:Number.isFinite(video.duration)?video.duration:0,
+        ratio:[video.videoWidth||16,video.videoHeight||9],
+        // The window shrinks to the picture while floating; the native side keeps the last full-size rect as its animation hint.
+        rect:document.body.classList.contains('pip')?undefined:{x:box.x,y:box.y,width:box.width,height:box.height}
+      });
+    }
+  };
+
+  [SettingsEntry,HidingTopBar,SettingsPage,StatusBarTone,PlaybackSession].forEach(feature=>feature.init());
 })();

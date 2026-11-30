@@ -39,6 +39,7 @@
     episodes:icon('<path d="M3 6h12M3 12h8M3 18h8"/><path class="f" d="M15 11.5v7l6-3.5z"/>'),
     restart:icon('<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/>'),
     captions:icon('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 10.2a2 2 0 1 0 0 3.6M17 10.2a2 2 0 1 0 0 3.6"/>'),
+    pip:icon('<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect class="f" x="12" y="11.5" width="6" height="4.5" rx="1"/>'),
     heart:icon(`<path d="${HEART}"/>`),
     rewind:icon(`${SKIP_ARROW}<text x="12" y="16.6" text-anchor="middle">${SKIP_SECONDS}</text>`),
     forward:icon(`<g transform="matrix(-1 0 0 1 24 0)">${SKIP_ARROW}</g><text x="12" y="16.6" text-anchor="middle">${SKIP_SECONDS}</text>`),
@@ -58,6 +59,7 @@
         <button type="button" class="mp-btn" data-act="episodes" aria-label="Episodes">${ICONS.episodes}</button>
         <button type="button" class="mp-btn" data-act="restart" aria-label="Start over">${ICONS.restart}</button>
         <button type="button" class="mp-btn" data-act="subtitles" aria-label="Subtitles">${ICONS.captions}</button>
+        <button type="button" class="mp-btn" data-act="pip" aria-label="Picture in picture">${ICONS.pip}</button>
         <button type="button" class="mp-btn" data-act="favorite" aria-label="Favorite">${ICONS.heart}</button>
       </div>
     </div>
@@ -117,6 +119,7 @@
         flash:{left:part('.mp-flash-left'),right:part('.mp-flash-right')}
       };
       AppButtons.observe(['subtitles','favorite','restart','episodes'],()=>this.queueSync());
+      NativeBridge.playback.supportsPip().then(supported=>this.set('can-pip',supported));
       const title=byId('title');
       if(title)new MutationObserver(()=>this.queueSync()).observe(title,{childList:true,characterData:true,subtree:true});
     },
@@ -191,6 +194,7 @@
     subtitles:()=>AppButtons.press('subtitles'),
     favorite:()=>AppButtons.press('favorite'),
     restart:()=>AppButtons.press('restart'),
+    pip:()=>Events.emit('player:enter-pip'),
     fullscreen(){
       Orientation.reset();
       AppButtons.press('fullscreen');
@@ -278,13 +282,19 @@
     }
   };
 
-  /** Turning the phone sideways while watching enters fullscreen; turning it back leaves it (only if we entered it). */
+  /** Turning the phone sideways while watching enters fullscreen; turning it back leaves it (only if we entered it).
+   *  "Sideways" needs both a landscape-shaped window and a rotated screen: the floating picture-in-picture window is
+   *  landscape-shaped too, but the screen underneath is not rotated. */
   const Orientation={
     autoEntered:false,
-    init(){LANDSCAPE.addEventListener('change',()=>this.apply())},
+    init(){
+      LANDSCAPE.addEventListener('change',()=>this.apply());
+      screen.orientation?.addEventListener?.('change',()=>this.apply());
+    },
+    sideways(){return LANDSCAPE.matches&&(screen.orientation?.type?.startsWith('landscape')??true)},
     apply(){
       if(!model.item)return;
-      if(LANDSCAPE.matches){
+      if(this.sideways()){
         if(isFullscreen())return;
         this.autoEntered=true;
         Events.emit('player:set-fullscreen',{on:true,lock:false});
@@ -342,6 +352,11 @@
       });
       // A page (subtitles, settings) was closed: bring the controls back so the new state is visible.
       Events.on('dialog:close',()=>{if(model.item)Controls.show()});
+      // The floating window shows the bare picture: the controls step aside and come back with the page.
+      Events.on('player:pip',({active})=>{
+        if(active)Controls.hide();
+        else if(model.item)Controls.show();
+      });
 
       const onVideo=(types,handler)=>types.forEach(type=>video.addEventListener(type,handler));
       onVideo(['play'],()=>{Overlay.sync();Controls.schedule()});

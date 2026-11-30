@@ -4003,7 +4003,7 @@ const savedProxyUrl=store.get('proxyUrl','');if(savedProxyUrl&&$('#proxyUrl'))$(
 const savedUaChoice=store.get('uaChoice','auto');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
 const THEMES=[['yt-dark','YouTube Dark','#ff0000','#0f0f0f'],['yt-light','YouTube Light','#ff0000','#ffffff'],['netflix','Netflix','#e50914','#141414'],['twitch','Twitch','#9146ff','#0e0e10'],['spotify','Spotify','#1db954','#121212'],['ocean','Ocean','#29b6f6','#0a1929']];
 $('#themes').innerHTML=THEMES.map(([k,n,a,b])=>`<button class="sw" data-th="${k}" title="${n}" aria-label="${n} theme" style="--a:${a};--b:${b}"></button>`).join('');
-function applyTheme(k){document.documentElement.dataset.theme=k;store.set('theme',k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===k))}
+function applyTheme(k){document.documentElement.dataset.theme=k;store.set('theme',k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===k));Events.emit('theme:change',k)}
 $('#themes').onclick=e=>{const k=e.target.dataset.th;if(k)applyTheme(k)};
 applyTheme(store.get('theme',matchMedia('(prefers-color-scheme: light)').matches?'yt-light':'yt-dark'));
 $('#favCur').onclick=()=>{if(!cur)return;toggleFav(cur);render()};
