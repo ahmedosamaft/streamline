@@ -123,10 +123,11 @@ Replace item 3 with:
      ```powershell
      $env:PROXY_ALLOW_CROSS_SITE = '1'; npm run tv-server
      ```
+     (once `sprint/player` is merged the same thing is `npm run tv-server -- --allow-cross-site`, which reads the same in every shell)
    - The proxy only forwards GET/HEAD requests, always refuses link-local and cloud-metadata addresses and itself, refuses loopback targets unless `PROXY_ALLOW_LOOPBACK=1`, and accepts only Host names of this PC (`PROXY_ALLOWED_HOSTS=name,...` adds more). Use it on a network you trust.
 ````
 
-(When the planned CLI flags and the `tv-server:companion` script land in `server.js` / `package.json`, replace the `$env:` line with them.)
+(The `--allow-cross-site` / `--allow-loopback` / `--allowed-hosts=a,b` flags exist on `sprint/player`; a `tv-server:companion` script is still only planned.)
 
 ## 9. Code architecture
 
@@ -282,5 +283,5 @@ Replace the section body with:
 ## After pasting
 
 - Check the relative links (`docs/...`, `AGENTS.md`) from the README location.
-- Replace the `$env:PROXY_ALLOW_CROSS_SITE` lines when the `--allow-cross-site` flag / `npm run tv-server:companion` script exist.
+- Replace the `$env:PROXY_ALLOW_CROSS_SITE` lines with the `--allow-cross-site` flag once `sprint/player` (`ea66142`) is merged, and mention the `tv-server:companion` script if it gets added to `package.json`.
 - Delete `docs/README-patch.md`.

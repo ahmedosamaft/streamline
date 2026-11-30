@@ -71,7 +71,7 @@ Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODIN
 $env:PROXY_ALLOW_CROSS_SITE = '1'; npm.cmd run tv-server     # the TV Companion Proxy flow
 ```
 
-Command-line flags (`--allow-loopback`, `--allow-cross-site`, `--allowed-hosts`) and an `npm run tv-server:companion` script are planned and not in the tree yet; use the environment variables. Even guarded, run the server only on a network you trust.
+Every setting is also a command-line flag **(sprint/player, `ea66142`; not in integration yet)**: `--port=N`, `--host=ADDRESS`, `--allow-loopback`, `--allow-cross-site`, `--allowed-hosts=a,b`. A flag wins over its variable and reads the same in cmd, PowerShell and a Unix shell, so the Companion flow becomes `node server.js --allow-cross-site` (or `npm.cmd run tv-server -- --allow-cross-site`); `node server.js --help` lists them. An `npm run tv-server:companion` script is planned and does not exist yet. Even guarded, run the server only on a network you trust.
 
 ## 3. LG webOS TV
 

@@ -522,7 +522,7 @@ A zero-dependency Node server. Static files come from an **allow-list**: `index.
 | responses | `nosniff` and `Content-Security-Policy: sandbox` on proxied bodies |
 | other env | `PORT` (8787 default, `0` = pick a free port), `HOST` (`0.0.0.0`), `PROXY_TIMEOUT_MS` (25000), `PROXY_MAX_BYTES` (80 MB) |
 
-The startup banner prints the active proxy policy. Command-line flags (`--allow-loopback`, `--allow-cross-site`, `--allowed-hosts`) and an `npm run tv-server:companion` script are **planned and not in the tree yet**: use the environment variables.
+The startup banner prints the active proxy policy. Every setting is also a command-line flag **(sprint/player, `ea66142`; not in integration yet)**: `--port=N`, `--host=ADDRESS`, `--allow-loopback`, `--allow-cross-site`, `--allowed-hosts=a,b`. A flag wins over its variable, `--flag=false` turns an option off, and `node server.js --help` lists them; they read the same in cmd, PowerShell and a Unix shell. An `npm run tv-server:companion` script is planned and does not exist yet.
 
 ## 12. Persistence inventory
 
