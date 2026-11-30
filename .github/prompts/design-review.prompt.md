@@ -10,7 +10,7 @@ argument-hint: area to review (home, player, settings, whole app) and any known 
 ## Read first
 
 - [AGENTS.md](../../AGENTS.md) (isolation rules), [.github/instructions/styles.instructions.md](../instructions/styles.instructions.md), [.github/instructions/mobile.instructions.md](../instructions/mobile.instructions.md).
-- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): "Platform profiles and body classes". `styles/app.css` (theme blocks at the top, tokens on `:root` and `body.tv-mode`) and `styles/mobile.css`.
+- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): section 1 (platform profiles, body classes). `styles/app.css` (theme blocks at the top, tokens on `:root` and `body.tv-mode`) and `styles/mobile.css`.
 
 ## The matrix
 

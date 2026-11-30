@@ -404,7 +404,7 @@ notification / lock screen / headset / PiP buttons -> MediaActions broadcast -> 
 Activity PiP mode change -> notifyListeners('pip') -> body.pip + Events 'player:pip'
 ```
 
-Constraints that shaped it: a freshly started app rejects a scripted `video.play()` until the first real touch (autoplay policy); Capacitor's `BridgeWebChromeClient.onShowCustomView` immediately hides the custom view, so the HTML5 Fullscreen API cannot work and fullscreen is CSS (`body.stage-fs` + `ScreenOrientation` + `StatusBar.hide`); Android does not allow `startForegroundService` while the app is in the background (swallowed, playback continues).
+Constraints that shaped it: a freshly started app rejected a scripted `video.play()` until the first real touch (observed on the emulator; Capacitor's `Bridge` already sets `setMediaPlaybackRequiresUserGesture(false)`); Capacitor's `BridgeWebChromeClient.onShowCustomView` immediately hides the custom view, so the HTML5 Fullscreen API cannot work and fullscreen is CSS (`body.stage-fs` + `ScreenOrientation` + `StatusBar.hide`); Android does not allow `startForegroundService` while the app is in the background (swallowed, playback continues).
 
 > **Planned / in-flight:** a native-hardening pass changes the Java classes and possibly the manifest; refresh the tables above after merging.
 
