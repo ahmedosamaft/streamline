@@ -265,6 +265,19 @@ test('more than 30 distinct tokens are tolerated (only the first 30 are used)', 
   assert.equal(S.search(pool, words.join(' ')).total, 1);
 });
 
+test('when the index cannot be built a plain substring scan answers instead of failing', () => {
+  const folder = { fold: T.fold, foldInto() { throw new RangeError('Array buffer allocation failed'); }, codesToString: T.codesToString };
+  const eng = S.createEngine({ folder });
+  const pool = [mk('Dark Knight', { group: 'A' }), mk('Light', { group: 'B' }), mk('The Dark', { group: 'B' })];
+  assert.deepEqual(eng.search(pool, 'DARK').items.map(i => i.name), ['Dark Knight', 'The Dark']);
+  assert.equal(eng.search(pool, 'dark').total, 2);
+  assert.deepEqual(eng.rank(pool, eng.parseQuery('dark'), false).map(i => i.name), ['Dark Knight', 'The Dark']);
+  assert.deepEqual(eng.search(pool, 'dark', { group: 'B' }).items.map(i => i.name), ['The Dark']);
+  assert.equal(eng.search(pool, '').items, pool);
+  assert.deepEqual(eng.search(null, 'x'), { items: [], total: 0 });
+  const brokenFold = S.createEngine({ folder: { fold() { throw new Error('x'); }, foldInto() { throw new Error('y'); }, codesToString: T.codesToString } });
+  assert.equal(brokenFold.search(pool, 'light').total, 1, 'even a broken folder cannot take search down');
+});
 test('clearMemo() drops remembered results; NaN/negative limits and offsets are tolerated', () => {
   const eng = S.createEngine();
   const pool = [mk('Alpha'), mk('Alpine'), mk('Beta')];
@@ -413,7 +426,7 @@ const PERF_QUERIES = ['dark', 'knight', 'the', 'a', 'dark knight', 'kni', 'wick 
   'الاسد', 'أسد', 'حارة', 'ال', 'الفيل الازرق', 'رحلة الى', 'مريم', 'احمد', 'ابراهيم', 'عوده', 'zzzz', 'xq', 'dark kn', 'ar', 'hd'];
 test('60k titles: index build under 150 ms, query p95 under 15 ms', () => {
   const pool = C.hydrate(fx.makeXtreamRaw({ vod: 60000, series: 0, live: 0 }), fx.XT_SESSION).vod;
-  const builds = [1, 2, 3].map(() => {
+  const builds = [1, 2, 3, 4, 5].map(() => {
     const eng = S.createEngine();
     const t0 = process.hrtime.bigint();
     eng.index(pool);

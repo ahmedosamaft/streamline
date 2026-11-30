@@ -266,8 +266,30 @@
      *   limit/offset page the ranked list; kind/group keep only items with that item.kind / item.group;
      *   series: ignore episode markers in the query (series cards).
      * @returns {{items:object[],total:number}} ranked page and the number of matches. Treat the arrays as read-only.
+     * If the index cannot be built (say, the device is out of memory) a plain substring scan answers instead of failing.
      */
     function search(pool, query, opts) {
+      try { return searchIndexed(pool, query, opts); } catch { return searchFallback(pool, query, opts); }
+    }
+    function searchFallback(pool, query, opts) {
+      if (!Array.isArray(pool)) return { items: [], total: 0 };
+      const op = opts || {};
+      let tokens;
+      try {
+        const qp = typeof query === 'object' && query ? query : parseQuery(query);
+        tokens = op.series ? qp.seriesTokens : qp.tokens;
+      } catch { tokens = String(query && query.raw != null ? query.raw : query == null ? '' : query).toLowerCase().split(/\s+/).filter(Boolean); }
+      const fits = it => (op.kind == null || it.kind === op.kind) && (op.group == null || it.group === op.group);
+      const items = [];
+      for (let i = 0; i < pool.length; i++) {
+        const it = pool[i];
+        if (!it || !fits(it)) continue;
+        const name = String(it.name == null ? '' : it.name).toLowerCase();
+        if (tokens.every(t => name.includes(t))) items.push(it);
+      }
+      return { items: !tokens.length && !op.kind && !op.group ? pool : items, total: items.length };
+    }
+    function searchIndexed(pool, query, opts) {
       const ix = index(pool);
       if (!ix) return { items: [], total: 0 };
       const op = opts || {};
