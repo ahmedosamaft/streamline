@@ -197,7 +197,103 @@ describe('core data layer', () => {
           await app.search('Midnight Harbor');
           assert.ok((await app.cardTitles()).some((t) => t.includes('Midnight Harbor')));
           assert.equal(await app.evaluate(() => { toggleFav(catalog.vod[0]); return isFav(catalog.vod[0]); }), true, 'favourites still toggle for the session');
+          const lines = await app.evaluate(() => uiLogs.map((l) => `${l.level} ${l.message}`));
+          assert.ok(lines.some((l) => /WARN .*(Storage is full|Could not save)/.test(l)), `a failed save is visible in the log: ${lines.slice(-5).join(' | ')}`);
           app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+
+      const logLines = (app) => app.evaluate(() => uiLogs.map((l) => ({ level: l.level, message: l.message, details: l.details || '' })));
+      const reopen = (app) => app.page.goto(`${app.appUrl}/${app.profileDef.query}`, { waitUntil: 'domcontentloaded' }).then(() => app.waitReady());
+
+      test(`[${profile}] damaged saved settings are logged (never echoed) and the retired keys are cleaned up and stay gone`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.context.addInitScript(() => {
+            localStorage.setItem('fav', '{"password":"hunter2"');
+            localStorage.setItem('watchProg', '[1,2]');
+            localStorage.setItem('watchHistory', JSON.stringify([{ id: 'ok', name: 'Kept' }, null, 'junk']));
+            for (const k of ['lastSec', 'last', 'src']) localStorage.setItem(k, '"stale"');
+          });
+          await reopen(app);
+          const lines = await logLines(app);
+          const warn = (re) => lines.some((l) => l.level === 'WARN' && re.test(l.message));
+          assert.ok(warn(/The saved setting "fav" is damaged/), 'broken JSON is reported');
+          assert.ok(warn(/The saved setting "watchProg" has an unexpected shape/), 'a wrong shape is reported');
+          assert.ok(warn(/Dropped 2 unusable entries from the saved "watchHistory"/), 'junk entries are counted');
+          assert.ok(!JSON.stringify(lines).includes('hunter2'), 'saved values never reach the log');
+          assert.deepEqual(await app.evaluate(() => [fav.size, historyList.map((x) => x.id)]), [0, ['ok']], 'the usable part is kept');
+          const stale = () => app.evaluate(() => ['lastSec', 'last', 'src'].map((k) => localStorage.getItem(k)));
+          assert.deepEqual(await stale(), [null, null, null], 'leftovers of retired keys are removed at start');
+          await app.section('series');
+          await app.section('vod');
+          await app.search('Midnight Harbor');
+          await app.tap(app.card('Midnight Harbor'));
+          await app.waitPlaying({ minTime: 1 });
+          await app.closePlayerUi();
+          assert.deepEqual(await stale(), [null, null, null], 'switching sections and playing no longer writes them');
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] a damaged fast-start snapshot is logged and dropped, and the full cache still serves the catalog`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.context.addInitScript(() => { localStorage.setItem('fastBootV1', JSON.stringify({ vod: [null, 7], xtSession: {} })); });
+          await reopen(app);
+          const failed = (await logLines(app)).find((l) => l.level === 'ERROR' && /Startup step "fast-boot" failed/.test(l.message));
+          assert.ok(failed, 'the start-up guard logged it');
+          assert.match(failed.details, /damaged/i);
+          assert.equal(await app.evaluate(() => localStorage.getItem('fastBootV1')), null, 'the damaged snapshot is removed');
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'the IndexedDB catalog filled the list');
+          assert.ok((await app.snapshot()).cards > 0);
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] a damaged cached catalog is logged, dropped, and loaded again from the provider`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.evaluate(async () => {
+            await idbCache.set('catalogV3', { live: 'broken', vod: [null, 5], series: true, savedAt: Date.now() });
+            localStorage.removeItem('fastBootV1');
+          });
+          await app.reload();
+          const failed = (await logLines(app)).find((l) => l.level === 'ERROR' && /Startup step "catalog-cache" failed/.test(l.message));
+          assert.ok(failed, 'the start-up guard logged it');
+          assert.match(failed.details, /damaged/i);
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'the catalog came back from the provider');
+          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && Array.isArray(c.vod) && c.vod.length > 10); }, null, { timeout: 30000 });
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] a partly damaged cached catalog keeps its good entries and says what it skipped`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.evaluate(async () => {
+            const c = await idbCache.get('catalogV3');
+            c.vod.push(null, 5, 'junk');
+            c.series.push(undefined);
+            await idbCache.set('catalogV3', c);
+            localStorage.removeItem('fastBootV1');
+          });
+          await app.reload();
+          const lines = await logLines(app);
+          const skipped = lines.find((l) => l.level === 'WARN' && /entries were unusable and skipped/.test(l.message));
+          assert.ok(skipped, `a warning names the damage: ${JSON.stringify(lines.slice(-4))}`);
+          assert.equal(skipped.details, '3 movies, 1 series');
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'every good movie is listed');
+          assert.ok(!lines.some((l) => l.level === 'ERROR'), 'a partial loss is not a start-up failure');
         } finally {
           await app.close();
         }

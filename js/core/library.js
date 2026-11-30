@@ -127,8 +127,106 @@
     return out;
   }
 
+  /**
+   * Favourites, history and progress as the app keeps them, read through a store (Storage.createStore): unusable entries
+   * are dropped and described in `issues` ({ message, details }) so the caller can write them into its log.
+   * @returns {{fav:Set<string>,history:object[],watchProg:object,seriesLast:object,issues:{message:string,details:string}[]}}
+   */
+  function loadWatchState(store) {
+    const issues = [];
+    const dropped = (key, n) => { if (n > 0) issues.push({ message: `Dropped ${n} unusable entr${n === 1 ? 'y' : 'ies'} from the saved "${key}"`, details: '' }); };
+    const favRaw = store.get('fav', [], 'array'), histRaw = store.get('watchHistory', [], 'array');
+    const progRaw = store.get('watchProg', {}, 'object'), lastRaw = store.get('seriesLast', {}, 'object');
+    const fav = sanitizeFavorites(favRaw);
+    const history = sanitizeHistory(histRaw);
+    const watchProg = sanitizeProgressMap(progRaw), seriesLast = sanitizeProgressMap(lastRaw);
+    dropped('fav', favRaw.length - fav.length);
+    dropped('watchHistory', histRaw.filter(x => !(isPlainObject(x) && x.id)).length);
+    dropped('watchProg', Object.keys(progRaw).length - Object.keys(watchProg).length);
+    dropped('seriesLast', Object.keys(lastRaw).length - Object.keys(seriesLast).length);
+    return { fav: new Set(fav), history, watchProg, seriesLast, issues };
+  }
+
+  // ---- Per-section lookups -------------------------------------------------------------------------------------------
+  const EMPTY = Object.freeze([]);
+  const views = new WeakMap();
+  const addIndex = (map, key, i) => {
+    const cur = map.get(key);
+    if (cur === undefined) map.set(key, i);
+    else if (typeof cur === 'number') map.set(key, [cur, i]);
+    else cur.push(i);
+  };
+  const collect = (map, key, into) => {
+    const v = map.get(key);
+    if (v === undefined) return;
+    if (typeof v === 'number') into.add(v); else for (let k = 0; k < v.length; k++) into.add(v[k]);
+  };
+  function buildView(pool) {
+    let idMap = null, urlMap = null, groups = null;
+    const ids = () => {
+      if (!idMap) { idMap = new Map(); for (let i = 0; i < pool.length; i++) { const id = pool[i] && pool[i].id; if (id) addIndex(idMap, id, i); } }
+      return idMap;
+    };
+    const urls = () => {
+      if (!urlMap) { urlMap = new Map(); for (let i = 0; i < pool.length; i++) { const u = pool[i] && pool[i].url; if (u) addIndex(urlMap, u, i); } }
+      return urlMap;
+    };
+    const inOrder = set => Array.from(set).sort((a, b) => a - b);
+    const favoriteSet = fav => {
+      const hit = new Set();
+      if (fav && fav.size) {
+        const idm = ids(), urlm = urls();
+        for (const k of fav) { collect(idm, k, hit); collect(urlm, k, hit); }
+      }
+      return hit;
+    };
+    const continueIndices = (kind, watchProg, seriesLast) => {
+      const cand = new Set(), keep = [];
+      if (kind === 'vod' && watchProg) {
+        const idm = ids(), urlm = urls();
+        for (const k of Object.keys(watchProg)) { collect(idm, k, cand); collect(urlm, k, cand); }
+        for (const i of inOrder(cand)) {
+          const it = pool[i], p = watchProg[it.id] || (it.url ? watchProg[it.url] : null) || null;
+          if (p && !p.completed && p.pos >= 5) keep.push(i);
+        }
+      } else if (kind === 'series' && seriesLast) {
+        const idm = ids();
+        for (const k of Object.keys(seriesLast)) if (seriesLast[k]) collect(idm, k, cand);
+        for (const i of inOrder(cand)) keep.push(i);
+      }
+      return keep;
+    };
+    return {
+      size: pool.length,
+      byGroup(group) {
+        if (!groups) { groups = new Map(); for (let i = 0; i < pool.length; i++) { const g = pool[i] && pool[i].group; let a = groups.get(g); if (!a) groups.set(g, a = []); a.push(pool[i]); } }
+        return groups.get(group) || EMPTY;
+      },
+      favoriteCount: fav => favoriteSet(fav).size,
+      favoriteItems: fav => inOrder(favoriteSet(fav)).map(i => pool[i]),
+      continueCount: (kind, watchProg, seriesLast) => continueIndices(kind, watchProg, seriesLast).length,
+      continueItems: (kind, watchProg, seriesLast) => continueIndices(kind, watchProg, seriesLast).map(i => pool[i])
+    };
+  }
+  /**
+   * Lookups over one catalog array (live / vod / series), cached for that array (built on first use, ~5 ms for 32k items),
+   * so the list view stops rescanning tens of thousands of items on every render. Each call equals the scan it replaces:
+   *   byGroup(g)                                        pool.filter(it => it.group === g)
+   *   favoriteItems(fav), favoriteCount(fav)            pool.filter(isFav)
+   *   continueItems(kind, watchProg, seriesLast), continueCount(...)
+   *        the "Continue" category: kind 'vod' = movies with a resume position (getProg), kind 'series' = series with a
+   *        remembered episode (seriesLast[id]); nothing for 'live'
+   * Item lists are in catalog order; byGroup() returns a shared array - treat every result as read-only.
+   */
+  function sectionView(pool) {
+    if (!Array.isArray(pool)) return buildView([]);
+    let v = views.get(pool);
+    if (!v || v.size !== pool.length) { v = buildView(pool); views.set(pool, v); }
+    return v;
+  }
+
   return {
     HISTORY_LIMIT, favKey, isFav, toggleFav, getProg, makeHistoryEntry, pushHistory, createSeriesLookup, hydrateHistoryItem,
-    sanitizeHistory, sanitizeFavorites, sanitizeProgressMap
+    sanitizeHistory, sanitizeFavorites, sanitizeProgressMap, loadWatchState, sectionView
   };
 });

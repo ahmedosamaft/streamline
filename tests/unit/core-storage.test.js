@@ -25,7 +25,7 @@ function fakeLocalStorage({ limit = Infinity, throwOn = null } = {}) {
 }
 
 /** Minimal asynchronous IndexedDB double: one object store, optional byte quota, injectable failures. */
-function fakeIndexedDB({ quota = Infinity, failOpen = false, hangOpen = false } = {}) {
+function fakeIndexedDB({ quota = Infinity, failOpen = false, hangOpen = false, failRead = false } = {}) {
   const data = new Map();
   let opened = 0;
   const size = v => JSON.stringify(v).length;
@@ -38,7 +38,15 @@ function fakeIndexedDB({ quota = Infinity, failOpen = false, hangOpen = false } 
       const tx = { error: null, oncomplete: null, onerror: null, onabort: null };
       const ops = [];
       tx.objectStore = () => ({
-        get(key) { const req = { result: undefined, onsuccess: null, onerror: null }; ops.push(() => { req.result = data.get(key); if (req.onsuccess) req.onsuccess(); }); return req; },
+        get(key) {
+          const req = { result: undefined, error: null, onsuccess: null, onerror: null };
+          ops.push(() => {
+            if (failRead) { req.error = Object.assign(new Error('read failed'), { name: 'UnknownError' }); if (req.onerror) req.onerror(); return; }
+            req.result = data.get(key);
+            if (req.onsuccess) req.onsuccess();
+          });
+          return req;
+        },
         getAllKeys() { const req = { result: undefined, onsuccess: null, onerror: null }; ops.push(() => { req.result = [...data.keys()]; if (req.onsuccess) req.onsuccess(); }); return req; },
         put(value, key) {
           if (value && value.__unclonable) { const e = new Error('clone'); e.name = 'DataCloneError'; throw e; }
@@ -314,4 +322,198 @@ test('create() wires both stores to a global object', async () => {
   const safe = S.create(throwing);
   assert.equal(safe.store.set('a', 1), true);
   assert.equal(await safe.kv.set('a', 1), false);
+});
+
+// ---- diagnostics: every fallback leaves a log line ---------------------------------------------------------------------
+const collector = () => { const log = []; const report = (level, message, details) => log.push({ level, message, details }); return { log, report }; };
+
+test('the issue channel buffers until subscribed, replays in order, and keeps flooding bounded', () => {
+  const ch = S.createIssues();
+  ch.report('WARN', 'a', 'first');
+  ch.report('ERROR', 'b');
+  const got = [];
+  ch.subscribe(e => got.push(e));
+  assert.deepEqual(got.map(e => [e.level, e.message, e.details, e.source]), [['WARN', 'a', 'first', 'storage'], ['ERROR', 'b', '', 'storage']]);
+  assert.match(got[0].ts, /^\d{4}-\d\d-\d\dT/);
+  ch.report('WARN', 'live');
+  assert.equal(got.length, 3, 'delivered immediately once subscribed');
+
+  const flood = S.createIssues();
+  const seen = [];
+  flood.subscribe(e => seen.push(e.message));
+  for (let i = 0; i < 120; i++) flood.report('WARN', 'same');
+  flood.report('ERROR', 'same');
+  assert.deepEqual(seen, ['same', 'same', 'same', 'same (x50)', 'same (x100)', 'same'], 'three times, then every 50th; another level is another message');
+
+  const small = S.createIssues(3);
+  for (let i = 0; i < 10; i++) small.report('WARN', `m${i}`);
+  const kept = [];
+  small.subscribe(e => kept.push(e.message));
+  assert.deepEqual(kept, ['m7', 'm8', 'm9'], 'the pre-subscription buffer is bounded');
+
+  const bad = S.createIssues();
+  bad.subscribe(() => { throw new Error('sink failed'); });
+  assert.doesNotThrow(() => bad.report('WARN', 'x', { toString() { throw new Error('no text'); } }));
+  assert.doesNotThrow(() => bad.report('WARN', 'y', Object.create(null)));
+  const long = S.createIssues();
+  const longSeen = [];
+  long.subscribe(e => longSeen.push(e));
+  long.report('WARN', 'long', 'z'.repeat(5000));
+  assert.equal(longSeen[0].details.length, 300);
+  const late = S.createIssues();
+  late.report('WARN', 'before');
+  assert.doesNotThrow(() => late.subscribe(() => { throw new Error('replay sink failed'); }));
+  assert.doesNotThrow(() => late.subscribe(null));
+  late.report('WARN', 'nobody listens');
+});
+
+test('store reports damaged values, wrong shapes and failed writes without echoing saved values', () => {
+  const ls = fakeLocalStorage({ limit: 300 });
+  const { log, report } = collector();
+  const st = S.createStore(ls, { report });
+  ls.setItem('fav', '{"password":"hunter2"');
+  assert.deepEqual(st.get('fav', [], 'array'), []);
+  assert.equal(log.length, 1);
+  assert.equal(log[0].level, 'WARN');
+  assert.match(log[0].message, /"fav" is damaged/);
+  assert.equal(log[0].details, 'not valid JSON');
+  assert.ok(!JSON.stringify(log).includes('hunter2'), 'saved values (logins!) never reach the log');
+  ls.setItem('watchProg', '[1]');
+  assert.deepEqual(st.get('watchProg', {}, 'object'), {});
+  assert.match(log[1].message, /"watchProg" has an unexpected shape/);
+  assert.equal(log[1].details, 'expected object');
+  st.get('watchProg', 0, v => v === 'never'); // custom guard: no description available
+  assert.equal(log[2].details, '');
+
+  log.length = 0;
+  st.set('ok', 1);
+  st.get('ok', 0);
+  st.get('absent', 0);
+  ls.setItem('nul', 'null');
+  st.get('nul', 0);
+  assert.equal(log.length, 0, 'healthy, absent and null values are not damage');
+
+  st.set('fastBootV1', 'a'.repeat(150));
+  assert.equal(st.set('watchHistory', 'h'.repeat(200)), true);
+  assert.equal(log.length, 1);
+  assert.match(log[0].message, /Storage is full: dropped the cached "fastBootV1" to make room for "watchHistory"/);
+  log.length = 0;
+  assert.equal(st.set('cacheV2', 'b'.repeat(1000)), false);
+  assert.match(log[0].message, /Storage is full: "cacheV2" could not be saved/);
+
+  log.length = 0;
+  const circular = {};
+  circular.self = circular;
+  assert.equal(st.set('c', circular), false);
+  assert.match(log[0].message, /Could not save "c" \(it cannot be serialised\)/);
+  ls.setItem = () => { const e = new Error('denied'); e.name = 'SecurityError'; throw e; };
+  assert.equal(st.set('k', 1), false);
+  assert.equal(log[1].message, 'Could not save "k"');
+  assert.equal(log[1].details, 'SecurityError: denied');
+  const unreadable = S.createStore(fakeLocalStorage({ throwOn: 'get' }), { report });
+  assert.equal(unreadable.get('x', 'fb'), 'fb');
+  assert.match(log[2].message, /Could not read the saved setting "x"/);
+  assert.ok(log.every(l => l.level === 'WARN'));
+});
+
+test('a reporter that throws never breaks the store', () => {
+  const ls = fakeLocalStorage({ limit: 60 });
+  const st = S.createStore(ls, { report() { throw new Error('boom'); } });
+  ls.setItem('x', '{bad');
+  assert.equal(st.get('x', 'fb'), 'fb');
+  assert.equal(st.set('y', 'q'.repeat(100)), false);
+});
+
+test('safeLocalStorage reports blocked storage, but not a merely full one', () => {
+  const { log, report } = collector();
+  const blocked = { get localStorage() { const e = new Error('blocked'); e.name = 'SecurityError'; throw e; } };
+  S.safeLocalStorage(blocked, report);
+  assert.equal(log.length, 1);
+  assert.equal(log[0].level, 'WARN');
+  assert.match(log[0].message, /Browser storage is blocked/);
+  assert.equal(log[0].details, 'SecurityError: blocked');
+  S.safeLocalStorage({}, report);
+  assert.match(log[1].details, /NotSupported/);
+  log.length = 0;
+  const full = fakeLocalStorage({ limit: 5 });
+  S.safeLocalStorage({ localStorage: full }, report);
+  S.safeLocalStorage({ localStorage: fakeLocalStorage() }, report);
+  assert.equal(log.length, 0);
+  assert.doesNotThrow(() => S.safeLocalStorage({}, () => { throw new Error('boom'); }));
+});
+
+test('kv says why IndexedDB is unavailable, once, and keeps the other failures visible', async () => {
+  for (const [idb, why] of [[null, /not supported/], [fakeIndexedDB({ failOpen: true }), /open failed/]]) {
+    const { log, report } = collector();
+    const kv = S.createKv({ indexedDB: idb, report });
+    await kv.get('a');
+    await kv.set('a', 1);
+    await kv.set('b', 2);
+    await kv.remove('a');
+    assert.equal(log.length, 1, 'reported once, not for every cache write');
+    assert.equal(log[0].level, 'WARN');
+    assert.match(log[0].message, /IndexedDB is unavailable/);
+    assert.match(log[0].details, why);
+  }
+  const hung = collector();
+  const kv = S.createKv({ indexedDB: fakeIndexedDB({ hangOpen: true }), openTimeoutMs: 20, report: hung.report });
+  await kv.get('a');
+  assert.match(hung.log[0].details, /opening took more than 20 ms/);
+
+  const { log, report } = collector();
+  const ok = S.createKv({ indexedDB: fakeIndexedDB({ quota: 450 }), report });
+  await ok.set('seriesEps:1', { episodes: ['x'.repeat(100)] });
+  await ok.set('subCues:9', ['y'.repeat(100)]);
+  assert.equal(await ok.set('catalogV3', { data: 'c'.repeat(300) }), true);
+  assert.match(log[0].message, /IndexedDB is full: dropped 2 cached entries/);
+  assert.equal(await ok.set('catalogV3', { data: 'c'.repeat(5000) }), false);
+  assert.match(log.at(-1).message, /IndexedDB is full: "catalogV3" could not be cached/);
+  assert.equal(await ok.set('bad', { __unclonable: true }), false);
+  assert.equal(log.at(-1).message, 'Could not cache "bad" in IndexedDB');
+  assert.match(log.at(-1).details, /DataCloneError/);
+
+  const rd = collector();
+  const failing = S.createKv({ indexedDB: fakeIndexedDB({ failRead: true }), report: rd.report });
+  assert.equal(await failing.get('k'), null);
+  assert.match(rd.log[0].message, /Could not read "k" from IndexedDB/);
+  assert.match(rd.log[0].details, /UnknownError/);
+  const crashing = S.createKv({ indexedDB: fakeIndexedDB(), report() { throw new Error('boom'); } });
+  assert.equal(await crashing.set('bad', { __unclonable: true }), false);
+});
+
+test('create() returns the diagnostics channel: early issues reach a late subscriber', async () => {
+  const ls = fakeLocalStorage();
+  ls.setItem('fav', '{bad');
+  const c = S.create({ localStorage: ls, indexedDB: null });
+  assert.deepEqual(Object.keys(c).sort(), ['kv', 'onIssue', 'report', 'store']);
+  c.store.get('fav', [], 'array');
+  await c.kv.set('x', 1);
+  c.report('ERROR', 'custom', 'details');
+  const got = [];
+  c.onIssue(e => got.push(`${e.level}:${e.message}`));
+  assert.equal(got.length, 3);
+  assert.match(got[0], /^WARN:The saved setting "fav" is damaged/);
+  assert.match(got[1], /^WARN:IndexedDB is unavailable/);
+  assert.equal(got[2], 'ERROR:custom');
+  const blocked = S.create({ get localStorage() { throw new Error('x'); }, get indexedDB() { throw new Error('y'); } });
+  const lines = [];
+  blocked.onIssue(e => lines.push(e.message));
+  await blocked.kv.get('q');
+  assert.ok(lines.some(m => /Browser storage is blocked/.test(m)));
+  assert.ok(lines.some(m => /IndexedDB is unavailable/.test(m)));
+});
+
+test('the persisted-key registry is well formed and agrees with the eviction lists', () => {
+  for (const [key, info] of Object.entries(S.KEYS)) {
+    assert.ok(['localStorage', 'indexedDB'].includes(info.where), key);
+    assert.ok(info.owner && info.what, `${key} needs an owner and a description`);
+    assert.ok(!S.RETIRED_KEYS.includes(key), `${key} is retired`);
+  }
+  assert.deepEqual(S.RETIRED_KEYS, ['lastSec', 'last', 'src']);
+  const flagged = Object.keys(S.KEYS).filter(k => S.KEYS[k].where === 'localStorage' && S.KEYS[k].cache);
+  assert.deepEqual(flagged.sort(), [...S.REGENERABLE_KEYS].sort(), 'localStorage caches are exactly the evictable ones');
+  const families = Object.keys(S.KEYS).filter(k => k.endsWith(':*')).map(k => k.slice(0, -1));
+  assert.deepEqual(families.sort(), S.REGENERABLE_IDB.map(re => re.source.replace(/^\^/, '')).sort(), 'IndexedDB families are exactly the evictable ones');
+  assert.equal(S.NO_MEMORY_KEYS.test('catalogV3'), true);
+  assert.ok('catalogV3' in S.KEYS);
 });

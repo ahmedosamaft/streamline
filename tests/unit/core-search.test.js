@@ -265,6 +265,39 @@ test('more than 30 distinct tokens are tolerated (only the first 30 are used)', 
   assert.equal(S.search(pool, words.join(' ')).total, 1);
 });
 
+test('when the index cannot be built a plain substring scan answers instead of failing', () => {
+  const folder = { fold: T.fold, foldInto() { throw new RangeError('Array buffer allocation failed'); }, codesToString: T.codesToString };
+  const eng = S.createEngine({ folder });
+  const pool = [mk('Dark Knight', { group: 'A' }), mk('Light', { group: 'B' }), mk('The Dark', { group: 'B' })];
+  assert.deepEqual(eng.search(pool, 'DARK').items.map(i => i.name), ['Dark Knight', 'The Dark']);
+  assert.equal(eng.search(pool, 'dark').total, 2);
+  assert.deepEqual(eng.rank(pool, eng.parseQuery('dark'), false).map(i => i.name), ['Dark Knight', 'The Dark']);
+  assert.deepEqual(eng.search(pool, 'dark', { group: 'B' }).items.map(i => i.name), ['The Dark']);
+  assert.equal(eng.search(pool, '').items, pool);
+  assert.deepEqual(eng.search(null, 'x'), { items: [], total: 0 });
+  const brokenFold = S.createEngine({ folder: { fold() { throw new Error('x'); }, foldInto() { throw new Error('y'); }, codesToString: T.codesToString } });
+  assert.equal(brokenFold.search(pool, 'light').total, 1, 'even a broken folder cannot take search down');
+});
+test('onError() hears about every failed index build, so the fallback never happens silently', () => {
+  const folder = { fold: T.fold, foldInto() { throw new RangeError('Array buffer allocation failed'); }, codesToString: T.codesToString };
+  const errors = [];
+  const eng = S.createEngine({ folder, onError: e => errors.push(e.message) });
+  const pool = [mk('Dark Knight'), mk('Light')];
+  assert.equal(eng.search(pool, 'dark').total, 1);
+  assert.deepEqual(errors, ['Array buffer allocation failed']);
+  const later = [];
+  eng.onError(e => later.push(e.name));
+  eng.search(pool, 'light');
+  assert.deepEqual([errors.length, later], [1, ['RangeError']], 'the sink can be replaced');
+  eng.onError(() => { throw new Error('the logger itself failed'); });
+  assert.equal(eng.search(pool, 'dark knight').total, 1, 'a failing sink does not hide the answer');
+  eng.onError(null);
+  assert.equal(eng.search(pool, 'light dark').total, 0);
+  const healthy = [];
+  const ok = S.createEngine({ onError: e => healthy.push(e) });
+  ok.search(pool, 'dark');
+  assert.deepEqual(healthy, [], 'nothing is reported when indexing works');
+});
 test('clearMemo() drops remembered results; NaN/negative limits and offsets are tolerated', () => {
   const eng = S.createEngine();
   const pool = [mk('Alpha'), mk('Alpine'), mk('Beta')];
@@ -413,7 +446,7 @@ const PERF_QUERIES = ['dark', 'knight', 'the', 'a', 'dark knight', 'kni', 'wick 
   'الاسد', 'أسد', 'حارة', 'ال', 'الفيل الازرق', 'رحلة الى', 'مريم', 'احمد', 'ابراهيم', 'عوده', 'zzzz', 'xq', 'dark kn', 'ar', 'hd'];
 test('60k titles: index build under 150 ms, query p95 under 15 ms', () => {
   const pool = C.hydrate(fx.makeXtreamRaw({ vod: 60000, series: 0, live: 0 }), fx.XT_SESSION).vod;
-  const builds = [1, 2, 3].map(() => {
+  const builds = [1, 2, 3, 4, 5].map(() => {
     const eng = S.createEngine();
     const t0 = process.hrtime.bigint();
     eng.index(pool);
@@ -442,4 +475,182 @@ test('a query on a 60k catalog sorted by relevance matches the reference order',
     const ref = referenceSearch(pool, q).map(i => i.id);
     assert.deepEqual(got, ref, q);
   }
+});
+
+// ---- typo tolerance -------------------------------------------------------------------------------------------------------
+test('typo tolerance: a missing, extra, wrong or swapped letter still finds the title and says what was searched', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Midnight Harbor'), mk('Blade Runner'), mk('Night Watch'), mk('Harbor Lights')];
+  for (const q of ['midnigt harbor', 'midnihgt harbor', 'midnighht harbor', 'midnaght harbor', 'MIDNIGT  Harbor']) {
+    const r = eng.search(pool, q);
+    assert.deepEqual(names(r), ['Midnight Harbor'], q);
+    assert.equal(r.corrected, 'midnight harbor', q);
+    assert.equal(r.total, 1);
+  }
+  assert.deepEqual(eng.rank(pool, eng.parseQuery('blade runnr'), false).map(i => i.name), ['Blade Runner'], 'rank() (the drop-in) fixes typos too');
+  const ranked = eng.rank(pool, eng.parseQuery('blade runnr'), false);
+  assert.equal(ranked.corrected, 'blade runner', 'and tells what it searched');
+  assert.deepEqual(Object.keys(ranked), ['0'], 'without showing up as an array entry');
+  assert.deepEqual(ranked, [pool[1]]);
+  assert.equal(eng.rank(pool, eng.parseQuery('blade runnr'), false), ranked, 'the memo serves the same array');
+  const plain = eng.rank(pool, eng.parseQuery('blade runner'), false);
+  assert.equal('corrected' in plain, false, 'the answer to the fixed text itself is not marked');
+  assert.notEqual(plain, ranked);
+});
+
+test('typo tolerance never touches a query that matches, and a word that exists is not "fixed"', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Midnight Harbor'), mk('Harbor Lights'), mk('Harbour View')];
+  const hit = eng.search(pool, 'harbor');
+  assert.equal(hit.total, 2);
+  assert.equal('corrected' in hit, false);
+  assert.equal('corrected' in eng.search(pool, 'midnight'), false);
+  assert.equal(eng.search(pool, 'midnight lights').total, 0, 'every word exists, they just never meet: nothing to fix');
+  assert.equal('corrected' in eng.search(pool, 'midnight lights'), false);
+  assert.equal(eng.search(pool, 'harbor', { typos: false }).total, 2);
+});
+
+test('typo tolerance only fixes long, digit-free words that exist in no catalog, by at most one edit', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Wick 2014'), mk('Dark Knight'), mk('Alien Isolation')];
+  assert.equal(eng.search(pool, 'wikc').total, 0, 'four letters: too short to guess');
+  assert.equal(eng.search(pool, 'wick 2015').total, 0, 'numbers are never guessed');
+  assert.equal(eng.search(pool, 'dxrk knxght').total, 0, 'two edits away');
+  assert.equal(eng.search(pool, 'zzzzqqq').total, 0, 'nothing near');
+  assert.equal(eng.search(pool, 'alien isolatoin').total, 1, 'a swap in a long word is fixed');
+  assert.equal(eng.search(pool, 'x'.repeat(40)).total, 0, 'overlong words are left alone');
+});
+
+test('typo tolerance picks the most common neighbour, then the alphabetical one', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Plane One'), mk('Plane Two'), mk('Plane Three'), mk('Plate Four'), mk('Slate Five'), mk('Slane Six')];
+  assert.deepEqual(eng.search(pool, 'plape').corrected, 'plane', 'plane (3 titles) beats plate (1)');
+  const tie = [mk('Plate Four'), mk('Plane One')];
+  assert.equal(S.createEngine().search(tie, 'plape').corrected, 'plane', 'equal counts: alphabetical');
+});
+
+test('typo tolerance works for Arabic (folded spelling) and keeps kind/group filters and paging', () => {
+  const eng = S.createEngine();
+  const pool = [mk('باب الحارة الشعبية'), mk('Midnight Harbor', { group: 'A' }), mk('Midnight Harbor II', { group: 'B' }), mk('Midnight Harbor III', { group: 'B' })];
+  const ar = eng.search(pool, 'الشعيبة');
+  assert.deepEqual(names(ar), ['باب الحارة الشعبية']);
+  assert.equal(ar.corrected, 'الشعبيه');
+  const g = eng.search(pool, 'midnigt', { group: 'B' });
+  assert.deepEqual(names(g), ['Midnight Harbor II', 'Midnight Harbor III']);
+  assert.deepEqual(names(eng.search(pool, 'midnigt', { group: 'B', limit: 1, offset: 1 })), ['Midnight Harbor III']);
+  assert.equal(eng.search(pool, 'midnigt', { group: 'B', limit: 1 }).total, 2, 'total counts every fixed match');
+  assert.equal(eng.search(pool, 'midnigt', { kind: 'live' }).total, 0);
+});
+
+test('typo tolerance leaves a word alone when another known catalog has it (Delta in the movies tab)', () => {
+  const movies = [mk('Delia Stories'), mk('Blade Runner')], live = [mk('Delta Channel', { kind: 'live' })];
+  const alone = S.createEngine();
+  assert.deepEqual(names(alone.search(movies, 'delta')), ['Delia Stories'], 'without the other catalog the word looks like a typo');
+  const eng = S.createEngine();
+  eng.warm(() => [movies, live], cb => cb());
+  assert.equal(eng.search(movies, 'delta').total, 0, 'the channel list has a Delta: not a typo');
+  assert.equal(eng.search(live, 'delta').total, 1);
+  assert.deepEqual(names(eng.search(movies, 'blade runnr')), ['Blade Runner'], 'a real typo is still fixed');
+  assert.equal(eng.search(live, 'blade runnr').total, 0, 'every catalog gets the same fix and answers on its own');
+  const broken = S.createEngine();
+  broken.warm(() => { throw new Error('no pools'); }, cb => cb());
+  assert.equal(broken.search(movies, 'blade runnr').total, 1, 'a failing catalog list does not break search');
+});
+
+test('typo tolerance can be switched off and fixes are remembered', () => {
+  const pool = [mk('Midnight Harbor')];
+  const off = S.createEngine({ typos: false });
+  assert.equal(off.search(pool, 'midnigt').total, 0);
+  const eng = S.createEngine();
+  assert.equal(eng.search(pool, 'midnigt', { typos: false }).total, 0);
+  const first = eng.search(pool, 'midnigt');
+  assert.equal(first.corrected, 'midnight', 'a remembered typos:false answer is not served to a normal query');
+  assert.equal(eng.search(pool, 'midnigt'), first, 'the memo serves the fixed answer');
+  assert.equal(eng.search(pool, 'midnigt', { typos: false }).total, 0, 'and the plain one stays plain');
+  assert.equal(eng.search(pool, 'midnight').total, 1);
+  eng.clearMemo();
+  assert.equal(eng.search(pool, 'midnigt').corrected, 'midnight');
+});
+
+test('typo tolerance learns words from names, and the fixed word is searched in episode titles too', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Zebrafish Stories'), mk('Show', { kind: 'series' })];
+  assert.equal(eng.search(pool, 'zebrafish').total, 1);
+  pool[1].episodes = [{ name: 'Zebrafish Run' }];
+  eng.refresh(pool, pool[1]);
+  assert.equal(eng.search(pool, 'zebrafish').total, 2, 'found through the episode');
+  const fixed = eng.search(pool, 'zebrafihs');
+  assert.equal(fixed.corrected, 'zebrafish');
+  assert.deepEqual(names(fixed), ['Zebrafish Stories', 'Show']);
+  assert.equal(eng.search([mk('Show', { episodes: [{ name: 'Quokka Run' }] })], 'quokkq').total, 0, 'words that live only in episode titles are not guessed');
+});
+
+test('typo tolerance drops its word list a minute after the last use', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const eng = S.createEngine();
+  const pool = [mk('Midnight Harbor')];
+  assert.equal(eng.search(pool, 'midnigt').corrected, 'midnight');
+  assert.ok(eng.index(pool).vocab, 'kept while typing continues');
+  t.mock.timers.tick(30000);
+  eng.search(pool, 'midnihgt');
+  t.mock.timers.tick(45000);
+  assert.ok(eng.index(pool).vocab, 'every use restarts the clock');
+  t.mock.timers.tick(20000);
+  assert.equal(eng.index(pool).vocab, null, 'freed');
+  assert.equal(eng.search(pool, 'harbro').corrected, 'harbor', 'and rebuilt when needed');
+});
+
+test('typo tolerance is fast on a 60k catalog and free for queries that match', () => {
+  const pool = C.hydrate(fx.makeXtreamRaw({ vod: 60000, series: 0, live: 0, seed: 21 }), fx.XT_SESSION).vod;
+  const eng = S.createEngine();
+  eng.index(pool);
+  const words = pool.slice(0, 3000).map(i => /^[A-Za-z]{6,9}$/.exec(i.name.split(/\s+/).find(w => /^[A-Za-z]{6,9}$/.test(w)) || '')).filter(Boolean).map(m => m[0]);
+  const typo = w => w.slice(0, 3) + w.slice(4);
+  const t0 = performance.now();
+  const first = eng.search(pool, typo(words[0]));
+  const buildMs = performance.now() - t0;
+  assert.ok(first.corrected && first.total > 0, 'the first typo is fixed');
+  const times = [];
+  let fixed = 0;
+  for (const w of words.slice(1, 201)) {
+    const t1 = performance.now();
+    const r = eng.search(pool, typo(w));
+    times.push(performance.now() - t1);
+    if (r.corrected) fixed++;
+  }
+  times.sort((a, b) => a - b);
+  assert.ok(fixed >= 190, `only ${fixed}/200 typos fixed`);
+  assert.ok(buildMs < 1500, `first typo (word list built) took ${buildMs.toFixed(0)} ms`);
+  assert.ok(times[190] < 40, `typo query p95 ${times[190].toFixed(1)} ms`);
+});
+
+test('typo tolerance fuzz: a fixed query answers exactly like the fixed text, and nothing throws', () => {
+  const r = fx.rng(4242);
+  const pick = a => a[Math.floor(r() * a.length)];
+  const LATIN = [...'abcdefghijklmnopqrstuvwxyzé'], ARABIC = [...'ابتثجحخدذرزسشصضطظعغفقكلمنهويةى'];
+  const word = () => { const al = r() < 0.7 ? LATIN : ARABIC; let w = ''; for (let n = 5 + Math.floor(r() * 5); n > 0; n--) w += pick(al); return w; };
+  const words = Array.from({ length: 300 }, word);
+  const pool = Array.from({ length: 1500 }, (_, i) => ({ id: 'i' + i, kind: 'vod', group: 'G', name: Array.from({ length: 1 + Math.floor(r() * 4) }, () => pick(words)).join(pick([' ', '-', ' | '])) }));
+  const edit = w => {
+    const al = /[a-zé]/.test(w) ? LATIN : ARABIC, i = Math.floor(r() * w.length);
+    switch (Math.floor(r() * 4)) {
+      case 0: return w.slice(0, i) + w.slice(i + 1);
+      case 1: return w.slice(0, i) + pick(al) + w.slice(i + 1);
+      case 2: return w.slice(0, i) + pick(al) + w.slice(i);
+      default: return i + 1 < w.length ? w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2) : w;
+    }
+  };
+  const eng = S.createEngine();
+  let fixed = 0;
+  for (let n = 0; n < 500; n++) {
+    const q = r() < 0.15 ? `${edit(edit(pick(words)))} ${pick(words)}` : edit(pick(words)) + (r() < 0.4 ? ` ${pick(words)}` : '');
+    let res;
+    assert.doesNotThrow(() => { res = eng.search(pool, q); }, q);
+    if (!res.corrected) continue;
+    fixed++;
+    const plain = eng.search(pool, res.corrected, { typos: false });
+    assert.deepEqual(res.items.map(x => x.id), plain.items.map(x => x.id), q);
+    assert.ok(res.total > 0 && res.total === plain.total, q);
+  }
+  assert.ok(fixed > 100, `only ${fixed} of 500 mistyped queries were fixed`);
 });

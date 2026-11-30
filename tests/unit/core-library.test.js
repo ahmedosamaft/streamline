@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../../js/core/library.js');
+const S = require('../../js/core/storage.js');
+const { rng, pick } = require('./core-fixtures.js');
 
 const XS = { base: 'http://h:80/', user: 'u s', pass: 'p/w', primaryExt: 'ts', altExt: 'm3u8' };
 
@@ -120,4 +122,180 @@ test('sanitizers drop corrupt stored data instead of crashing the app', () => {
   const clean = L.sanitizeProgressMap(evil);
   assert.deepEqual(Object.keys(clean), ['ok']);
   assert.equal(Object.getPrototypeOf(clean), Object.prototype);
+});
+
+// ---- loadWatchState -------------------------------------------------------------------------------------------------------
+function stateStore(values) {
+  const backend = S.memoryBackend();
+  for (const [k, v] of Object.entries(values)) backend.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+  const log = [];
+  return { store: S.createStore(backend, { report: (level, message, details) => log.push({ level, message, details }) }), log };
+}
+
+test('loadWatchState reads the four stores, drops unusable entries and says what it dropped', () => {
+  const { store, log } = stateStore({
+    fav: ['a', '', 5, null, 'b'],
+    watchHistory: [{ id: 'h1' }, null, 'x', { name: 'no id' }, [], { id: 'h2' }],
+    watchProg: '{"__proto__":{"pos":1},"a":{"pos":10},"b":5,"c":null,"d":[1]}',
+    seriesLast: { 's:1': { epId: 'e' }, bad: 'str' }
+  });
+  const s = L.loadWatchState(store);
+  assert.deepEqual([...s.fav], ['a', 'b']);
+  assert.deepEqual(s.history.map(h => h.id), ['h1', 'h2']);
+  assert.deepEqual(s.watchProg, { a: { pos: 10 } });
+  assert.deepEqual(s.seriesLast, { 's:1': { epId: 'e' } });
+  assert.equal(Object.getPrototypeOf(s.watchProg), Object.prototype);
+  assert.equal({}.pos, undefined, 'a __proto__ key in saved data pollutes nothing');
+  assert.deepEqual(s.issues.map(i => i.message), [
+    'Dropped 3 unusable entries from the saved "fav"',
+    'Dropped 4 unusable entries from the saved "watchHistory"',
+    'Dropped 4 unusable entries from the saved "watchProg"',
+    'Dropped 1 unusable entry from the saved "seriesLast"'
+  ]);
+  assert.equal(log.length, 0, 'the JSON itself was fine, so the store stays quiet');
+});
+
+test('loadWatchState on empty, damaged and wrong-shaped storage gives a clean, independent state', () => {
+  const fresh = L.loadWatchState(stateStore({}).store);
+  assert.deepEqual([fresh.fav.size, fresh.history, fresh.watchProg, fresh.seriesLast, fresh.issues], [0, [], {}, {}, []]);
+  const { store, log } = stateStore({ fav: '{broken', watchHistory: { a: 1 }, watchProg: [1, 2], seriesLast: '"text"' });
+  const s = L.loadWatchState(store);
+  assert.deepEqual([s.fav.size, s.history, s.watchProg, s.seriesLast, s.issues], [0, [], {}, {}, []]);
+  assert.equal(log.length, 4, 'the store reports each damaged key');
+  assert.ok(log.every(l => l.level === 'WARN'));
+  const other = L.loadWatchState(stateStore({}).store);
+  fresh.fav.add('x');
+  fresh.watchProg.k = { pos: 1 };
+  assert.equal(other.fav.size, 0);
+  assert.deepEqual(other.watchProg, {}, 'states never share containers');
+  const long = L.loadWatchState(stateStore({ watchHistory: Array.from({ length: 300 }, (_, i) => ({ id: `h${i}` })) }).store);
+  assert.equal(long.history.length, L.HISTORY_LIMIT);
+  assert.equal(long.history[0].id, 'h0');
+  assert.deepEqual(long.issues, [], 'a long but healthy history is not damage');
+});
+
+// ---- sectionView: every lookup must equal the full scan render() used to do ----------------------------------------------
+const bruteFav = (pool, fav) => pool.filter(it => L.isFav(fav, it));
+function bruteContinue(pool, kind, prog, last) {
+  if (kind === 'vod') return pool.filter(m => { const p = L.getProg(prog, m); return p && !p.completed && p.pos >= 5; });
+  if (kind === 'series') return pool.filter(s => Boolean(last[s.id]));
+  return [];
+}
+function sameItems(actual, expected, message) {
+  assert.equal(actual.length, expected.length, `${message}: length`);
+  for (let i = 0; i < expected.length; i++) if (actual[i] !== expected[i]) assert.fail(`${message}: item ${i} differs`);
+}
+const GROUPS = ['A', 'B', 'مصرية', '', undefined, 'Group With Spaces'];
+
+/** Pools with the awkward shapes real playlists have: duplicate ids, shared urls, id === url, url-only and id-only items. */
+function randomPool(r, n, kind) {
+  const pool = [];
+  for (let i = 0; i < n; i++) {
+    const roll = r();
+    const item = { id: `${kind}:${Math.floor(r() * n * 0.9)}`, name: `n${i}`, group: pick(r, GROUPS) };
+    if (roll < 0.75) item.url = `http://h/${kind}/${Math.floor(r() * n * 0.9)}.mp4`;
+    if (roll > 0.8 && roll < 0.85) item.url = item.id;
+    if (roll > 0.9) { delete item.id; item.url = `http://h/only/${i}`; }
+    pool.push(item);
+  }
+  return pool;
+}
+function randomWatchData(r, pool, density = 0.08) {
+  const keysOf = it => [it.id, it.url].filter(Boolean);
+  const some = (p, extra) => { const out = []; for (const it of pool) if (r() < p) out.push(pick(r, keysOf(it))); out.push(...extra); return out; };
+  const fav = new Set(some(density, ['nothing', '', 'vod:999999']));
+  const watchProg = {}, seriesLast = {};
+  const oddProgress = [{ pos: 10 }, { pos: 5 }, { pos: 4.9 }, { pos: 100, completed: true }, {}, { pos: '7' }, { pos: 3, completed: false }];
+  for (const k of some(density, ['junk', 'vod:999999'])) watchProg[k] = pick(r, oddProgress);
+  const oddSeries = [{ epId: 'e' }, { epId: 'f', pct: 50 }, null, 0, '', { completed: true }];
+  for (const k of some(density, ['junk'])) seriesLast[k] = pick(r, oddSeries);
+  return { fav, watchProg, seriesLast };
+}
+
+test('sectionView equals the brute-force scans on random catalogs (duplicates, shared urls, id-less items)', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = rng(seed);
+    const n = pick(r, [0, 1, 2, 5, 60, 400]);
+    for (const kind of ['vod', 'series', 'live']) {
+      const pool = randomPool(r, n, kind), { fav, watchProg, seriesLast } = randomWatchData(r, pool);
+      const v = L.sectionView(pool), tag = `seed ${seed} ${kind} n=${n}`;
+      sameItems(v.favoriteItems(fav), bruteFav(pool, fav), `${tag} favourites`);
+      assert.equal(v.favoriteCount(fav), bruteFav(pool, fav).length, `${tag} favourite count`);
+      const cont = bruteContinue(pool, kind, watchProg, seriesLast);
+      sameItems(v.continueItems(kind, watchProg, seriesLast), cont, `${tag} continue`);
+      assert.equal(v.continueCount(kind, watchProg, seriesLast), cont.length, `${tag} continue count`);
+      for (const g of GROUPS.concat(['unknown group'])) sameItems(v.byGroup(g), pool.filter(it => it.group === g), `${tag} group ${JSON.stringify(g)}`);
+    }
+  }
+});
+
+test('sectionView: hand-checked cases for the quirks of the old scans', () => {
+  const pool = [
+    { id: 'm:1', url: 'http://u/1', group: 'A' },
+    { id: 'm:1', url: 'http://u/dup', group: 'B' },
+    { id: 'm:2', url: 'http://u/shared', group: 'A' },
+    { id: 'm:3', url: 'http://u/shared', group: 'A' },
+    { url: 'http://u/only', group: 'B' },
+    { id: 'http://u/6', url: 'http://u/6', group: 'A' }
+  ];
+  const v = L.sectionView(pool);
+  assert.deepEqual(v.favoriteItems(new Set(['m:1'])), [pool[0], pool[1]], 'a duplicated id counts both entries, in catalog order');
+  assert.deepEqual(v.favoriteItems(new Set(['http://u/shared'])), [pool[2], pool[3]], 'legacy url favourites match every item with that url');
+  assert.deepEqual(v.favoriteItems(new Set(['http://u/only'])), [pool[4]], 'url-only items are favourited by url');
+  assert.equal(v.favoriteCount(new Set(['http://u/6'])), 1, 'id === url is one item, not two');
+  assert.equal(v.favoriteCount(new Set(['m:3', 'http://u/shared'])), 2, 'two favourite keys for the same items count the items once');
+  assert.equal(v.favoriteCount(new Set(['m:9'])), 0);
+  assert.equal(v.favoriteCount(new Set()), 0);
+  assert.deepEqual([v.favoriteItems(null), v.favoriteItems(undefined)], [[], []]);
+  const prog = { 'm:2': { pos: 5 }, 'http://u/dup': { pos: 9 }, 'm:3': { pos: 4.99 }, 'http://u/6': { pos: 50, completed: true } };
+  assert.deepEqual(v.continueItems('vod', prog, {}), [pool[1], pool[2]], 'position >= 5 s and not completed; found by url too');
+  assert.equal(v.continueCount('vod', prog, {}), 2);
+  assert.deepEqual(v.continueItems('series', {}, { 'm:3': { epId: 'x' }, 'm:2': null, 'm:1': { epId: 'y' } }), [pool[0], pool[1], pool[3]], 'series: any remembered episode, ids only');
+  assert.deepEqual([v.continueItems('live', prog, { 'm:1': { epId: 'x' } }), v.continueItems('vod', null, null), v.continueItems('series', null, null)], [[], [], []]);
+  assert.deepEqual(v.byGroup('A'), [pool[0], pool[2], pool[3], pool[5]]);
+  assert.deepEqual(v.byGroup('nope'), []);
+  assert.throws(() => v.byGroup('nope').push(1), 'the shared empty list is frozen');
+});
+
+test('sectionView is cached per array, follows its length, and tolerates holes and non-arrays', () => {
+  const pool = [{ id: 'a', group: 'g' }];
+  const v1 = L.sectionView(pool);
+  assert.equal(L.sectionView(pool), v1, 'the same array gets the same view');
+  assert.equal(v1.byGroup('g').length, 1);
+  assert.equal(v1.favoriteCount(new Set(['b'])), 0);
+  pool.push({ id: 'b', group: 'g' });
+  const v2 = L.sectionView(pool);
+  assert.notEqual(v2, v1, 'an array that grew is indexed again');
+  assert.equal(v2.favoriteCount(new Set(['b'])), 1);
+  assert.equal(v2.byGroup('g').length, 2);
+  assert.notEqual(L.sectionView([{ id: 'a', group: 'g' }]), v1, 'another array, another view');
+  for (const bad of [null, undefined, 'text', {}]) {
+    const v = L.sectionView(bad);
+    assert.deepEqual([v.favoriteCount(new Set(['a'])), v.continueCount('vod', { a: { pos: 9 } }, {}), v.byGroup('g')], [0, 0, []]);
+  }
+  const holes = L.sectionView([null, { id: 'a' }, undefined, { url: 'u' }]);
+  assert.deepEqual(holes.favoriteItems(new Set(['a', 'u'])).map(x => x.id || x.url), ['a', 'u']);
+  assert.equal(holes.continueCount('vod', { a: { pos: 8 } }, {}), 1);
+});
+
+test('sectionView stays fast on a large catalog (and beats the scans it replaces)', () => {
+  const r = rng(5), n = 60000;
+  const pool = randomPool(r, n, 'vod'), { fav, watchProg, seriesLast } = randomWatchData(r, pool, 0.005); // ~300 favourites and progress entries
+  const t0 = performance.now();
+  const count = L.sectionView(pool).favoriteCount(fav);
+  const build = performance.now() - t0;
+  const t1 = performance.now();
+  for (let i = 0; i < 200; i++) {
+    L.sectionView(pool).favoriteCount(fav);
+    L.sectionView(pool).continueCount('vod', watchProg, seriesLast);
+    L.sectionView(pool).byGroup('A');
+  }
+  const perRender = (performance.now() - t1) / 200;
+  const t2 = performance.now();
+  for (let i = 0; i < 20; i++) { bruteFav(pool, fav).length; bruteContinue(pool, 'vod', watchProg, seriesLast).length; pool.filter(it => it.group === 'A'); }
+  const brute = (performance.now() - t2) / 20;
+  assert.equal(count, bruteFav(pool, fav).length);
+  assert.ok(build < 400, `first use (maps for ${n} items) took ${build.toFixed(1)} ms`);
+  assert.ok(perRender < 3, `a render's lookups took ${perRender.toFixed(2)} ms`);
+  assert.ok(perRender < brute, `lookups ${perRender.toFixed(2)} ms vs scans ${brute.toFixed(2)} ms`);
 });
