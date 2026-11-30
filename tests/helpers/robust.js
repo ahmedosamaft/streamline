@@ -10,6 +10,9 @@ const { sleep } = require('./util');
 
 const FAILURE_WORDS = /fail|could not|couldn.t|can.t|cannot|error|unavailable|timed out|refus|offline|denied|blocked|invalid|interrupted|too long|not json|unusable/i;
 
+/** Console errors the playback libraries (mpegts.js, hls.js) print themselves when a stream request fails: expected whenever a test breaks streams. */
+const PLAYER_NOISE = [/\[(IOController|TransmuxingController|MSEController|MPEG-TS|FLVDemuxer)\]/i, /Loader error/i, /HttpStatusCode/i, /hls\.js/i, /MediaError|media element error/i];
+
 /** The app's own log: [{ level, message, details }]. */
 const appLogs = (app) => app.evaluate(() => uiLogs.map((e) => ({ level: e.level, message: e.message, details: e.details || '' })));
 
@@ -77,6 +80,14 @@ async function finished(app, { timeout = 60000, calm = 700 } = {}) {
     if (Date.now() - start > timeout) throw new Error(`The app is still busy after ${timeout} ms (pending ${app.stack.pending()}): ${JSON.stringify(view)}`);
     await sleep(100);
   }
+}
+
+/** Movies tab, search for the title, tap the first matching card (the default group does not list every title). */
+async function pickMovie(app, title = 'Midnight Harbor') {
+  await app.section('vod');
+  await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'vod', null, { timeout: 10000 });
+  await app.search(title);
+  await app.tap(app.card(title));
 }
 
 /** What the app asked the provider for: { total, byAction: { get_vod_streams: 1, ... , 'get.php': 1 } } (images and streams excluded). */
@@ -202,4 +213,4 @@ function storageKeys(root) {
   return [...keys].sort();
 }
 
-module.exports = { FAILURE_WORDS, appLogs, count, outcome, finished, apiCalls, assertRecoverable, assertExplained, stayResponsive, INIT, GARBAGE, storageKeys, sleep };
+module.exports = { FAILURE_WORDS, PLAYER_NOISE, appLogs, count, outcome, finished, pickMovie, apiCalls, assertRecoverable, assertExplained, stayResponsive, INIT, GARBAGE, storageKeys, sleep };

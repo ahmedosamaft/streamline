@@ -73,7 +73,7 @@ async function main({ name, dir, argv = process.argv.slice(2), timeout = 180000 
   const started = Date.now();
   console.log(`${name}: ${files.length} file(s)  profile=${process.env.SL_PROFILE || 'all'}  size=${process.env.SL_SIZE || 'small'}  root=${process.env.SL_ROOT || 'this checkout'}`);
 
-  const rows = new Map(files.map((f) => [f, { pass: 0, fail: 0, skip: 0, todo: 0, fixed: 0, ms: 0, failures: [], fixedNames: [], todoNames: [], output: [] }]));
+  const rows = new Map(files.map((f) => [f, { pass: 0, fail: 0, skip: 0, todo: 0, fixed: 0, ms: 0, failures: [], fixedNames: [], todoNames: [], notes: [], output: [] }]));
   let dots = 0;
   const mark = (c) => { process.stdout.write(c); if (++dots % 80 === 0) process.stdout.write('\n'); };
 
@@ -106,6 +106,7 @@ async function main({ name, dir, argv = process.argv.slice(2), timeout = 180000 
       mark('F');
       if (args.verbose) console.log(`\n  FAIL ${secs((e.details && e.details.duration_ms) || 0).padStart(7)}  ${e.name}`);
     });
+    stream.on('test:diagnostic', (e) => { if (e.nesting > 0 && e.message) row.notes.push(e.message); }); // t.diagnostic() lines (measurements); nesting 0 is node's own summary
     stream.on('test:stdout', (e) => row.output.push(e.message));
     stream.on('test:stderr', (e) => row.output.push(e.message));
     stream.on('end', resolve);
@@ -140,6 +141,11 @@ async function main({ name, dir, argv = process.argv.slice(2), timeout = 180000 
   if (fixed.length) {
     console.log('\nFIXED (todo tests that pass now)');
     for (const [file, row] of fixed) for (const n of row.fixedNames) console.log(`  + ${n}  (${path.relative(dir, file)})`);
+  }
+  const noted = [...rows.entries()].filter(([, r]) => r.notes.length);
+  if (noted.length) {
+    console.log('\nNOTES (measurements reported by the tests)');
+    for (const [file, row] of noted) for (const n of row.notes) console.log(`  ${path.relative(dir, file)}: ${n}`);
   }
   if (args.verbose || args.todo) {
     const open = [...rows.entries()].filter(([, r]) => r.todoNames.length);
