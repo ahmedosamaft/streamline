@@ -64,17 +64,17 @@ suite('search', {}, ({ t, profile }) => {
     assert.ok((await ids(app)).includes('vod:10007'));
   });
 
-  t('a name with hidden characters is found by its words run together', { test: { todo: 'search should ignore zero-width / bidi control characters in names' } }, async (app) => {
+  t('a name with hidden characters is found by its words run together', async (app) => {
     await app.search('zerowidth');
     assert.ok((await ids(app)).includes('vod:10007'));
   });
 
-  t('a one-letter typo still finds the title', { test: { todo: 'search is substring-only: "midnigt harbor" returns nothing' } }, async (app) => {
+  t('a one-letter typo still finds the title', async (app) => {
     await app.search('midnigt harbor');
     assert.ok((await ids(app)).includes('vod:10000'));
   });
 
-  t('Arabic spelling variants (taa marbuta / haa) find each other', { test: { todo: 'search does not fold ة/ه or ى/ي' } }, async (app) => {
+  t('Arabic spelling variants (taa marbuta / haa) find each other', async (app) => {
     await app.search('القاهره');
     assert.ok((await ids(app)).includes('vod:10001'));
   });

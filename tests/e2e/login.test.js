@@ -113,7 +113,7 @@ suite('login', {}, ({ t, profile }) => {
     await app.waitPlaying({ minTime: 1 });
   });
 
-  t('an M3U channel is a channel even when its group is called Movies', { open: FIRST_RUN, test: { todo: 'js/app.js parseM3UCatalog: the group-name test for VOD ignores that the URL says /live/' } }, async (app) => {
+  t('an M3U channel is a channel even when its group is called Movies', { open: FIRST_RUN }, async (app) => {
     await loadM3uLink(app);
     const snap = await app.snapshot();
     assert.equal(snap.counts.vod, String(app.stack.counts.vod), 'movies are exactly the /movie/ entries');
