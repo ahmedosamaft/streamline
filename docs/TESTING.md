@@ -279,6 +279,19 @@ Method that held up in the sprint: measure the baseline and the head in the same
 | `http`, `poster-host` | huge JSON through Capacitor HTTP vs `fetch` vs XHR; a title still starts while a poster host never answers |
 | `crash`, `service`, `plugins`, `matrix` | renderer crashes and process death, media notification and foreground service, every Capacitor plugin answers, screens x densities x font scales x orientations x themes |
 
+## Real-provider smoke test (`tests/real/check.js`, manual)
+
+The suites above never touch a real account. When you want the same flows against your own provider (a catalog of tens of thousands of items, real posters, a real `.mkv`), run the manual check; no runner globs it:
+
+```powershell
+$env:SL_REAL_PW = '<password>'                       # typed into the real login form; never printed, never saved
+node tests\real\check.js --profile tv --cpu 6 --label real-tv                       # TV profile (Web0S UA, 1920x1080), CPU throttled 6x
+node tests\real\check.js --profile tv --cpu 6 --ipk dist\com.streamline.iptv_1.2.0_all.ipk --label real-ipk   # the packaged LG bundle from file://
+node tests\real\check.js --profile mobile --cpu 4 --label real-mobile --play 0      # phone profile, no playback
+```
+
+It starts `server.js` on a free port (or extracts the `.ipk` with pure Node and opens it from `file://` with the flags that mimic the webOS web view), logs in through the form (server and user come from the form's own prefilled values, or `SL_REAL_SERVER` / `SL_REAL_USER`), then reports the first load, two warm boots under the throttle, tab switches, search timings (including a typo), opening a series, D-pad latency on the TV profile, one movie played for a few seconds (then closed) and the History row alignment. Screenshots land in `tests/reports/real/<label>/`; every printed line is masked. **It plays one stream: an account usually allows a single connection, so do not run it while anyone is watching.**
+
 ## Oracles and baselines
 
 - **Pre-sprint behaviour.** `tests/unit/core-legacy.js` and `core-refresh.test.js` compare the extracted data layer with verbatim copies of the old inline functions. `tests/e2e/player-tvnav.test.js` reads the old focus-mover functions from git history (base commit `6afc7bf`) and runs them next to the current ones over long deterministic key walks; the answers must match at every step. It skips its oracle when git history is unavailable.

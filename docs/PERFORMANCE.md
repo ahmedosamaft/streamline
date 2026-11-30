@@ -204,6 +204,22 @@ Script +72 (169 to 241), style +114 (177 to 290; elements restyled 1,902 to 2,65
 - **Deferrals already in place.** hls.js and mpegts.js are lazy (the baseline paid 13.6 + 6.1 ms of evaluation and 650 KB on a cold 6x boot); the search warm-up runs after ready; the hero paint is 2.6 ms in steady state and 41 ms only on the first decode.
 - **Compositing.** On the TV `PaintArtifactCompositor::Update` took 66 ms per D-pad press, 34 % of the D-pad's busy time, because of the focus ring's transform and transition (fixed by the static ring); on phones every poster `<img>` starting at `opacity:0` with a transition created 112 effect nodes against 9 and 120 isolated `.thumb` boxes against 1 (the `wip/perf-css` prototype removes them).
 
+### Real provider, real catalog (`tests/real/check.js`, 2026-11-30, merged master)
+
+A 58,000-title catalog (32.5k movies, 15.9k series, 11.4k channels) from the owner's real provider, TV profile (Web0S user agent, 1920x1080), Chrome with a 6x CPU throttle, posters from the real servers. Absolute numbers carry the usual +-30 % on a shared machine; the runs are repeatable enough to compare branches.
+
+| Cell | server.js | packaged `.ipk` from `file://` |
+|---|---|---|
+| first load after login (1x, network bound) | 5.5 s | 7.8 to 14.7 s |
+| warm boot to catalog ready (6x) | 1.03 to 1.17 s | 1.23 to 1.55 s |
+| tab switch (6x): series / channels / movies / history | 0.86 / 0.81 / 0.19 / 0.06 s | 1.0 / 0.86 / 0.22 / 0.04 s |
+| search at 6x, 3 to 8 typed letters, to settled list | 1.1 to 2.3 s | 1.1 to 2.2 s |
+| D-pad key to painted frame, median (6x) | 97 to 121 ms | 97 to 108 ms |
+| JS heap / DOM nodes after boot | 91 to 129 MB / 1,083 | 99 to 119 MB / 1,083 |
+| 1080p `.mkv` movie (H.264 + AAC) | plays, start about 3.6 to 7 s, closes cleanly | plays, start 3.6 s |
+
+Page errors: none. The default series group is `EG | مسلسلات مصرية`. `get_series_info` is the slowest provider call (0.6 s typical, 9 to 14 s on a slow answer); the page shows "Loading seasons & episodes…" meanwhile.
+
 ### Measurement artifacts to know about
 
 - SVG posters (the mock default): +25 % tab p50 for the merged tree instead of +4 %; use `--images raster` for gates. The mock's "Huge Poster Movie" is a 3 MB SVG document in SVG mode (a 350 to 800 ms single task at 6x) and a 1500x2250 PNG in raster mode.
