@@ -105,10 +105,7 @@ suite('storage', { size: 'small' }, ({ t, profile }) => {
   });
 
   // ---- garbage in the saved settings ----
-  // Settings whose wrong-typed values still brick the start (see the todo tests below); the matrix leaves them out so it stays meaningful.
-  const NON_STRING = ['a number', 'a boolean', 'an array', 'an object', 'deep nesting'];
-  const BRICKING = { subColor: 'applySubAppearance() calls subColor.toLowerCase() without checking the type (js/app.js): any non-string saved value throws during start-up, the boot-failure card appears, and its "Clear cached catalog" button does not remove the setting, so every restart fails the same way', proxyUrl: 'a non-string saved proxy URL is used as text without a type guard (js/app.js start-up): the app dies at boot, and the recovery card cannot clear it' };
-  const keys = R.storageKeys(config().root).filter((k) => k !== 'xtMeta' && !(k in BRICKING));
+  const keys = R.storageKeys(config().root).filter((k) => k !== 'xtMeta');
   if (wide) {
     /** True when a start with this one saved setting damaged does not end in a loaded catalog (fast: the failure shows at once or not at all). */
     const breaksStart = async (ctx, entries) => {
@@ -138,15 +135,6 @@ suite('storage', { size: 'small' }, ({ t, profile }) => {
         }
       });
     }
-    for (const [key, why] of Object.entries(BRICKING)) {
-      if (!R.storageKeys(config().root).includes(key)) continue;
-      t(`a saved "${key}" of the wrong type does not brick the app`, { open: { login: 'none', ready: 'none' }, test: { todo: process.env.SL_NO_TODO ? false : why, timeout: 300000 }, allowErrors: true }, async (app, ctx) => {
-        const broken = [];
-        for (const [label, raw] of R.GARBAGE.filter(([l]) => NON_STRING.includes(l))) if (await breaksStart(ctx, { [key]: raw })) broken.push(label);
-        assert.deepEqual(broken, [], `"${key}" holding ${broken.join(' / ')} stops the app from starting`);
-      });
-    }
-
     // What the viewer ends up with: a known theme, a volume the video element accepts, subtitles that can be read.
     const SANE = [
       ['theme', '["daylight"]', 'a known theme', (s) => s.themeKnown],
@@ -169,7 +157,7 @@ suite('storage', { size: 'small' }, ({ t, profile }) => {
     t('wrong-typed and absurd saved values are sanitised before they reach the screen (theme, volume, subtitles, User-Agent)', {
       open: { login: 'none', ready: 'none' },
       allowErrors: true,
-      test: { todo: process.env.SL_NO_TODO ? false : 'js/app.js start-up reads some saved numbers without validating the range (subtitle size, subtitle background opacity): absurd values reach the screen', timeout: 300000 }
+      test: { timeout: 300000 }
     }, async (app, ctx) => {
       const problems = [];
       for (const [key, raw, what, ok] of SANE) {

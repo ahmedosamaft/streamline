@@ -138,11 +138,11 @@ suite('credentials', { size: 'small', profiles: ['mobile'], mock: MOCK }, ({ t }
     assert.deepEqual(findLeaks(await logTexts(app)), []);
   });
 
-  const todo = (why) => ({ test: { todo: process.env.SL_NO_TODO ? false : why, timeout: 120000 }, allow: R.PLAYER_NOISE });
+  const options = { test: { timeout: 120000 }, allow: R.PLAYER_NOISE };
 
   t('a password inside /timeshift/ and /streaming/ style paths is masked in the logs', {
     open: FIRST_RUN,
-    ...todo('js/app.js redactClient (and SafetyNet redact) only mask /live|movie|series/user/pass/ paths and password= parameters: other path shapes ("/timeshift/user/pass/...", "/streaming/user/pass/...") are logged in clear')
+    ...options
   }, async (app, ctx) => {
     await shortenPlayerTimeouts(app);
     const m = ctx.stack.mockUrl;
@@ -154,7 +154,7 @@ suite('credentials', { size: 'small', profiles: ['mobile'], mock: MOCK }, ({ t }
 
   t('a playlist link with the credentials in its path is masked when the app logs it', {
     open: FIRST_RUN,
-    ...todo('js/app.js logs "Fetching M3U playlist link" and the request with the URL as typed: a /playlist/user/pass/ path is not masked')
+    ...options
   }, async (app, ctx) => {
     await loadM3uLink(app, `${ctx.stack.mockUrl}/playlist/${USER}/${PASS}/m3u_plus`);
     assert.deepEqual(findLeaks(await logTexts(app), { secrets: [SECRETS[0]], shapes: [SHAPES[0]] }), []);
@@ -162,7 +162,7 @@ suite('credentials', { size: 'small', profiles: ['mobile'], mock: MOCK }, ({ t }
 
   t('a token in a stream or playlist URL is masked in the logs', {
     open: FIRST_RUN,
-    ...todo('js/app.js redactClient does not know "token=" (SafetyNet.redact does, but the app log buffer is filled through redactClient): tokens in stream and playlist URLs are logged in clear')
+    ...options
   }, async (app, ctx) => {
     await shortenPlayerTimeouts(app);
     const m = ctx.stack.mockUrl;
@@ -174,7 +174,7 @@ suite('credentials', { size: 'small', profiles: ['mobile'], mock: MOCK }, ({ t }
 
   t('user:password@host in a URL is masked in the logs', {
     open: FIRST_RUN,
-    ...todo('js/app.js log redaction has no rule for credentials in the URL authority (user:password@host)')
+    ...options
   }, async (app, ctx) => {
     await shortenPlayerTimeouts(app);
     const port = new URL(ctx.stack.mockUrl).port;

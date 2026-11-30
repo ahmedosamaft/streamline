@@ -19,34 +19,38 @@
    * Everything the app persists. tests/unit/core-keys.test.js scans the scripts and fails when a key is written but never
    * read (or the other way round), or when this list and the code disagree - so it stays true.
    *   where  'localStorage' (JSON text) or 'indexedDB' (structured clones; `name:*` is a family of keys)
+   *   guard  the shape store.get() must be given for this key (see GUARDS): a saved value of another type or range is ignored,
+   *          so a wrong-typed setting can never stop the start-up; the scanner checks every store.get() call against it
+   *   setting true: a preference, not user data: the boot-failure card's "Reset settings" removes exactly these (js/safety-net.js
+   *          lists them too; the test keeps both lists equal). Logins, favourites, history and progress are never settings.
    *   cache  true: can be rebuilt (provider refresh, online lookup); the REGENERABLE_* lists name the ones dropped first
    *          when space runs out (the IndexedDB catalog is rebuildable too, but is never sacrificed for a smaller entry)
    *   legacy true: written by an older build only; still read once to migrate, then removed
    */
   const LS = 'localStorage', IDB = 'indexedDB';
   const KEYS = {
-    xtMeta: { where: LS, owner: 'app.js', what: 'saved Xtream login: { s: server, u: user, p: password }' },
-    proxyUrl: { where: LS, owner: 'app.js', what: 'custom proxy base URL (string)' },
-    uaChoice: { where: LS, owner: 'app.js', what: 'User-Agent selector value (string)' },
-    workingUA: { where: LS, owner: 'app.js', what: 'last User-Agent the provider accepted (string)' },
-    fav: { where: LS, owner: 'app.js', what: 'favourite item ids (string[])' },
-    watchHistory: { where: LS, owner: 'app.js', what: 'played entries, newest first, at most 250 (object[])' },
-    watchProg: { where: LS, owner: 'app.js', what: 'resume positions by item id: { pos, dur, pct, completed } (object)' },
-    seriesLast: { where: LS, owner: 'app.js', what: 'last episode watched per series key (object)' },
-    tvMode: { where: LS, owner: 'app.js', what: 'TV layout on desktop (boolean)' },
-    hideFooter: { where: LS, owner: 'app.js', what: 'footer hint bar hidden (boolean)' },
-    vol: { where: LS, owner: 'app.js', what: 'player volume 0..1 (number)' },
-    subSize: { where: LS, owner: 'app.js', what: 'subtitle font size in px (number)' },
-    subColor: { where: LS, owner: 'app.js', what: 'subtitle text colour (string)' },
-    subBgColor: { where: LS, owner: 'app.js', what: 'subtitle background colour (string)' },
-    subBgAlpha: { where: LS, owner: 'app.js', what: 'subtitle background opacity 0..1 (number)' },
-    subLang: { where: LS, owner: 'app.js', what: 'subtitle language filter in the picker (string)' },
-    subLangPref: { where: LS, owner: 'app.js', what: 'preferred subtitle language (string)' },
-    theme: { where: LS, owner: 'theme.js', what: 'theme key (string)' },
-    fx: { where: LS, owner: 'platform.js', what: "visual effects level: 'auto' | 'full' | 'lite'" },
-    fastBootV1: { where: LS, owner: 'app.js', cache: true, what: 'small first-screen catalog snapshot for an instant start' },
-    cacheV2: { where: LS, owner: 'app.js', cache: true, what: 'full catalog, only when neither IndexedDB nor the disk cache took it' },
-    cache: { where: LS, owner: 'app.js', cache: true, legacy: true, what: 'legacy M3U list of version 1, read once to migrate it' },
+    xtMeta: { where: LS, owner: 'app.js', guard: 'object', what: 'saved Xtream login: { s: server, u: user, p: password }' },
+    proxyUrl: { where: LS, owner: 'app.js', guard: 'urlOrEmpty', setting: true, what: 'custom proxy base URL (http(s) URL, or empty)' },
+    uaChoice: { where: LS, owner: 'app.js', guard: 'string', setting: true, what: 'User-Agent selector value (string)' },
+    workingUA: { where: LS, owner: 'app.js', guard: 'string', setting: true, what: 'last User-Agent the provider accepted (string)' },
+    fav: { where: LS, owner: 'app.js', guard: 'array', what: 'favourite item ids (string[])' },
+    watchHistory: { where: LS, owner: 'app.js', guard: 'array', what: 'played entries, newest first, at most 250 (object[])' },
+    watchProg: { where: LS, owner: 'app.js', guard: 'object', what: 'resume positions by item id: { pos, dur, pct, completed } (object)' },
+    seriesLast: { where: LS, owner: 'app.js', guard: 'object', what: 'last episode watched per series key (object)' },
+    tvMode: { where: LS, owner: 'app.js', guard: 'boolean', setting: true, what: 'TV layout on desktop (boolean)' },
+    hideFooter: { where: LS, owner: 'app.js', guard: 'boolean', setting: true, what: 'footer hint bar hidden (boolean)' },
+    vol: { where: LS, owner: 'app.js', guard: 'unit', setting: true, what: 'player volume 0..1 (number)' },
+    subSize: { where: LS, owner: 'app.js', guard: 'fontSize', setting: true, what: 'subtitle font size in px, 8..120 (number)' },
+    subColor: { where: LS, owner: 'app.js', guard: 'hexColor', setting: true, what: 'subtitle text colour (#rgb or #rrggbb)' },
+    subBgColor: { where: LS, owner: 'app.js', guard: 'hexColor', setting: true, what: 'subtitle background colour (#rgb or #rrggbb)' },
+    subBgAlpha: { where: LS, owner: 'app.js', guard: 'unit', setting: true, what: 'subtitle background opacity 0..1 (number)' },
+    subLang: { where: LS, owner: 'app.js', guard: 'string', setting: true, what: 'subtitle language filter in the picker (string)' },
+    subLangPref: { where: LS, owner: 'app.js', guard: 'string', setting: true, what: 'preferred subtitle language (string)' },
+    theme: { where: LS, owner: 'theme.js', setting: true, what: 'theme key (string); theme.js reads it directly and only accepts a known key' },
+    fx: { where: LS, owner: 'platform.js', setting: true, what: "visual effects level: 'auto' | 'full' | 'lite'; platform.js reads it directly and only accepts those" },
+    fastBootV1: { where: LS, owner: 'app.js', guard: 'object', cache: true, what: 'small first-screen catalog snapshot for an instant start' },
+    cacheV2: { where: LS, owner: 'app.js', guard: 'object', cache: true, what: 'full catalog, only when neither IndexedDB nor the disk cache took it' },
+    cache: { where: LS, owner: 'app.js', guard: 'array', cache: true, legacy: true, what: 'legacy M3U list of version 1, read once to migrate it' },
     catalogV3: { where: IDB, owner: 'app.js', cache: true, what: 'full catalog { live, vod, series, xtSession, savedAt, partial? }; partial names the sections the last refresh could not deliver (savedAt then stays old, so the next start asks again)' },
     'seriesEps:*': { where: IDB, owner: 'app.js', cache: true, what: 'episodes of one Xtream series, by series id' },
     'subSearch:*': { where: IDB, owner: 'app.js', cache: true, what: 'online subtitle search results' },
@@ -68,12 +72,20 @@
     try { return JSON.parse(text.replace(/^\uFEFF/, '').trim()); } catch { return fallback; }
   }
 
+  // Shapes a saved value must have to be used: the names go into store.get(key, fallback, guard) and KEYS[key].guard.
+  // The named ones describe what the app itself writes (a colour picker gives #rrggbb, a volume is 0..1), so anything else is a
+  // damaged or foreign value: it is ignored with a log line and the default applies.
+  const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
   const GUARDS = {
     array: Array.isArray,
     object: v => v !== null && typeof v === 'object' && !Array.isArray(v),
     string: v => typeof v === 'string',
     number: v => typeof v === 'number' && Number.isFinite(v),
-    boolean: v => typeof v === 'boolean'
+    boolean: v => typeof v === 'boolean',
+    unit: v => typeof v === 'number' && v >= 0 && v <= 1,
+    fontSize: v => typeof v === 'number' && v >= 8 && v <= 120,
+    hexColor: v => typeof v === 'string' && HEX_COLOR.test(v),
+    urlOrEmpty: v => typeof v === 'string' && (v === '' || (v.length <= 2048 && /^https?:\/\/\S+$/i.test(v)))
   };
 
   /**
@@ -310,6 +322,6 @@
 
   return {
     isQuotaError, parseJson, memoryBackend, safeLocalStorage, createStore, createKv, createIssues, create,
-    REGENERABLE_KEYS, REGENERABLE_IDB, NO_MEMORY_KEYS, KEYS, RETIRED_KEYS
+    REGENERABLE_KEYS, REGENERABLE_IDB, NO_MEMORY_KEYS, KEYS, RETIRED_KEYS, GUARDS
   };
 });

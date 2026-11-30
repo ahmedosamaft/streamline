@@ -2,7 +2,7 @@
 /* A cached catalog older than four hours is refreshed in the background. When exactly one of the provider's calls fails
  * (HTTP 5xx, an HTML page with status 200, malformed JSON) the refresh must keep what the cache had for that part and
  * must not overwrite the cache with the damaged result: a hiccup of the provider may not cost the viewer a whole
- * section (or the category names) until the next successful refresh. Known bug until the core fix lands (todo). */
+ * section (or the category names) until the next successful refresh. */
 
 const assert = require('node:assert/strict');
 const { suite } = require('../helpers/suite');
@@ -18,7 +18,6 @@ const ACTIONS = [
   ['get_vod_categories', 'vod', 'categories'], ['get_live_categories', 'live', 'categories'], ['get_series_categories', 'series', 'categories']
 ];
 const SECTIONS = ['vod', 'live', 'series'];
-const WHY = process.env.SL_NO_TODO ? false : 'js/app.js refreshCatalogInBackground/loadViaXtream: a refresh in which one call failed replaces the cached catalog with the partial result (the section, or its category names, are lost) and persistCatalog overwrites the cache with it; the failed part should be kept from the cache';
 
 /** What the IndexedDB catalog cache holds: item counts, distinct groups and when it was saved. */
 const cacheOf = (app) => app.page.evaluate(async () => {
@@ -58,7 +57,7 @@ async function allChips(app) {
 suite('stale-cache', { size: 'small', profiles: ['mobile'] }, ({ t }) => {
   for (const [action, section, kind] of ACTIONS) {
     for (const [fault, rule] of Object.entries(FAULTS)) {
-      t(`a stale cache, then ${action} fails (${fault}): the ${kind === 'list' ? `${section} list` : `${section} categories`} and the cache are kept`, { test: { todo: WHY } }, async (app, ctx) => {
+      t(`a stale cache, then ${action} fails (${fault}): the ${kind === 'list' ? `${section} list` : `${section} categories`} and the cache are kept`, async (app, ctx) => {
         await app.waitNoDialogs();
         await app.waitPersisted();
         const before = { view: await app.view(), cache: await cacheOf(app), chips: await allChips(app) };
