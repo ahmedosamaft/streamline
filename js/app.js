@@ -842,11 +842,17 @@ async function openSeries(sItem){
   }
 }
 
-function renderThumb(it,badge,prog){
+const THUMB_KIND={TV:'live',MOV:'vod',SER:'series',EP:'ep'};
+// Poster / thumbnail. The generated placeholder (hashed gradient + monogram, drawn by CSS from --h and data-ini) sits behind
+// the image, so a missing, slow or broken picture never leaves a flat grey block or shifts the layout (ui-kit.js drops a
+// failed <img> and marks the box .nop).
+function renderThumb(it,badge,prog,extra=''){
   const pct=prog?(prog.completed?100:(prog.pct||(prog.pos>=5?8:0))):0;
   const bar=pct>0?`<div class="pbar"><span style="width:${Math.min(100,pct)}%"></span></div>`:'';
-  const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'${badge}'}))">`:`<i>${badge}</i>`;
-  return `<div class="thumb">${img}${bar}</div>`;
+  const kind=THUMB_KIND[badge]||'vod';
+  const ini=kind==='ep'?`E${it.epNum||''}`:UI.initials(dispName(it));
+  const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="">`:'';
+  return `<div class="thumb${it.logo?'':' nop'}" data-k="${kind}" data-ini="${esc(ini)}" style="--h:${UI.hue(it.name)}">${img}${extra}${bar}</div>`;
 }
 function renderProgBadge(prog){
   if(!prog)return'';
@@ -855,27 +861,35 @@ function renderProgBadge(prog){
   return'';
 }
 
-let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0;
+let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
 const CARD_ROW_LIMIT=20,CARD_ROWS_MAX=14;
-function buildCard(it,idx){
+function buildCard(it,idx,showGroup=false){
   const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
-  const badge=sec==='live'?'TV':(sec==='vod'?'MOV':'SER');
+  const live=sec==='live';
+  const badge=live?'TV':(sec==='vod'?'MOV':'SER');
   let lead='';
   if(sec==='vod'&&prog)lead=renderProgBadge(prog);
   else if(sec==='series'&&prog){
     const epShort=String(prog.name||'').split(' · ')[0];
     lead=prog.completed?`<span class="done-tag">✓ ${esc(epShort)}</span>`:`<span class="res-tag">▶ ${esc(epShort)}${prog.pos>=5?' ('+fmtTime(prog.pos)+')':''}</span>`;
   }
-  const meta=[it.year,it.group].filter(Boolean);
+  // A row already carries its category as the title, so the group only repeats under mixed lists (search, favorites).
+  const meta=[it.year];
+  if(showGroup&&!live)meta.push(it.group);
   if(sec==='series'&&Array.isArray(it.episodes))meta.push(`${it.episodes.length} eps`);
+  const metaText=meta.filter(Boolean).join(' · ');
   const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
-  return `<div class="ch card ${sec==='live'?'wide':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
-    ${it.rating?`<span class="card-rate">★ ${esc(it.rating)}</span>`:''}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}
-    ${renderThumb(it,badge,prog)}
-    <b>${esc(dispName(it))}</b><span class="gr">${lead?lead+(meta.length?' · ':''):''}${esc(meta.join(' · '))}</span></div>`;
+  const rate=UI.ratingValue(it.rating);
+  const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
+  const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
+  const title=dispName(it),d=UI.dir(title);
+  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+    ${renderThumb(it,badge,prog,extra)}
+    <b dir="${d}">${esc(title)}</b><span class="gr" dir="${d}">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
 }
 function heroMetaHtml(it){
-  const values={rate:it.rating?`★ ${it.rating}`:'',year:it.year,genre:it.genre,group:it.group,ago:it.watchedAt?fmtAgo(it.watchedAt):''};
+  const rate=UI.ratingValue(it.rating);
+  const values={rate:rate?`★ ${rate}`:'',year:it.year,genre:it.genre,group:it.group,ago:it.watchedAt?fmtAgo(it.watchedAt):''};
   return Platform.profile.heroMeta.filter(kind=>values[kind]).map(kind=>`<span class="hero-chip ${kind}">${esc(values[kind])}</span>`).join('');
 }
 function heroInner(it,i,n){
@@ -884,20 +898,33 @@ function heroInner(it,i,n){
   const resume=it.isVod&&(()=>{const p=getProg(it);return p&&!p.completed&&p.pos>=5})();
   const playLbl=it.kind==='series'?'Episodes':(resume?'Resume':'Play');
   const plot=String(it.plot||'').trim();
-  const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async" onerror="this.remove()">`:'';
+  const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async">`:'';
   const dots=Array.from({length:n},(_,k)=>`<span class="hero-seg ${k===i?'cur':''}"><i></i></span>`).join('');
-  return `<div class="hero-bg"></div>
+  const favLabel=faved?'Remove from favorites':'Add to favorites';
+  return `<canvas class="hero-bg" width="32" height="48" aria-hidden="true"></canvas>
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
-      <h2 class="hero-title" dir="auto">${esc(title)}</h2>
+      <h2 class="hero-title">${esc(title)}</h2>
       <div class="hero-meta">${heroMetaHtml(it)}</div>
-      ${plot?`<p class="hero-plot" dir="auto">${esc(plot)}</p>`:''}
+      ${plot?`<p class="hero-plot" dir="${UI.dir(plot)}">${esc(plot)}</p>`:''}
       <div class="hero-actions">
-        <button type="button" class="pill pri" data-hero="play"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>${playLbl}</button>
-        <button type="button" class="pill" data-hero="fav" aria-label="${faved?'Remove from favorites':'Add to favorites'}">${heartIcon(faved)}<span class="lbl">${faved?'In Favorites':'Favorite'}</span></button>
+        <button type="button" class="pill pri" data-hero="play">${UI.ico('play')}${playLbl}</button>
+        <button type="button" class="pill round" data-hero="fav" aria-label="${favLabel}" title="${favLabel}">${heartIcon(faved)}</button>
       </div>
       ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
-    </div>${poster}${n>1?'<button type="button" class="hero-nav prev" data-hero-nav="-1" aria-label="Previous pick"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="hero-nav next" data-hero-nav="1" aria-label="Next pick"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>':''}`;
+    </div>${poster}${n>1?`<button type="button" class="hero-nav prev" data-hero-nav="-1" aria-label="Previous pick">${UI.ico('back')}</button><button type="button" class="hero-nav next" data-hero-nav="1" aria-label="Next pick">${UI.ico('next')}</button>`:''}`;
+}
+// The backdrop is the poster squeezed into a 32x48 canvas and stretched by CSS: the browser's own smoothing gives the soft
+// ambient colour wash a blur filter would, for the price of one tiny texture (cheap enough for the TV).
+function paintHeroBackdrop(el){
+  const cv=el.querySelector('canvas.hero-bg'),img=el.querySelector('.hero-poster');
+  if(!cv||!img)return;
+  const paint=()=>{
+    // Only the upper part of the poster: its lower edge usually carries credits and logos that would turn into a grey smudge.
+    const w=img.naturalWidth,h=img.naturalHeight;
+    try{const g=cv.getContext('2d');g.filter='saturate(1.35)';g.drawImage(img,0,0,w,h*.7,0,0,cv.width,cv.height)}catch{}
+  };
+  if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true});
 }
 function drawHero(animate=false){
   const el=$('#heroBanner');
@@ -908,15 +935,15 @@ function drawHero(animate=false){
   const from=animate&&el.dataset.slide!==undefined&&prev!==heroSlide?prev:heroSlide;
   el.dataset.idx=String(heroSlide);
   el.dataset.slide=String(heroSlide);
-  const prevBgImage=el.querySelector('.hero-bg:not(.hero-bg-prev)')?.style.backgroundImage||'';
+  el.style.setProperty('--h',UI.hue(it.name));
+  // The previous backdrop is kept (and faded out underneath the new one) when the slide changes.
+  const prevBg=el.querySelector('canvas.hero-bg:not(.hero-bg-prev)');
+  if(prevBg)prevBg.remove();
   el.innerHTML=heroInner(it,from,heroPicks.length);
   heroProg=0;
-  const bg=el.querySelector('.hero-bg');
-  if(bg&&it.logo)bg.style.backgroundImage=`url(${JSON.stringify(it.logo)})`;
-  if(from!==heroSlide&&prevBgImage){
-    const prevBg=document.createElement('div');
-    prevBg.className='hero-bg hero-bg-prev';
-    prevBg.style.backgroundImage=prevBgImage;
+  paintHeroBackdrop(el);
+  if(from!==heroSlide&&prevBg){
+    prevBg.classList.add('hero-bg-prev');
     el.insertBefore(prevBg,el.firstChild);
   }
   if(from!==heroSlide){
@@ -931,26 +958,28 @@ function drawHero(animate=false){
     if(btn)setTvFocus(btn);
   }
 }
-const HERO_MS=9000,HERO_TICK=100;
+const HERO_MS=9000;
+let heroTick=100;
 function paintHeroProgress(){
   const fill=document.querySelector('#heroBanner .hero-seg.cur i');
-  if(fill)fill.style.width=`${Math.min(100,heroProg/HERO_MS*100)}%`;
+  if(fill)fill.style.transform=`scaleX(${Math.min(1,heroProg/HERO_MS)})`;
 }
 function startHeroRotation(){
   clearInterval(heroTimer);
   heroProg=0;
   if(heroPicks.length<2)return;
+  heroTick=Platform.fx.lite?250:100;
   heroTimer=setInterval(()=>{
     const el=$('#heroBanner');
     if(!el||!isElVisible(el)||el.contains(tvFocusedEl)||getActiveModalDialog())return;
-    heroProg+=HERO_TICK;
+    heroProg+=heroTick;
     if(heroProg>=HERO_MS){
       heroSlide=(heroSlide+1)%heroPicks.length;
       drawHero(true);
       return;
     }
     paintHeroProgress();
-  },HERO_TICK);
+  },heroTick);
 }
 function openItem(it){
   if(!it)return;
@@ -986,16 +1015,16 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
     if(picks.length)parts.push('<div class="hero-banner" id="heroBanner"></div>');
   }else heroPicks=[];
 
-  const cardsOf=arr=>arr.map(it=>buildCard(it,shownItems.push(it)-1)).join('');
-  const rowHtml=(title,arr,total)=>arr.length?`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3>${total?`<span class="row-count">${total.toLocaleString()}</span>`:''}</div><div class="row-strip">${cardsOf(arr)}</div></section>`:'';
+  const cardsOf=(arr,showGroup=false)=>arr.map(it=>buildCard(it,shownItems.push(it)-1,showGroup)).join('');
+  const rowHtml=(title,arr,total,showGroup=false)=>arr.length?`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3>${total?`<span class="row-count">${total.toLocaleString()}</span>`:''}</div><div class="row-strip">${cardsOf(arr,showGroup)}</div></section>`:'';
 
   if(effGrp==='All'&&!hasQ&&!isSearchKbd){
     const inProgress=sec==='vod'
       ?filtered.filter(it=>{const p=getProg(it);return p&&!p.completed&&p.pos>=5})
       :(sec==='series'?filtered.filter(it=>seriesLast[it.id]):[]);
-    parts.push(rowHtml('Continue Watching',inProgress.slice(0,CARD_ROW_LIMIT),inProgress.length));
+    parts.push(rowHtml('Continue Watching',inProgress.slice(0,CARD_ROW_LIMIT),inProgress.length,true));
     const favs=filtered.filter(isFav);
-    parts.push(rowHtml('My Favorites',favs.slice(0,CARD_ROW_LIMIT),favs.length));
+    parts.push(rowHtml('My Favorites',favs.slice(0,CARD_ROW_LIMIT),favs.length,true));
     const pinned=(secIdx.pinned||[]).map(x=>x[0]);
     const bySize=Object.keys(gs).filter(k=>!pinned.includes(k)).sort((a,b)=>gs[b]-gs[a]);
     const chosen=[...pinned,...bySize].slice(0,CARD_ROWS_MAX);
@@ -1007,7 +1036,8 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
     chosen.forEach(g=>parts.push(rowHtml(g,buckets.get(g),gs[g])));
   }else{
     const title=hasQ?`Results for: ${rawQ.trim()}`:(effGrp==='Favorites'?'My Favorites':(effGrp==='Continue'?'Continue Watching':effGrp));
-    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div><div class="card-grid">${cardsOf(filtered.slice(0,500))}</div></section>`);
+    const mixed=hasQ||effGrp==='Favorites'||effGrp==='Continue';
+    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div><div class="card-grid">${cardsOf(filtered.slice(0,500),mixed)}</div></section>`);
     if(filtered.length>500)parts.push(`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`);
   }
   list.innerHTML=parts.join('');
@@ -1042,6 +1072,11 @@ function render(){
   const rawQ=$('#q').value;
   const qp=parseQuery(rawQ);
   const hasQ=qp.tokens.length>0;
+
+  // A new view (section, category, series, search on/off) fades its content in; a refresh of the same view stays still.
+  const viewKey=`${sec}|${activeSeries?activeSeries.id:''}|${activeSeason}|${groupBySec[sec]||''}|${hasQ?1:0}`;
+  $('#list').classList.toggle('enter',viewKey!==lastViewKey);
+  lastViewKey=viewKey;
 
   const seenSeries=new Set();
   const hydratedHist=historyList.map(hydrateHistoryItem).filter(Boolean).filter(h=>{
@@ -1096,7 +1131,9 @@ function render(){
       heroSlide=Math.min(heroSlide,heroPicks.length-1);
     }
     if(!shownItems.length){
-      $('#list').innerHTML=`<div class="empty"><div>${hasQ?`No history matches for "${esc(rawQ.trim())}".`:'Your watch history is empty. Play any channel, movie, or episode and it will appear here with your saved timestamp.'}</div></div>`;
+      $('#list').innerHTML=hasQ
+        ?UI.state({icon:'search',title:`No history matches for “${rawQ.trim()}”`,text:'Try a different word, or search the other sections.'})
+        :UI.state({icon:'history',title:'Your watch history is empty',text:'Play any channel, movie, or episode and it will appear here with your saved timestamp.',actions:['<button class="pill pri" type="button" data-jump="vod">Browse movies</button>']});
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
@@ -1111,9 +1148,9 @@ function render(){
       const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
       return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
         ${renderThumb(it,badge,p)}
-        <b>${esc(dispTitle)}<span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></b>
+        <div class="tx"><b dir="${UI.dir(dispTitle)}">${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
         ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}
-        <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">✕</button></div>`;
+        <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">${UI.ico('close')}</button></div>`;
     }).join('');
     if(heroPicks.length){drawHero();startHeroRotation()}
     restoreTvFocusDescriptor(prevFocusDesc);
@@ -1126,23 +1163,25 @@ function render(){
     const sl=seriesLast[s.id]||null;
     const subParts=[s.group,s.genre,s.year,s.rating?`★ ${s.rating}`:''].filter(Boolean).join(' · ');
     const resumeEp=sl&&Array.isArray(s.episodes)?s.episodes.find(e=>e.id===sl.epId):null;
-    const resumeLbl=resumeEp?`▶ ${resumeEp.name.split(' · ')[0]}${!sl.completed&&sl.pos>=5?' ('+fmtTime(sl.pos)+')':''}`:'';
+    const resumeLbl=resumeEp?`Resume ${resumeEp.name.split(' · ')[0]}${!sl.completed&&sl.pos>=5?' · '+fmtTime(sl.pos):''}`:'';
+    const sTitle=dispName(s);
     $('#seriesNav').hidden=false;
-    $('#seriesNav').innerHTML=`<button class="back" id="backSeries">← Series</button>
-      <div class="stitle" title="${esc(s.plot||dispName(s))}">${esc(dispName(s))}<span class="smeta">${esc(subParts||'Select an episode')}</span></div>
-      ${resumeEp?`<button class="back" id="resumeSeriesBtn" style="background:var(--acc);color:var(--acct)">${esc(resumeLbl)}</button>`:''}
+    $('#seriesNav').innerHTML=`<button class="back" id="backSeries" type="button" aria-label="Back to series">${UI.ico('back')}<span>Series</span></button>
+      ${renderThumb(s,'SER',null)}
+      <div class="stitle" dir="${UI.dir(sTitle)}" title="${esc(s.plot||sTitle)}">${esc(sTitle)}<span class="smeta">${esc(subParts||'Select an episode')}</span></div>
+      ${resumeEp?`<button class="back pri" id="resumeSeriesBtn" type="button">${UI.ico('play')}${esc(resumeLbl)}</button>`:''}
       ${favButton(s,'data-fav-series="1" title="Favorite series" aria-label="Favorite series"')}`;
 
     if(seriesLoading){
       $('#groups').innerHTML='';
-      $('#list').innerHTML='<div class="empty">Loading seasons &amp; episodes…</div>';
+      $('#list').innerHTML=UI.skeleton('list','Loading seasons & episodes…');
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
     if(!Array.isArray(s.episodes)){
       $('#groups').innerHTML='';
       const msg=s.episodesError||'Reconnect with Xtream login to load episodes for this series.';
-      $('#list').innerHTML=`<div class="empty"><div>${esc(msg)}</div><button class="pill pri" data-open-xt="1">Reconnect Xtream</button></div>`;
+      $('#list').innerHTML=UI.state({icon:'alert',tone:'error',title:'Couldn’t load the episodes',text:msg,actions:['<button class="pill pri" type="button" data-open-xt="1">Reconnect Xtream</button>']});
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
@@ -1160,13 +1199,13 @@ function render(){
       const epProg=getProg(e);
       const pBadge=renderProgBadge(epProg);
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
-      return `<div class="ch ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" data-item-id="${esc(e.id)}" role="button" tabindex="0">
-        ${renderThumb(e,'EP',epProg)}
-        <b>${esc(e.name)}<span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></b>
+      return `<div class="ch ep ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" data-item-id="${esc(e.id)}" role="button" tabindex="0">
+        ${renderThumb(e,'EP',epProg,`<span class="ep-no">${esc(e.epNum||idx+1)}</span>`)}
+        <div class="tx"><b dir="${UI.dir(e.name)}">${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
         ${favButton(e,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
     }).join('')
-      :(hasQ?`<div class="empty"><div>No episodes in "${esc(dispName(s))}" match "${esc(rawQ.trim())}".</div><button class="pill" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button></div>`
-      :'<div class="empty">No episodes found for this series.</div>');
+      :(hasQ?UI.state({icon:'search',title:`No episodes match “${rawQ.trim()}”`,text:`Nothing in “${dispName(s)}” matches your search.`,actions:[`<button class="pill" type="button" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button>`]})
+      :UI.state({icon:'series',title:'No episodes found for this series.',text:'Check back later or sync your playlist again.'}));
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
@@ -1207,25 +1246,30 @@ function render(){
   shownItems=filtered.slice(0,500);
 
   if(!shownItems.length){
+    const label=sec==='live'?'channels':(sec==='vod'?'movies':'series');
     if(loading&&!poolAll.length){
-      $('#list').innerHTML=`<div class="list-loader"><div class="loader-spin"></div><div>Loading ${sec==='live'?'channels':(sec==='vod'?'movies':'series')}…</div></div>`;
+      $('#list').innerHTML=UI.skeleton(sec==='live'?'live':'home',`Loading ${label}…`);
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
-    let extraHtml='';
+    const icon=sec==='live'?'live':(sec==='vod'?'film':'series');
+    let st;
     if(hasQ){
       const jumps=[];
-      if(sec!=='live'&&liveMatches.length)jumps.push(`<button class="pill" data-jump="live">Channels (${liveMatches.length})</button>`);
-      if(sec!=='vod'&&vodMatches.length)jumps.push(`<button class="pill" data-jump="vod">Movies (${vodMatches.length})</button>`);
-      if(sec!=='series'&&seriesMatches.length)jumps.push(`<button class="pill" data-jump="series">Series (${seriesMatches.length})</button>`);
-      if(histMatches.length)jumps.push(`<button class="pill" data-jump="history">History (${histMatches.length})</button>`);
-      if(jumps.length)extraHtml=`<div>Matches in other tabs:</div><div class="jumps">${jumps.join('')}</div>`;
-      else if(effGrp!=='All'&&secMatched.length)extraHtml=`<button class="pill" data-reset-grp="1">Show ${secMatched.length} match(es) in All categories</button>`;
-    }else if(!poolAll.length&&(catalog.live.length||store.get('xtMeta',null))){
-      extraHtml=`<button class="pill pri" data-open-xt="1">Sync Channels, Movies &amp; Series</button>`;
-    }
-    const label=sec==='live'?'channels':(sec==='vod'?'movies':'series');
-    $('#list').innerHTML=`<div class="empty"><div>No ${label} to show${hasQ?` for "${esc(rawQ.trim())}"`:''}.</div>${extraHtml}</div>`;
+      if(sec!=='live'&&liveMatches.length)jumps.push(`<button class="pill" type="button" data-jump="live">Channels (${liveMatches.length})</button>`);
+      if(sec!=='vod'&&vodMatches.length)jumps.push(`<button class="pill" type="button" data-jump="vod">Movies (${vodMatches.length})</button>`);
+      if(sec!=='series'&&seriesMatches.length)jumps.push(`<button class="pill" type="button" data-jump="series">Series (${seriesMatches.length})</button>`);
+      if(histMatches.length)jumps.push(`<button class="pill" type="button" data-jump="history">History (${histMatches.length})</button>`);
+      st={icon:'search',title:`No ${label} to show for “${rawQ.trim()}”`,text:jumps.length?'Matches in other tabs:':'Check the spelling or try a shorter search.',actions:jumps};
+      if(!jumps.length&&effGrp!=='All'&&secMatched.length)st={...st,text:`${secMatched.length} match${secMatched.length===1?'':'es'} in other categories.`,actions:['<button class="pill pri" type="button" data-reset-grp="1">Show all categories</button>']};
+    }else if(!catalog.live.length&&!catalog.vod.length&&!catalog.series.length){
+      st={art:'streams',title:'Welcome to Streamline',text:'Add your IPTV provider or an M3U playlist to start watching live TV, movies and series.',actions:['<button class="pill pri" type="button" data-open-xt="1">Add playlist</button>']};
+    }else if(!poolAll.length){
+      st={icon,title:`No ${label} to show`,text:'Sync your playlist again to refresh the list from your provider.',actions:['<button class="pill pri" type="button" data-open-xt="1">Sync Channels, Movies &amp; Series</button>']};
+    }else if(effGrp==='Favorites'){
+      st={icon:'heart',title:'No favorites yet',text:'Tap the heart on any title to keep it here.'};
+    }else st={icon,title:`No ${label} to show`,text:'This category is empty.'};
+    $('#list').innerHTML=UI.state(st);
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
@@ -1257,7 +1301,7 @@ function render(){
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
     return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
-      <b>${esc(dispName(it))}<span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></b>
+      <div class="tx"><b dir="${UI.dir(dispName(it))}">${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
@@ -4001,11 +4045,10 @@ $('#xu').addEventListener('input',saveXtDraft);
 $('#xp').addEventListener('input',saveXtDraft);
 const savedProxyUrl=store.get('proxyUrl','');if(savedProxyUrl&&$('#proxyUrl'))$('#proxyUrl').value=savedProxyUrl;
 const savedUaChoice=store.get('uaChoice','auto');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
-const THEMES=[['yt-dark','YouTube Dark','#ff0000','#0f0f0f'],['yt-light','YouTube Light','#ff0000','#ffffff'],['netflix','Netflix','#e50914','#141414'],['twitch','Twitch','#9146ff','#0e0e10'],['spotify','Spotify','#1db954','#121212'],['ocean','Ocean','#29b6f6','#0a1929']];
-$('#themes').innerHTML=THEMES.map(([k,n,a,b])=>`<button class="sw" data-th="${k}" title="${n}" aria-label="${n} theme" style="--a:${a};--b:${b}"></button>`).join('');
-function applyTheme(k){document.documentElement.dataset.theme=k;store.set('theme',k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===k));Events.emit('theme:change',k)}
+$('#themes').innerHTML=Theme.list.map(t=>`<button class="sw${t.light?' light':''}" data-th="${t.key}" title="${t.name}" aria-label="${t.name} theme" style="--a:${t.g[0]};--a2:${t.g[2]};--b:${t.bg};--s:${t.surf}"></button>`).join('');
+function applyTheme(k){const key=Theme.apply(k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===key));Events.emit('theme:change',key)}
 $('#themes').onclick=e=>{const k=e.target.dataset.th;if(k)applyTheme(k)};
-applyTheme(store.get('theme',matchMedia('(prefers-color-scheme: light)').matches?'yt-light':'yt-dark'));
+applyTheme(Theme.initial(matchMedia('(prefers-color-scheme: light)').matches));
 $('#favCur').onclick=()=>{if(!cur)return;toggleFav(cur);render()};
 
 (async()=>{
