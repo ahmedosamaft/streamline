@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const C = require('../../js/core/catalog.js');
+const S = require('../../js/core/search.js');
 const legacy = require('./core-legacy.js');
 const fx = require('./core-fixtures.js');
 
@@ -354,4 +355,72 @@ test('hydrate + group index on a 58k-item Xtream catalog stay within budget', ()
     return Number(process.hrtime.bigint() - t0) / 1e6;
   });
   assert.ok(Math.min(...best) < 400, `hydrate + group index took ${Math.min(...best).toFixed(0)} ms`);
+});
+
+// ---- the provider's "added" time: what the NEW badge reads (UI.flags needs it.added, seconds) -------------------------------------
+const AT = 1780000000;
+const answer = value => ({ ok: true, value, why: '' });
+
+test('added: movies carry the provider\'s added time, series carry added or else last_modified, live carries none', () => {
+  const vod = C.xtreamSection('vod', answer([
+    { stream_id: 1, name: 'text', added: '1780000000' },
+    { stream_id: 2, name: 'number', added: 1780000000 },
+    { stream_id: 3, name: 'milliseconds', added: '1780000000123' },
+    { stream_id: 4, name: 'missing' },
+    { stream_id: 5, name: 'zero', added: '0' },
+    { stream_id: 6, name: 'junk', added: { x: 1 } },
+    { stream_id: 7, name: 'negative', added: -5 },
+    { stream_id: 8, name: 'empty', added: '' },
+    { stream_id: 9, name: 'words', added: 'yesterday' },
+    { stream_id: 10, name: 'infinite', added: Infinity }
+  ]), answer([])).items;
+  assert.deepEqual(vod.map(m => m.added), [AT, AT, AT, ...Array(7).fill(undefined)]);
+  assert.ok(vod.slice(3).every(m => !('added' in m)), 'no time, no property: the item keeps its old shape');
+
+  const series = C.xtreamSection('series', answer([
+    { series_id: 1, name: 'last_modified only', last_modified: '1780000000' },
+    { series_id: 2, name: 'added wins', added: '1790000000', last_modified: '1780000000' },
+    { series_id: 3, name: 'junk added falls back', added: 'n/a', last_modified: '1780000000' },
+    { series_id: 4, name: 'nothing' }
+  ]), answer([])).items;
+  assert.deepEqual(series.map(s => s.added), [AT, 1790000000, AT, undefined]);
+
+  const live = C.xtreamSection('live', answer([{ stream_id: 1, name: 'News', added: '1780000000' }]), answer([])).items;
+  assert.equal('added' in live[0], false, 'channels have no NEW badge');
+});
+
+test('added survives serialize -> JSON -> hydrate and the fast-start snapshot', () => {
+  const vodRows = [{ stream_id: 1, name: 'A', added: '1780000000', category_id: 1 }, { stream_id: 2, name: 'B', category_id: 1 }];
+  const seriesRows = [{ series_id: 1, name: 'S', last_modified: '1780000500' }, { series_id: 2, name: 'T' }];
+  const cats = answer([{ category_id: 1, category_name: 'Action' }]);
+  const raw = { live: [], vod: C.xtreamSection('vod', answer(vodRows), cats).items, series: C.xtreamSection('series', answer(seriesRows), cats).items };
+  const cat = C.hydrate(raw, SESSION);
+  assert.deepEqual([cat.vod[0].added, 'added' in cat.vod[1], cat.series[0].added, 'added' in cat.series[1]], [AT, false, 1780000500, false]);
+
+  const slim = C.serialize(cat, SESSION);
+  assert.deepEqual([slim.vod[0].added, 'added' in slim.vod[1], slim.series[0].added, 'added' in slim.series[1]], [AT, false, 1780000500, false]);
+  const again = C.hydrate(JSON.parse(JSON.stringify(slim)), SESSION);
+  assert.deepEqual(again, cat);
+  assert.deepEqual(C.serialize(again, SESSION), slim);
+
+  const snap = C.fastBootSnapshot(cat, SESSION);
+  assert.equal(snap.vod.find(m => m.id === 'vod:1').added, AT);
+  assert.equal(C.hydrate(snap, SESSION).vod.find(m => m.id === 'vod:1').added, AT);
+  assert.equal(C.persistPayload(cat, SESSION, 5).vod[0].added, AT, 'the disk copies (IndexedDB, Electron, localStorage) get the same payload');
+});
+
+test('added: a cache written before it existed hydrates as before; a damaged one is cleaned, not trusted', () => {
+  const old = C.hydrate({ vod: [{ id: 'vod:9', sId: 9, name: 'Old' }], series: [{ id: 'series:3', seriesId: 3, name: 'Show' }], live: [{ id: 'live:1', sId: 1, name: 'TV' }] }, SESSION);
+  assert.ok(!('added' in old.vod[0]) && !('added' in old.series[0]), 'nothing to show, and nothing invented');
+  const damaged = C.hydrate({ vod: [{ sId: 1, added: 'x' }, { sId: 2, added: -5 }, { sId: 3, added: {} }, { sId: 4, added: [1780000000] }, { sId: 5, added: '1780000000' }, { sId: 6, added: 1780000000123 }] }, SESSION);
+  assert.deepEqual(damaged.vod.map(m => m.added), [undefined, undefined, undefined, undefined, AT, AT]);
+  // M3U items never get one: a 200k-entry playlist must not grow
+  const m3u = C.hydrate(C.fromM3U(fx.makeM3U(60)), null);
+  assert.ok([...m3u.live, ...m3u.vod, ...m3u.series].every(x => !('added' in x)));
+});
+
+test('added is not searchable text', () => {
+  const pool = [{ id: 'vod:1', sId: 1, kind: 'vod', name: 'Alpha', group: 'Action', added: 1780000000 }, { id: 'vod:2', sId: 2, kind: 'vod', name: 'Beta', group: 'Action' }];
+  for (const q of ['1780000000', '178000', 'added']) assert.equal(S.search(pool, q).total, 0, q);
+  assert.deepEqual(S.search(pool, 'alpha').items.map(i => i.id), ['vod:1']);
 });

@@ -295,8 +295,8 @@ With a saved catalog a refresh can only improve it: `mayReplace` refuses a resul
 | Kind | Fields |
 |---|---|
 | live | `id:'live:<stream_id>'`, `sId`, `kind:'live'`, `name`, `logo`, `group`, `file`, `ext`, `url`, `altUrl` |
-| movie | `id:'vod:<stream_id>'`, `sId`, `kind:'vod'`, `isVod:true`, `name`, `logo`, `group`, `ext`, `file`, `rating`, `year`, `url`, `altUrl` |
-| series | `id:'series:<series_id>'`, `seriesId`, `kind:'series'`, `name`, `logo`, `group`, `genre`, `rating`, `year`, `episodes` (null until opened) |
+| movie | `id:'vod:<stream_id>'`, `sId`, `kind:'vod'`, `isVod:true`, `name`, `logo`, `group`, `ext`, `file`, `rating`, `year`, `url`, `altUrl`, `added?` (seconds since 1970, only when the provider sent one; the NEW badge reads it; not searchable) |
+| series | `id:'series:<series_id>'`, `seriesId`, `kind:'series'`, `name`, `logo`, `group`, `genre`, `rating`, `year`, `episodes` (null until opened), `added?` (the provider's `added`, else its `last_modified`) |
 | episode | `id:'ep:<episode_id>'`, `epId`, `seriesId`, `seriesKey`, `kind:'episode'`, `isVod:true`, `seriesName`, `season`, `seasonNum`, `epNum`, `name`, `ext`, `duration`, `logo`, `group`, `url`, `altUrl` |
 
 `Catalog.hydrate` builds stream URLs from the session: `<base>/live/<user>/<pass>/<id>.<primaryExt>`, `<base>/movie/<user>/<pass>/<id>.<ext>`, `<base>/series/<user>/<pass>/<epId>.<ext>`; `altUrl` swaps `mp4` and `mkv` (live: `altExt`). Everything stored on disk is slimmed by `Catalog.serialize` (no URLs for Xtream items) and rebuilt on load. `hydrate` skips non-object entries and reports them in `skipped`; it throws when nothing usable is left, which the start-up guard turns into "drop that cache and ask the provider".
