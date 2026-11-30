@@ -20,6 +20,9 @@ button{background:none;border:0;cursor:pointer;padding:0}
 .ic{width:1.15em;height:1.15em;vertical-align:-.18em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block}
 .ic.heart.on{fill:currentColor}
 .list,.groups,.tv-opt-list,.logbox,.sublist,.submatches,dialog{scrollbar-width:thin;scrollbar-color:var(--hover) transparent}
+/* Chromium before 121 (webOS 25) ignores scrollbar-width / scrollbar-color; from 121 on it ignores these webkit rules instead. */
+.list::-webkit-scrollbar,.groups::-webkit-scrollbar,.tv-opt-list::-webkit-scrollbar,.logbox::-webkit-scrollbar,.sublist::-webkit-scrollbar,.submatches::-webkit-scrollbar,dialog::-webkit-scrollbar{width:8px;height:8px}
+.list::-webkit-scrollbar-thumb,.groups::-webkit-scrollbar-thumb,.tv-opt-list::-webkit-scrollbar-thumb,.logbox::-webkit-scrollbar-thumb,.sublist::-webkit-scrollbar-thumb,.submatches::-webkit-scrollbar-thumb,dialog::-webkit-scrollbar-thumb{border-radius:8px;background:var(--hover)}
 
 /* ---------- brand ---------- */
 .brand{display:inline-flex;align-items:center;gap:var(--sp-3);color:var(--text);user-select:none;min-width:0}

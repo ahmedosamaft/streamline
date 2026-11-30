@@ -369,7 +369,7 @@ describe('Theme contrast (WCAG)', () => {
   // Theme variables: the shared :root block first, then each [data-theme] block on top of it.
   const grab = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):(#[0-9A-Fa-f]{3,6})/g)].map((m) => [m[1], m[2]]));
   const base = grab(css.match(/:root\{([\s\S]*?)\n\}/)[1]);
-  const themes = Object.fromEntries([...css.matchAll(/(?::root,)?\[data-theme="([a-z]+)"\]\{([\s\S]*?)\n\}/g)].map((m) => {
+  const themes = Object.fromEntries([...css.matchAll(/(?::root,)?\[data-theme="([a-z]+)"\](?:,[^{]*)?\{([\s\S]*?)\n\}/g)].map((m) => {
     const vars = { ...base, ...grab(m[2]) };
     vars.ring = /--ring-base:var\(--acc\)/.test(m[2]) ? vars.acc : vars.g2;
     return [m[1], vars];
@@ -418,6 +418,30 @@ describe('Stylesheets and markup stay consistent', () => {
 
   test('no stylesheet hard-codes a competitor-style red/black palette for text or surfaces', () => {
     assert.equal(/#ff0000|#e50914|#0f0f0f/i.test(all), false);
+  });
+
+  // Before Chromium 122 (webOS 25 ships 120) ::backdrop does not inherit custom properties from :root: a var() in its rule is invalid
+  // there and the scrim is transparent. So every variable a ::backdrop rule uses has to be declared on ::backdrop itself.
+  const rulesOf = (text) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
+  const backdropGaps = (text) => {
+    const rules = rulesOf(text).filter((r) => /::backdrop/.test(r.selector));
+    const declared = new Set(rules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*--([a-z0-9-]+)\s*:/g)].map((m) => m[1])));
+    return [...new Set(rules.flatMap((r) => [...r.body.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1])))].filter((n) => !declared.has(n));
+  };
+
+  test('::backdrop rules only use custom properties that are declared on ::backdrop (it sees no :root variables on webOS 25)', () => {
+    assert.deepEqual(backdropGaps('dialog::backdrop{background:rgba(var(--ink-rgb),.5)}'), ['ink-rgb'], 'the check reports an undeclared variable');
+    assert.deepEqual(backdropGaps('::backdrop{--ink-rgb:1,2,3}dialog::backdrop{background:rgba(var(--ink-rgb),.5)}'), []);
+    assert.deepEqual(backdropGaps(all), [], 'a ::backdrop rule uses a variable that is not declared on ::backdrop');
+    assert.ok(rulesOf(all).filter((r) => /::backdrop/.test(r.selector) && /var\(--/.test(r.body)).length >= 2, 'the dialog scrim and the phone page backdrop are checked');
+  });
+
+  test('every theme declares its page colour on ::backdrop too, so the phone page backdrop and each scrim follow the theme', () => {
+    const rules = rulesOf(read('styles/tokens.css'));
+    for (const t of Theme.list) {
+      const block = rules.find((r) => r.selector.includes(`[data-theme="${t.key}"]`) && /::backdrop/.test(r.selector));
+      assert.ok(block && /(?:^|;)\s*--bg:/.test(block.body), `${t.key}: no --bg declared on ::backdrop`);
+    }
   });
 
   test('stylesheets are linked tokens-first and mobile-last, and the theme/ui scripts load in the head', () => {
