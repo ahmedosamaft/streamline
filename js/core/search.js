@@ -52,7 +52,7 @@
     const MAXE = Text.MAX_EXPANSION, MAXI = Text.MAX_INPUT;
     const SLICE = o.slice || 4096; // items folded per warm-up task
     const indexes = new WeakMap();
-    const memo = new LRU({ max: o.memo || 8 });
+    const memo = new LRU({ max: o.memo || 8, maxCost: 150000, cost: r => r.items.length + 1 });
     let nextId = 1;
     let sc = { n: 0, maskN: null, maskX: null, tier: null, bk: null, ids: null, counts: new Int32Array(BUCKETS) };
 
@@ -273,8 +273,10 @@
       const op = opts || {};
       const qp = typeof query === 'object' && query ? query : parseQuery(query);
       const tokens = op.series ? qp.seriesTokens : qp.tokens;
-      const limit = op.limit == null ? Infinity : Math.max(0, Math.floor(op.limit));
-      const offset = op.offset == null ? 0 : Math.max(0, Math.floor(op.offset));
+      const lim = op.limit == null ? Infinity : Number(op.limit);
+      const limit = Number.isFinite(lim) ? Math.max(0, Math.floor(lim)) : Infinity;
+      const off = Number(op.offset);
+      const offset = Number.isFinite(off) ? Math.max(0, Math.floor(off)) : 0;
       const n = ix.n;
       let fx = null, kindWant = -1, groupWant = -1;
       if (op.kind != null || op.group != null) {
@@ -371,12 +373,15 @@
       return search(pool, q, { series: Boolean(forSeriesCard) }).items;
     }
 
-    return { parseQuery, index, refresh, warm, search, rank, fold };
+    /** Forgets remembered result lists (call when the catalog is replaced so the old items can be collected). */
+    function clearMemo() { memo.clear(); }
+
+    return { parseQuery, index, refresh, warm, search, rank, clearMemo, fold };
   }
 
   const engine = createEngine();
   return {
     TIER, createEngine, parseQuery: engine.parseQuery, index: engine.index, refresh: engine.refresh, warm: engine.warm,
-    search: engine.search, rank: engine.rank
+    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo
   };
 });

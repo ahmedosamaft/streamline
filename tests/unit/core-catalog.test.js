@@ -53,6 +53,17 @@ test('hydrate takes the session from the payload and tolerates empty/odd input',
   assert.equal(m.series[0].id, 'm3u-series:0');
 });
 
+test('hydrate survives a damaged cache payload', () => {
+  const h = C.hydrate({ live: { not: 'array' }, vod: [null, 5, 'x', { sId: 3, name: 'ok' }, []], series: [undefined, { seriesId: 4, name: 'S', episodes: [null, { id: 'e' }, 7] }] }, { base: null, user: 'u', pass: 'p' });
+  assert.deepEqual(h.live, []);
+  assert.equal(h.vod.length, 1);
+  assert.equal(h.vod[0].url, '/movie/u/p/3.mp4');
+  assert.equal(h.vod[0].id, 'vod:3');
+  assert.equal(h.series.length, 1);
+  assert.deepEqual(h.series[0].episodes.map(e => e.id), ['e']);
+  assert.deepEqual(C.hydrate({ live: 'x', vod: 5, series: true }, null), { live: [], vod: [], series: [], xtSession: null });
+});
+
 test('hydrate keeps M3U episodes and marks them as VOD with the series name', () => {
   const h = C.hydrate({ series: [{ id: 's', name: 'Show', episodes: [{ id: 'e1', name: 'ep' }] }] });
   assert.deepEqual(h.series[0].episodes, [{ id: 'e1', name: 'ep', isVod: true, seriesName: 'Show' }]);

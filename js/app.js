@@ -268,6 +268,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
   seriesEpisodeCache.clear();
+  Core.Search.clearMemo();
   Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live]);
   Events.emit('catalog:change',{server:xtSession?.base||'',live:catalog.live.length,vod:catalog.vod.length,series:catalog.series.length});
   if(catalog.live.length||catalog.vod.length||catalog.series.length){

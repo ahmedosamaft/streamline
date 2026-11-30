@@ -265,6 +265,40 @@ test('more than 30 distinct tokens are tolerated (only the first 30 are used)', 
   assert.equal(S.search(pool, words.join(' ')).total, 1);
 });
 
+test('clearMemo() drops remembered results; NaN/negative limits and offsets are tolerated', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Alpha'), mk('Alpine'), mk('Beta')];
+  const r1 = eng.search(pool, 'alp');
+  assert.equal(eng.search(pool, 'alp'), r1);
+  eng.clearMemo();
+  const r2 = eng.search(pool, 'alp');
+  assert.notEqual(r2, r1);
+  assert.deepEqual(r2.items, r1.items);
+  assert.equal(eng.search(pool, 'alp', { limit: NaN }).total, 2);
+  assert.equal(eng.search(pool, 'alp', { limit: NaN }).items.length, 2, 'a NaN limit means no limit');
+  assert.equal(eng.search(pool, 'alp', { limit: -5 }).items.length, 0);
+  assert.equal(eng.search(pool, 'alp', { offset: NaN, limit: 1 }).items.length, 1);
+  assert.equal(eng.search(pool, 'alp', { offset: -3 }).items.length, 2);
+  assert.equal(eng.search(pool, 'alp', { limit: '1' }).items.length, 1, 'numeric strings are accepted');
+});
+test('the memo is bounded by the number of remembered items', () => {
+  const eng = S.createEngine();
+  const pool = Array.from({ length: 60000 }, (_, i) => ({ id: 'i' + i, name: 'alpha ' + i }));
+  const oldest = eng.search(pool, 'alpha');
+  assert.equal(oldest.total, 60000);
+  eng.search(pool, 'alph');
+  eng.search(pool, 'alp');
+  const newest = eng.search(pool, 'al');
+  assert.equal(eng.search(pool, 'al'), newest, 'the newest result is remembered');
+  assert.notEqual(eng.search(pool, 'alpha'), oldest, 'the oldest left the memo: it is capped by items (150k), not only by entries');
+});
+test('series cards: engine.rank honours the flag', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Friends'), mk('Other')];
+  assert.deepEqual(eng.rank(pool, eng.parseQuery('friends s01e03'), true).map(i => i.name), ['Friends']);
+  assert.deepEqual(eng.rank(pool, eng.parseQuery('friends s01e03'), false), []);
+});
+
 // ---- the engine equals the naive reference on random catalogs ------------------------------------------------------------------
 const VOCAB = ['dark', 'darkness', 'knight', 'knights', 'the', 'a', 'of', 'wick', 'john', 'أسد', 'الأسد', 'اسد', 'إبراهيم', 'ابراهيم', 'مدرسة', 'مدرسه', 'علي', 'على', '2019', '2020', '4k', 'hd', 'été', 'ete', 'café', "don't", 'dont', 'x', 'ab', 'abab', 'aba', 'ب', 'ال', 'S01E02', 'Ep3', 'season'];
 const SEPS = [' ', ' ', ' ', '-', ': ', '  ', '_', ' | ', '.', ', '];

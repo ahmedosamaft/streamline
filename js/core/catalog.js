@@ -8,27 +8,31 @@
   'use strict';
 
   const { norm, urlBaseName } = Text;
+  const isItem = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 
   // ---- Hydrate: raw Xtream/M3U/cached payload -> items with playable urls ----------------------------------------
   /**
    * @param {{live?:object[],vod?:object[],series?:object[],xtSession?:object}} raw
    * @param {{base:string,user:string,pass:string,primaryExt?:string,altExt?:string}|null} [sessionObj] Xtream session
    * @returns {{live:object[],vod:object[],series:object[],xtSession:object|null}}
-   * Xtream entries only carry ids; their stream urls are rebuilt here from the session.
+   * Xtream entries only carry ids; their stream urls are rebuilt here from the session. Anything that is not an
+   * array of objects (a damaged cache) is skipped instead of throwing.
    */
   function hydrate(raw, sessionObj) {
     const xs = sessionObj || (raw && raw.xtSession) || null;
     const eu = xs ? encodeURIComponent(xs.user) : '', ep = xs ? encodeURIComponent(xs.pass) : '';
-    const base = xs ? xs.base.replace(/\/+$/, '') : '';
+    const base = xs ? String(xs.base || '').replace(/\/+$/, '') : '';
     const pExt = (xs && xs.primaryExt) || 'm3u8', aExt = (xs && xs.altExt) || '';
-    const liveIn = (raw && raw.live) || [], vodIn = (raw && raw.vod) || [], seriesIn = (raw && raw.series) || [];
+    const listOf = key => (raw && Array.isArray(raw[key]) ? raw[key] : []);
+    const liveIn = listOf('live'), vodIn = listOf('vod'), seriesIn = listOf('series');
 
-    const live = new Array(liveIn.length);
+    const live = [];
     for (let idx = 0; idx < liveIn.length; idx++) {
       const c = liveIn[idx];
+      if (!isItem(c)) continue;
       const url = c.url || (xs && c.sId ? `${base}/live/${eu}/${ep}/${c.sId}.${pExt}` : '');
       const altUrl = c.altUrl !== undefined ? c.altUrl : (xs && c.sId && aExt ? `${base}/live/${eu}/${ep}/${c.sId}.${aExt}` : '');
-      live[idx] = {
+      live.push({
         id: c.id || (c.sId ? `live:${c.sId}` : url || `live:${idx}`),
         sId: c.sId,
         kind: 'live',
@@ -39,16 +43,17 @@
         ext: c.ext || pExt,
         url,
         altUrl
-      };
+      });
     }
-    const vod = new Array(vodIn.length);
+    const vod = [];
     for (let idx = 0; idx < vodIn.length; idx++) {
       const m = vodIn[idx];
+      if (!isItem(m)) continue;
       const ext = String(m.ext || 'mp4').replace(/^\./, '');
       const altExt = ext === 'mp4' ? 'mkv' : 'mp4';
       const url = m.url || (xs && m.sId ? `${base}/movie/${eu}/${ep}/${m.sId}.${ext}` : '');
       const altUrl = m.altUrl !== undefined ? m.altUrl : (xs && m.sId ? `${base}/movie/${eu}/${ep}/${m.sId}.${altExt}` : '');
-      vod[idx] = {
+      vod.push({
         id: m.id || (m.sId ? `vod:${m.sId}` : url || `vod:${idx}`),
         sId: m.sId,
         kind: 'vod',
@@ -62,12 +67,13 @@
         year: m.year || '',
         url,
         altUrl
-      };
+      });
     }
-    const series = new Array(seriesIn.length);
+    const series = [];
     for (let idx = 0; idx < seriesIn.length; idx++) {
       const s = seriesIn[idx];
-      series[idx] = {
+      if (!isItem(s)) continue;
+      series.push({
         id: s.id || (s.seriesId ? `series:${s.seriesId}` : `m3u-series:${idx}`),
         seriesId: s.seriesId,
         kind: 'series',
@@ -78,8 +84,8 @@
         rating: s.rating || '',
         year: s.year || '',
         file: s.file || s.name || '',
-        episodes: Array.isArray(s.episodes) ? s.episodes.map(e => ({ ...e, isVod: true, seriesName: s.name })) : null
-      };
+        episodes: Array.isArray(s.episodes) ? s.episodes.filter(isItem).map(e => ({ ...e, isVod: true, seriesName: s.name })) : null
+      });
     }
     return { live, vod, series, xtSession: xs };
   }
