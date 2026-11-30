@@ -92,6 +92,7 @@ const PROBE = `(() => {
 })()`;
 
 module.exports = {
+  PROBE,
   description: 'screens, densities, font scales, orientations, themes, navigation modes, cutouts: screenshots + layout probe',
   async run({ dev, args, log, outDir, check, result }) {
     mock.expose(Number(args['mock-port']) || mock.MOCK.port);
@@ -101,7 +102,26 @@ module.exports = {
     fs.mkdirSync(dir, { recursive: true });
     const report = [];
 
-    const page = await app.open();
+    // A fresh start without watch history, which would open the app on the History section instead of the catalog.
+    dev.start();
+    await dev.sleep(2500);
+    const first = await dev.page({ timeoutMs: 30000 });
+    if ((await mock.catalogSize(first)) === 0) await mock.seed(first, { port: Number(args['mock-port']) || mock.MOCK.port });
+    await first.eval("['watchHistory', 'watchProg', 'seriesLast', 'lastSec', 'last'].forEach((key) => localStorage.removeItem(key)); true");
+    first.close();
+    dev.coldStart();
+    let page = await app.open();
+
+    // A change of the navigation mode or of the cutout swaps a system overlay, which Android answers by relaunching every
+    // activity (a resource-paths change cannot be declared as handled): the page is a new one, on the cached catalog.
+    async function reconnect() {
+      await dev.sleep(2500);
+      if ((await page.eval('1').catch(() => 0)) === 1 && (await page.eval("document.readyState === 'complete'").catch(() => false))) return;
+      page.close();
+      page = await dev.page({ timeoutMs: 30000 });
+      await mock.waitForCatalog(page, { min: 3000, timeoutMs: 60000 });
+      await dev.sleep(1500);
+    }
 
     async function settle(ms = 1800) {
       await dev.sleep(ms);
@@ -238,7 +258,14 @@ module.exports = {
       for (const mode of ['threeButton', 'gesture']) {
         dev.setNavigation(mode);
         await settle(3000);
-        await states(`nav-${mode}`, 'nav', shots);
+        await reconnect();
+        await states(`nav-${mode}-portrait`, 'nav', shots);
+        // Three-button navigation moves the bar to the side in landscape, to the right (rotation 1) or the left (rotation 3).
+        for (const rotation of mode === 'threeButton' ? [1, 3] : [1]) {
+          await rotateTo(PHONE, rotation);
+          await states(`nav-${mode}-landscape${rotation}`, 'nav', shots, { mini: true });
+        }
+        await rotateTo(PHONE, 0);
       }
       sheet('nav', shots);
     }
@@ -248,12 +275,14 @@ module.exports = {
       const shots = [];
       for (const kind of ['corner', 'double', 'tall']) {
         dev.setCutout(kind);
+        await reconnect();
         for (const [rotation, tag] of [[0, 'portrait'], [1, 'landscape']]) {
           await rotateTo(PHONE, rotation);
           await states(`cutout-${kind}-${tag}`, 'cutouts', shots, { mini: rotation === 0 });
         }
       }
       dev.setCutout(null);
+      await reconnect();
       await rotateTo(PHONE, 0);
       sheet('cutouts', shots);
     }
