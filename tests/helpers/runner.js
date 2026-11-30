@@ -72,41 +72,45 @@ async function main({ name, dir, argv = process.argv.slice(2), timeout = 180000 
   console.log(`${name}: ${files.length} file(s)  profile=${process.env.SL_PROFILE || 'all'}  size=${process.env.SL_SIZE || 'small'}  root=${process.env.SL_ROOT || 'this checkout'}`);
 
   const rows = new Map(files.map((f) => [f, { pass: 0, fail: 0, skip: 0, todo: 0, ms: 0, failures: [], output: [] }]));
-  const rowFor = (file) => rows.get(file) || rows.get(path.resolve(file)) || { pass: 0, fail: 0, skip: 0, todo: 0, ms: 0, failures: [], output: [] };
-  const stream = run({
-    files,
-    concurrency: 1,
-    timeout: Number(args.timeout) || timeout,
-    testNamePatterns: args.grep ? [new RegExp(args.grep, 'i')] : undefined
-  });
-
   let dots = 0;
   const mark = (c) => { process.stdout.write(c); if (++dots % 80 === 0) process.stdout.write('\n'); };
 
-  stream.on('test:pass', (e) => {
-    const row = rowFor(e.file);
-    const suite = e.details && e.details.type === 'suite';
-    if (e.nesting === 0) row.ms += (e.details && e.details.duration_ms) || 0;
-    if (suite) return;
-    if (e.skip) { row.skip++; mark('s'); }
-    else if (e.todo) { row.todo++; mark('t'); }
-    else { row.pass++; mark('.'); }
-    if (args.verbose) console.log(`\n  ok   ${secs((e.details && e.details.duration_ms) || 0).padStart(7)}  ${e.name}`);
+  // One run() per file: node:test attributes a test to the file that *called* test(), which for helpers like
+  // suite() is not the test file, so the file is known from the loop rather than from the events.
+  const runFile = (file) => new Promise((resolve) => {
+    const row = rows.get(file);
+    const stream = run({
+      files: [file],
+      concurrency: 1,
+      timeout: Number(args.timeout) || timeout,
+      testNamePatterns: args.grep ? [new RegExp(args.grep, 'i')] : undefined
+    });
+    stream.on('test:pass', (e) => {
+      const isSuite = e.details && e.details.type === 'suite';
+      if (e.nesting === 0) row.ms += (e.details && e.details.duration_ms) || 0;
+      if (isSuite) return;
+      if (e.skip) { row.skip++; mark('s'); }
+      else if (e.todo) { row.todo++; mark('t'); }
+      else { row.pass++; mark('.'); }
+      if (args.verbose) console.log(`\n  ok   ${secs((e.details && e.details.duration_ms) || 0).padStart(7)}  ${e.name}`);
+    });
+    stream.on('test:fail', (e) => {
+      const isSuite = e.details && e.details.type === 'suite';
+      if (e.nesting === 0) row.ms += (e.details && e.details.duration_ms) || 0;
+      if (e.todo) { row.todo++; mark('t'); return; }
+      if (isSuite && e.details.error && /subtests? failed/i.test(String(e.details.error.message || ''))) return; // already counted per test
+      row.fail++;
+      row.failures.push({ name: e.name, error: e.details && e.details.error });
+      mark('F');
+      if (args.verbose) console.log(`\n  FAIL ${secs((e.details && e.details.duration_ms) || 0).padStart(7)}  ${e.name}`);
+    });
+    stream.on('test:stdout', (e) => row.output.push(e.message));
+    stream.on('test:stderr', (e) => row.output.push(e.message));
+    stream.on('end', resolve);
+    stream.on('close', resolve);
+    stream.resume?.();
   });
-  stream.on('test:fail', (e) => {
-    const row = rowFor(e.file);
-    const suite = e.details && e.details.type === 'suite';
-    if (e.todo) { row.todo++; mark('t'); return; }
-    if (suite && e.details.error && /subtests failed/i.test(String(e.details.error.message || ''))) return; // already counted per test
-    row.fail++;
-    row.failures.push({ name: e.name, error: e.details && e.details.error });
-    mark('F');
-    if (args.verbose) console.log(`\n  FAIL ${secs((e.details && e.details.duration_ms) || 0).padStart(7)}  ${e.name}`);
-  });
-  stream.on('test:stdout', (e) => rowFor(e.file).output.push(e.message));
-  stream.on('test:stderr', (e) => rowFor(e.file).output.push(e.message));
-
-  await new Promise((resolve) => { stream.on('end', resolve); stream.on('close', resolve); stream.resume?.(); });
+  for (const file of files) await runFile(file);
   process.stdout.write('\n\n');
 
   const total = { pass: 0, fail: 0, skip: 0, todo: 0 };

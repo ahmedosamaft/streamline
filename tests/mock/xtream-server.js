@@ -60,6 +60,7 @@ function createMockServer(options = {}) {
     imageCache: options.imageCache !== false,
     cacheLists: Boolean(options.cacheLists), // generate each big list once (steadier timings for perf runs)
     liveMode: options.liveMode || 'fixture', // 'fixture' | 'fail'
+    m3uContentType: options.m3uContentType || 'application/octet-stream', // what get.php sends; panels differ, some say audio/x-mpegurl
     outputFormats: options.outputFormats || ['m3u8', 'ts']
   };
   const stats = freshStats();
@@ -354,7 +355,7 @@ function createMockServer(options = {}) {
     const line = (name, logo, group, url) => `#EXTINF:-1 tvg-id="" tvg-name="${name.replace(/"/g, "'")}" tvg-logo="${logo || ''}" group-title="${group}",${name.replace(/[\r\n]+/g, ' ')}\n${url}\n`;
     return {
       status: 200,
-      type: 'audio/x-mpegurl; charset=utf-8',
+      type: config.m3uContentType,
       async produce(write) {
         const ctx = { base };
         await write('#EXTM3U\n');

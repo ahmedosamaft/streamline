@@ -136,6 +136,7 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
     throw err;
   }
   const info = await (await fetch(`${mockUrl}/__mock/info`)).json();
+  const defaultConfig = { ...mock.config };
   let stopped = false;
   return {
     mock,
@@ -153,6 +154,12 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
     stats: () => ({ ...mock.stats, log: mock.stats.log.slice() }),
     resetStats: async () => { await fetch(`${mockUrl}/__mock/stats`, { method: 'POST' }); },
     setConfig: (patch) => Object.assign(mock.config, patch),
+    /** Back to a healthy provider: no faults, fresh counters, default config. */
+    async resetMock() {
+      mock.faults.reset();
+      Object.assign(mock.config, defaultConfig);
+      await fetch(`${mockUrl}/__mock/stats`, { method: 'POST' });
+    },
     async stop() {
       if (stopped) return;
       stopped = true;
