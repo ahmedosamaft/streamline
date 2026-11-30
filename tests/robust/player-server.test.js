@@ -5,7 +5,7 @@
  * Spawns the real server on ephemeral ports. */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
@@ -25,9 +25,10 @@ let upstreamBase;
 const spare = new Set(); // servers started by single tests; the after hook stops what a failing test left behind
 const upstreamLog = { closed: [], uas: [], ranges: [], paths: [] };
 
-function startServer(env = {}) {
+/** Starts server.js with `env` on top of the test defaults and `args` as its command line; resolves once the whole banner is out. */
+function startServer(env = {}, args = []) {
   return new Promise((resolve, reject) => {
-    const proc = spawn(process.execPath, [SERVER_JS], {
+    const proc = spawn(process.execPath, [SERVER_JS, ...args], {
       cwd: ROOT,
       // The mock providers of these tests live on 127.0.0.1, which the proxy refuses unless told otherwise (PROXY_ALLOW_LOOPBACK).
       env: { ...process.env, PORT: '0', HOST: '127.0.0.1', PROXY_TIMEOUT_MS: '1500', PROXY_MAX_BYTES: String(CAP_BYTES), PROXY_ALLOW_LOOPBACK: '1', PROXY_ALLOW_CROSS_SITE: '', PROXY_ALLOWED_HOSTS: '', ...env },
@@ -38,9 +39,9 @@ function startServer(env = {}) {
     proc.stdout.on('data', chunk => {
       out += chunk;
       const m = /Local:\s+http:\/\/localhost:(\d+)/.exec(out);
-      if (m) {
+      if (m && /Extra Host names:/.test(out)) {
         clearTimeout(timer);
-        resolve({ proc, port: Number(m[1]) });
+        resolve({ proc, port: Number(m[1]), banner: out });
       }
     });
     proc.stderr.on('data', chunk => { out += chunk; });
@@ -566,11 +567,11 @@ const LAN = (() => {
   return null;
 })();
 
-async function withServer(env, run) {
-  const started = await startServer(env);
+async function withServer(env, run, args = []) {
+  const started = await startServer(env, args);
   spare.add(started.proc);
   try {
-    return await run(started.port);
+    return await run(started.port, started.banner);
   } finally {
     started.proc.kill();
     spare.delete(started.proc);
@@ -864,6 +865,177 @@ test('PROXY_ALLOW_CROSS_SITE=1 accepts cross-site callers and sends CORS * again
     assert.match(pre.headers['access-control-allow-methods'], /GET/);
     assert.equal((await request(target, { port, headers: { Host: 'evil.example' } })).status, 403, 'a foreign Host name is still refused');
   });
+});
+
+/* ---------- command-line flags: the same settings as the environment variables, without $env: syntax ---------- */
+
+const { readSettings, securityLines } = server;
+
+test('readSettings: defaults, environment variables, and flags that win over them in both directions', () => {
+  const defaults = readSettings({}, []);
+  assert.deepEqual([defaults.port, defaults.host, defaults.allowLoopback, defaults.allowCrossSite, [...defaults.allowedHosts], defaults.errors, defaults.help], [8787, '0.0.0.0', false, false, [], [], false]);
+
+  const env = readSettings({ PORT: '9000', HOST: '127.0.0.1', PROXY_ALLOW_LOOPBACK: '1', PROXY_ALLOW_CROSS_SITE: 'true', PROXY_ALLOWED_HOSTS: 'A.example, b.example' });
+  assert.deepEqual([env.port, env.host, env.allowLoopback, env.allowCrossSite, [...env.allowedHosts]], [9000, '127.0.0.1', true, true, ['a.example', 'b.example']]);
+  assert.deepEqual(env.from, { allowLoopback: 'PROXY_ALLOW_LOOPBACK', allowCrossSite: 'PROXY_ALLOW_CROSS_SITE', allowedHosts: 'PROXY_ALLOWED_HOSTS' });
+  assert.equal(readSettings({ PORT: 'abc' }).port, 8787, 'an unusable PORT keeps the classic port (the variable has always been forgiving)');
+  assert.equal(readSettings({ PORT: '0' }).port, 0);
+
+  const flags = readSettings({}, ['--allow-loopback', '--allow-cross-site', '--allowed-hosts=nas.example.com,pc.example.com', '--port=8799', '--host=127.0.0.1']);
+  assert.deepEqual([flags.port, flags.host, flags.allowLoopback, flags.allowCrossSite, [...flags.allowedHosts], flags.errors], [8799, '127.0.0.1', true, true, ['nas.example.com', 'pc.example.com'], []]);
+
+  const over = readSettings({ PROXY_ALLOW_CROSS_SITE: '1', PROXY_ALLOW_LOOPBACK: '', PORT: '8000', PROXY_ALLOWED_HOSTS: 'old.example' }, ['--allow-cross-site=false', '--allow-loopback', '--port=0', '--allowed-hosts=new.example']);
+  assert.deepEqual([over.allowCrossSite, over.allowLoopback, over.port, [...over.allowedHosts]], [false, true, 0, ['new.example']]);
+  assert.deepEqual(over.from, { allowCrossSite: '--allow-cross-site=false', allowLoopback: '--allow-loopback', allowedHosts: '--allowed-hosts' });
+});
+
+test('readSettings: every spelling a Windows shell produces', () => {
+  const parse = (...argv) => readSettings({}, argv);
+  assert.deepEqual([...parse('--allowed-hosts=a.example,b.example').allowedHosts], ['a.example', 'b.example']);
+  assert.deepEqual([...parse('--allowed-hosts', 'a.example', 'b.example').allowedHosts], ['a.example', 'b.example'], 'PowerShell hands "a,b" over as two arguments');
+  const split = parse('--allowed-hosts=a.example', 'b.example', '--allow-loopback');
+  assert.deepEqual([[...split.allowedHosts], split.allowLoopback], [['a.example', 'b.example'], true], 'the next flag ends the list');
+  assert.deepEqual([...parse('--allowed-hosts=').allowedHosts], [], 'an empty list clears it');
+  assert.equal(parse('--port', '8799').port, 8799);
+  assert.equal(parse('--host', '127.0.0.1').host, '127.0.0.1');
+  assert.equal(parse('--ALLOW-LOOPBACK').allowLoopback, true, 'flag names ignore the case');
+  for (const on of ['--allow-loopback', '--allow-loopback=1', '--allow-loopback=true', '--allow-loopback=YES', '--allow-loopback=on']) assert.equal(parse(on).allowLoopback, true, on);
+  for (const off of ['--allow-loopback=0', '--allow-loopback=false', '--allow-loopback=no', '--allow-loopback=off']) assert.equal(readSettings({ PROXY_ALLOW_LOOPBACK: '1' }, [off]).allowLoopback, false, off);
+  assert.deepEqual([parse('--help').help, parse('-h').help, parse().help], [true, true, false]);
+});
+
+test('readSettings: a wrong command line is reported, with a hint for a typo', () => {
+  const errors = (...argv) => readSettings({}, argv).errors;
+  assert.match(errors('--allow-crosssite')[0], /Unknown option --allow-crosssite \(did you mean --allow-cross-site\?\)/);
+  assert.match(errors('--allow-loopbak')[0], /did you mean --allow-loopback\?/);
+  assert.match(errors('--completely-different')[0], /^Unknown option --completely-different$/);
+  assert.match(errors('stray')[0], /Unexpected argument "stray"/);
+  for (const bad of [['--port=99999'], ['--port=abc'], ['--port'], ['--port=-1']]) assert.match(errors(...bad)[0], /port number/, bad.join(' '));
+  assert.match(errors('--allow-loopback=maybe')[0], /use true or false/);
+  assert.match(errors('--allowed-hosts')[0], /needs a list/);
+  assert.match(errors('--host=')[0], /needs an address/);
+  assert.deepEqual(errors('--allow-loopback', '--allow-cross-site', '--port=0'), []);
+  assert.equal(errors('--a', '--b', 'c').length, 3, 'every problem is listed, not just the first');
+});
+
+test('securityLines: one line per setting, saying what is on and what turned it on', () => {
+  const lines = (env, argv) => securityLines(readSettings(env, argv));
+  const defaults = lines({}, []);
+  assert.equal(defaults.length, 3);
+  assert.match(defaults[0], /^Loopback targets:\s+refused \(default\)/);
+  assert.match(defaults[1], /^Cross-site callers:\s+refused \(default\).*--allow-cross-site/);
+  assert.match(defaults[2], /^Extra Host names:\s+none \(default\)/);
+  const flagged = lines({}, ['--allow-loopback', '--allow-cross-site', '--allowed-hosts=nas.example.com,pc.example.com']);
+  assert.match(flagged[0], /^Loopback targets:\s+ALLOWED \(--allow-loopback\)/);
+  assert.match(flagged[1], /^Cross-site callers:\s+ALLOWED \(--allow-cross-site\)/);
+  assert.match(flagged[2], /^Extra Host names:\s+nas\.example\.com, pc\.example\.com \(--allowed-hosts\)/);
+  const mixed = lines({ PROXY_ALLOW_CROSS_SITE: '1', PROXY_ALLOW_LOOPBACK: '1' }, ['--allow-cross-site=false']);
+  assert.match(mixed[0], /ALLOWED \(PROXY_ALLOW_LOOPBACK\)/);
+  assert.match(mixed[1], /refused \(--allow-cross-site=false\)/);
+});
+
+test('node server.js --help prints the options and exits 0; a wrong command line exits 2 and starts nothing', () => {
+  const run = (...args) => spawnSync(process.execPath, [SERVER_JS, ...args], { cwd: ROOT, encoding: 'utf8', timeout: 10000, env: { ...process.env, PORT: '0', HOST: '127.0.0.1' } });
+  const help = run('--help');
+  assert.equal(help.status, 0);
+  for (const name of ['--port', '--host', '--allow-loopback', '--allow-cross-site', '--allowed-hosts']) assert.ok(help.stdout.includes(name), name);
+  const typo = run('--allow-crosssite');
+  assert.equal(typo.status, 2);
+  assert.match(typo.stderr, /did you mean --allow-cross-site\?/);
+  assert.match(typo.stderr, /--help/);
+  assert.equal(typo.stdout, '', 'nothing was started');
+  assert.equal(run('--port=99999').status, 2);
+  assert.equal(run('stray').status, 2);
+});
+
+test('the start-up banner names the security mode, one line per setting, next to the lines the harness reads', async () => {
+  const modeLines = banner => banner.split(/\r?\n/).filter(line => /^\s+(Loopback targets|Cross-site callers|Extra Host names):/.test(line));
+  await withServer({ PROXY_ALLOW_LOOPBACK: '' }, async (_port, banner) => {
+    assert.match(banner, /Local:\s+http:\/\/localhost:\d+/);
+    const [loopback, crossSite, hosts] = modeLines(banner);
+    assert.match(loopback, /refused \(default\)/);
+    assert.match(crossSite, /refused \(default\)/);
+    assert.match(hosts, /none \(default\)/);
+  });
+  await withServer({ PROXY_ALLOW_LOOPBACK: '' }, async (_port, banner) => {
+    const [loopback, crossSite, hosts] = modeLines(banner);
+    assert.match(loopback, /ALLOWED \(--allow-loopback\)/);
+    assert.match(crossSite, /ALLOWED \(--allow-cross-site\)/);
+    assert.match(hosts, /nas\.example\.com \(--allowed-hosts\)/);
+  }, ['--allow-loopback', '--allow-cross-site', '--allowed-hosts=nas.example.com']);
+  await withServer({ PROXY_ALLOW_LOOPBACK: '1', PROXY_ALLOW_CROSS_SITE: '1' }, async (_port, banner) => {
+    const [loopback, crossSite] = modeLines(banner);
+    assert.match(loopback, /ALLOWED \(PROXY_ALLOW_LOOPBACK\)/);
+    assert.match(crossSite, /refused \(--allow-cross-site=false\)/);
+  }, ['--allow-cross-site=false']);
+});
+
+test('--port and --host win over PORT and HOST', async () => {
+  const taken = await new Promise(resolve => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+  await withServer({ PORT: String(taken), HOST: '0.0.0.0' }, async port => {
+    assert.notEqual(port, taken, 'the flag chose the port, not the variable');
+    if (LAN) {
+      const reachable = await new Promise(resolve => { const sock = net.connect(port, LAN); sock.setTimeout(700, () => { sock.destroy(); resolve(false); }); sock.on('connect', () => { sock.destroy(); resolve(true); }); sock.on('error', () => resolve(false)); });
+      assert.equal(reachable, false, '--host=127.0.0.1 keeps the server off the LAN address');
+    }
+    assert.equal((await request('/ping', { port })).body.toString(), 'ok');
+  }, ['--port=0', '--host=127.0.0.1']);
+});
+
+test('--allow-loopback does what PROXY_ALLOW_LOOPBACK=1 does, and --allow-loopback=false undoes the variable', async () => {
+  const target = proxyPath(`${upstreamBase}/flag-loopback`);
+  await withServer({ PROXY_ALLOW_LOOPBACK: '' }, async port => assert.equal((await request(target, { port })).status, 200), ['--allow-loopback']);
+  await withServer({ PROXY_ALLOW_LOOPBACK: '1' }, async port => {
+    const res = await request(target, { port });
+    assert.equal(res.status, 403);
+    assert.match(res.body.toString(), /--allow-loopback/);
+  }, ['--allow-loopback=false']);
+});
+
+test('--allow-cross-site is the TV Companion Proxy: a cross-site Origin: null page reaches /proxy, gets CORS headers, and ua= still spoofs the User-Agent', async () => {
+  await withServer({}, async port => {
+    const page = { Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors' };
+    const answer = await request(proxyPath(`${upstreamBase}/companion-flag`, '&ua=IPTVSmartersPlayer'), { port, headers: page });
+    assert.equal(answer.status, 200);
+    assert.equal(answer.body.toString(), 'ok:/companion-flag');
+    assert.equal(answer.headers['access-control-allow-origin'], '*');
+    assert.match(answer.headers['access-control-expose-headers'], /Content-Range/);
+    assert.equal(upstreamLog.uas.at(-1), 'IPTVSmartersPlayer');
+
+    const media = await request(proxyPath(`${upstreamBase}/media.mp4`, '&ua=Spoofed%2F1.0'), { port, headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors', Range: 'bytes=0-99' } });
+    assert.equal(media.status, 206, 'a <video> request from file:// (no Origin, Sec-Fetch-Site: cross-site) is served');
+    assert.equal(media.headers['content-range'], 'bytes 0-99/1000');
+    assert.equal(upstreamLog.uas.at(-1), 'Spoofed/1.0');
+
+    const preflight = await request('/proxy', { port, method: 'OPTIONS', headers: { Origin: 'null', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'range' } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers['access-control-allow-origin'], '*');
+    assert.equal(preflight.headers['access-control-allow-headers'], '*');
+    assert.equal((await request(proxyPath(`${upstreamBase}/x`), { port, headers: { ...page, Host: 'evil.example' } })).status, 403, 'a foreign Host name is still refused');
+  }, ['--allow-cross-site']);
+});
+
+test('a flag turns --allow-cross-site off even when the variable turns it on', async () => {
+  await withServer({ PROXY_ALLOW_CROSS_SITE: '1' }, async port => {
+    const res = await request(proxyPath(`${upstreamBase}/off`), { port, headers: { Origin: 'null', 'Sec-Fetch-Site': 'cross-site' } });
+    assert.equal(res.status, 403);
+    assert.match(res.body.toString(), /--allow-cross-site/);
+    assert.equal(res.headers['access-control-allow-origin'], undefined);
+  }, ['--allow-cross-site=false']);
+});
+
+test('--allowed-hosts takes a comma list, PowerShell\'s split form, and replaces the variable', async () => {
+  const target = proxyPath(`${upstreamBase}/hosts-flag`);
+  const status = (port, host) => request(target, { port, headers: { Host: host } }).then(res => res.status);
+  await withServer({}, async port => {
+    assert.deepEqual([await status(port, 'media.example.com'), await status(port, 'Other.Example.org:8787'), await status(port, 'evil.example')], [200, 200, 403]);
+  }, ['--allowed-hosts=media.example.com,other.example.org']);
+  await withServer({}, async port => {
+    assert.deepEqual([await status(port, 'media.example.com'), await status(port, 'other.example.org'), await status(port, 'evil.example')], [200, 200, 403]);
+  }, ['--allowed-hosts', 'media.example.com', 'other.example.org']);
+  await withServer({ PROXY_ALLOWED_HOSTS: 'old.example.com' }, async port => {
+    assert.deepEqual([await status(port, 'new.example.com'), await status(port, 'old.example.com')], [200, 403], 'the flag replaces the variable');
+  }, ['--allowed-hosts=new.example.com']);
 });
 
 test('server is still healthy after the whole barrage', async () => {

@@ -282,9 +282,7 @@ suite('tv-navigation', { profiles: ['tv'] }, ({ t }) => {
     assert.equal(after.item, before.item, 'on the same card');
   });
 
-  t('a re-render behind the exit prompt does not strand the focus when the prompt closes', {
-    test: { todo: 'js/app.js DialogManager afterClose: when the element that had the focus before the dialog is gone (a render ran behind it, e.g. the background catalog refresh), nothing takes the focus, so the ring stays on the hidden button of the closed dialog' }
-  }, async (app) => {
+  t('a re-render behind the exit prompt does not strand the focus when the prompt closes', async (app) => {
     await app.press('Back');
     await app.page.waitForSelector('#tvExitDlg[open]');
     await app.evaluate(() => render());
@@ -295,9 +293,7 @@ suite('tv-navigation', { profiles: ['tv'] }, ({ t }) => {
     assert.ok(f && f.count === 1 && f.visible, `the focus ring should be on something visible: ${JSON.stringify(f)}`);
   });
 
-  t('colour keys do not act on the page behind a dialog', {
-    test: { todo: 'js/app.js keydown: the colour-key handler runs before the modal-dialog check, so Blue cycles the section and moves the focus out of the exit prompt (Green/Yellow open more dialogs on top, Red toggles a favourite behind it)' }
-  }, async (app) => {
+  t('colour keys do not act on the page behind a dialog', async (app) => {
     const section = await app.activeSection();
     await app.press('Back');
     await app.page.waitForSelector('#tvExitDlg[open]');
