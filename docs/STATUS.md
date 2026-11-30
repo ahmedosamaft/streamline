@@ -2,7 +2,7 @@
 
 A living page: where the project stands, how that is verified, what is still open (in priority order) and how to pick the work up again. Update it in the same commit as the change that moves an item (move it from "open" to "done", change a count, add a branch). Written at the end of the overnight quality sprint (30 November 2026 by the host's clock); `master` was `c69e59a` with every sprint branch merged, version **1.2.0**. Entry point for agents: [AGENTS.md](../AGENTS.md).
 
-**In one paragraph.** The shared web app, the Electron app and the Android app are in good shape and heavily tested against a synthetic provider; the LG TV app has never been run on the real TV since the sprint. The data layer, design system, player and server hardening, Android native hardening and the whole test harness are merged. What is left is mostly measured, not guessed: the TV boot and search-burst performance gates are still behind the pre-sprint baseline, two unmerged prototypes (`wip/perf-js`, `wip/perf-css`) would close most of the gap, and a few release chores (the prefilled provider defaults, a signing key, the first remote CI run) are not done.
+**In one paragraph.** The shared web app, the Electron app and the Android app are in good shape and heavily tested against a synthetic provider; the LG TV app has never been run on the real TV since the sprint. The data layer, design system, player and server hardening, Android native hardening and the whole test harness are merged. What is left is mostly measured, not guessed: the performance gates are met in the last series on the TV profile and on mobile except one mobile cell at its limit (mobile cold ready, +0 %, inside the noise), but that series ran on a shared, busy host, so the quiet-host run is still to be recorded; the `perf-css` prototype (`wip/perf-css`) is not merged; and a few release chores (the prefilled provider defaults, a signing key, the first remote CI run) are not done.
 
 ## What is done, by area
 
@@ -11,20 +11,20 @@ A living page: where the project stands, how that is verified, what is still ope
 | Data layer (`js/core/*`, 11 modules) | extracted from `app.js`, unit-tested with golden masters of the old code: typed, never-throwing storage with quota eviction and a retired-keys registry; indexed search with Arabic folding and typo tolerance; refresh policy (`Core.Refresh`: source check, 4 h staleness, 10-minute back-off per section, partial refreshes, `catalog:refresh-failed`; a saved M3U catalog is never refreshed in the background); provider `added` times for the NEW badge; memory governor (`memory:low`); one shared credential redactor | [ARCHITECTURE.md](ARCHITECTURE.md) sections 3, 4 and 6 |
 | Design system | tokens and six themes with original names and a migration of the old keys, `UI` kit, generated poster fallbacks, `fx-lite` rendering profile with the "Visual effects" setting, static TV focus ring, `::backdrop` variables that work on Chromium 120, WCAG contrast tests per theme, new brand assets and Android icons | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) |
 | Player and network | play generations, the start/stall supervisor, lazy hls.js/mpegts.js, abortable network layer, the safety net (boot guard card, offline banner), TV Companion Proxy flow with address and subtitle-look validation, Electron request limits and crash recovery, hardened `server.js` (static allow-list, SSRF rules, CLI flags) | [ARCHITECTURE.md](ARCHITECTURE.md) sections 7, 9 and 11 |
-| TV and mobile behaviour | dialogs hand the focus back to something visible and own the remote while open (`settleTvFocus`), mobile Back order (expanded player minimizes before the series page; the docked bar closes last), the mini player stays docked when the phone rotates, search debounce 140 ms | [ARCHITECTURE.md](ARCHITECTURE.md) sections 5 and 8 |
+| TV and mobile behaviour | dialogs hand the focus back to something visible and own the remote while open (`settleTvFocus`), mobile Back order (expanded player minimizes before the series page; the docked bar closes last), the mini player stays docked when the phone rotates, search typing paced 140 to 450 ms | [ARCHITECTURE.md](ARCHITECTURE.md) sections 5 and 8 |
 | Android | launch splash and page-colour backdrop, WebView renderer recovery with a loop guard (the 4th loss within 60 s ends the app), native memory events, backups off, R8 release build, startup marks, 14 on-device scenarios | [ANDROID.md](ANDROID.md) |
 | Tests | mock Xtream provider with fault injection, one harness for mobile/TV/desktop profiles, unit, e2e, robust and perf suites, the forensics tools, golden D-pad traces, packaging test, CI workflow | [TESTING.md](TESTING.md) |
-| Performance | search p50 about 1,000 to 150 ms, lazy libraries, skip-identical list writes, static TV ring, lazy library maps, cheaper search warm-up; gates and roadmap defined | [PERFORMANCE.md](PERFORMANCE.md) |
+| Performance | search p50 about 1,000 to 150 ms, lazy libraries, skip-identical list writes, progressive first paint of long lists (`js/list-chunks.js`), paced search typing, the playing row marked in place, idle hero backdrop, static TV ring, lazy library maps, cheaper search warm-up; gates and roadmap defined | [PERFORMANCE.md](PERFORMANCE.md) |
 | Docs | this set: `AGENTS.md`, `.github/` instructions and prompts, `docs/*`, README | [AGENTS.md](../AGENTS.md) |
 
 ## How it is verified
 
 | Suite | Evidence | Gap |
 |---|---|---|
-| unit (`npm.cmd test`, 26 files) | 580 pass and 1 documented todo at `c69e59a` (`native-bridge.test.js`: `App.exitApp` and `addListener` rejections are not wrapped yet) | none |
-| e2e (`npm.cmd run test:e2e`, 26 files, three profiles) | **full run on the merged master `c69e59a`: 546 pass, 0 fail, 0 todo (766 s)**; every known-bug todo has been fixed | none |
-| robust (`npm.cmd run test:robust`, 15 files) | the last full run on record (earlier tree state): 318 pass, 13 fail, 27 documented todo; `catalog` and `player-electron` were re-run green afterwards | one `leaks` case failed in that run and has no re-run on record; **record a full run** |
-| perf (`npm.cmd run test:perf`) and forensics | TV 6x and mobile 4x series of the merged tree against the baseline, and the effect of each shipped fix ([PERFORMANCE.md](PERFORMANCE.md#results)) | not re-measured on a quiet host since the last fixes; no standard-cell series of the final master |
+| unit (`npm.cmd test`, 27 files) | 600 pass and 1 documented todo on `r2/perf-js` (`1f60b97`; 580 at `c69e59a`: `native-bridge.test.js`: `App.exitApp` and `addListener` rejections are not wrapped yet) | none |
+| e2e (`npm.cmd run test:e2e`, 27 files, three profiles) | **full run on `r2/perf-js` (`1f60b97`): 596 pass, 0 fail, 0 todo (826 s)**; earlier, on the merged master `c69e59a`: 546 pass, 0 fail (766 s); every known-bug todo has been fixed | none |
+| robust (`npm.cmd run test:robust`, 15 files) | the last full run on record (earlier tree state): 318 pass, 13 fail, 27 documented todo; `catalog` and `player-electron` were re-run green afterwards. On `r2/perf-js` (`1f60b97`) `zapping` (9), `throttle` (7) and `leaks` pass; `monkey` passes on mobile and desktop and **fails on the TV profile with the default seed 1789 at step 424 ("the focus ring is on an element nobody can see: div.ch.card"), identically on the tree before `r2/perf-js`** (a pre-existing bug; replay: `node tests\robust\run.js --file monkey --profile tv`, the trail is `tests\reports\monkey-tv-1789.log`) | one `leaks` case failed in the earlier full run and has no re-run on record there; the TV monkey failure is open; **record a full run** |
+| perf (`npm.cmd run test:perf`) and forensics | TV 6x, mobile 4x and huge-catalog series of `r2/perf-js` against the baseline, and the effect of each shipped fix ([PERFORMANCE.md](PERFORMANCE.md#results)) | taken on a shared, busy host (3 to 10 reps, interleaved): not yet re-measured on a quiet host; no standard-cell series of the final master |
 | Android (`node tests\android\run.js <scenario>`) | 14 scenarios on the emulator, run per scenario during the sprint | `crash` sections G and K are known flaky under host load; memory numbers need a quiet-host re-baseline; no physical-phone run is on record |
 | CI | `.github/workflows/ci.yml` exists and its commands were run locally | **never run on GitHub** (see below) |
 | real LG TV (webOS 25) | the `.ipk` builds and its content is checked by `package-tv`; the merged-master build (372,562 B, `ares-package`, minified) was **installed on the TV on 2026-11-30 (`ares-install -d tv`, Success) but not launched or tested yet** | first launch and a remote-control pass on the real TV (see below) |
@@ -35,12 +35,11 @@ For the current list of known-bug tests (marked `{ todo }`, they must fail until
 
 ### 1. Performance gates on the TV (and mobile)
 
-Four TV gates are behind the pre-sprint baseline and the mobile ones were last measured behind it: cold ready, cold first cards, warm ready and the 5-key search burst. The table with the numbers and the status of every gate is [PERFORMANCE.md](PERFORMANCE.md#gates); the ordered roadmap is [PERFORMANCE.md](PERFORMANCE.md#roadmap-what-to-do-next-in-the-order-of-its-payoff).
+All TV gates and every mobile gate but one are met in the last series (`r2/perf-js`, interleaved against a `6afc7bf` export, TV 6x, mobile 4x and the huge catalog); the table with the numbers and the status of every gate is [PERFORMANCE.md](PERFORMANCE.md#gates). Mobile cold ready is at its limit (977 against 975 ms, paired median +53 ms, inside the noise) and the cold first cards on the TV have a thin margin (-4 %). The series ran on a shared and busy host.
 
-1. Re-measure first: an interleaved series against a `6afc7bf` export on a quiet host (commands below). The skip-identical change and the static ring were measured after the table of results; boot numbers were inconclusive.
-2. Wire the progressive first paint (`wip/perf-js`, the 6-step resume plan is in PERFORMANCE.md and in the commit body of `6350b7d`): expected tab -216 ms on the TV (-141 ms on mobile), cold first cards -326 ms with the CSS prototype.
-3. Verify and finish `wip/perf-css` (`1411566`, an UNVERIFIED prototype: content-visibility on cards, posters without an `opacity:0` start, a batched image handler). It needs e2e and robust runs, D-pad checks with the padded cards, screenshots for visual parity and a joint measurement with step 2.
-4. Search: adaptive debounce and cheaper results (-1.2 to -1.8 s per burst), then the movie-start in-place update and one forced-layout read per D-pad move.
+1. Record the gate series on a quiet host (commands below) and update the tables of [PERFORMANCE.md](PERFORMANCE.md#gates); a 3-rep series taken in a quiet window before the hero commit read mobile cold ready +23 % (baseline 772 ms in every rep), so that cell is the one that can flip. If it does, the levers are the hero backdrop (skip it on phones: about -70 ms) and the first-paint head sizes (`LIST_HEAD`).
+2. Verify and finish `wip/perf-css` (`1411566`, an UNVERIFIED prototype: content-visibility on cards, posters without an `opacity:0` start, a batched image handler). It needs e2e and robust runs, D-pad checks with the padded cards, screenshots for visual parity and a joint measurement with the progressive paint (the two overlap on tab and chip).
+3. Look at the real TV: the idle tail of a long list (`LIST_HEAD.fill`, the 12 ms chunk budget) and "Down at the last written card" feel are tuned on a throttled desktop Chrome, not on the panel.
 
 ### 2. The merged build is installed on the LG TV but has not been run yet
 
@@ -71,6 +70,7 @@ While a dialog is open the remote's colour, transport and channel keys do nothin
 ### 7. Smaller things
 
 - Record a full robust run on the merged master (the full e2e run is recorded in the table above).
+- The TV monkey (`node tests\robust\run.js --file monkey --profile tv`, seed 1789) ends at step 424 with the focus ring on a card that is not on screen; it fails the same way on the tree before `r2/perf-js`, so it is not from the progressive lists. Replay it, find which key sequence (the trail ends `Red`, `Back`, `Up`) leaves the ring on an invisible card, and fix it with `player-tvnav` and `tv-navigation` green.
 - `native-bridge.js`: wrap `App.exitApp` and the `addListener` registration in `attempt()` (the unit todo).
 - A standard-cell `tests/perf/run.js --images raster` series of the final master, and the Android device numbers, for the results tables.
 - `README.md` was brought up to date at the end of the sprint; re-check it when a command or a setting changes.
@@ -89,7 +89,7 @@ All sprint branches are merged into `master`; the worktrees under `E:\sl-wt` are
 | `sprint/android` | `E:\sl-wt\android` | `7bdb91a` | merged (native hardening, device scenarios) |
 | `sprint/tests` | `E:\sl-wt\tests` | `e24325e` | merged (harness, suites, forensics); holds `tests/reports/` |
 | `sprint/docs` | `E:\sl-wt\docs` | see `git log` | documentation only (`AGENTS.md`, `README.md`, `.github/`, `docs/`); merge it into `master` |
-| `wip/perf-js` | none | `6350b7d` | **not merged**: `js/list-chunks.js` and its 11 unit tests, nothing loads it |
+| `wip/perf-js` | none | `6350b7d` | merged into `r2/perf-js` (`dbb4009`), where the progressive first paint, the paced search, the in-place playing mark and the idle hero backdrop were built on it; `r2/perf-js` is for the coordinator to merge |
 | `wip/perf-css` | none | `1411566` | **not merged**, UNVERIFIED prototype |
 
 ## Resume commands (Windows PowerShell)
@@ -109,9 +109,9 @@ tar -xf tests\.cache\sl-baseline.tar -C tests\.cache\sl-baseline
 node tests\perf\forensics\series.js --roots base=tests\.cache\sl-baseline,head=. --prefix gate --reps 4 --profile tv --cpu 6 --images raster
 node tests\perf\forensics\report.js --base gate-base --head gate-head --dir tv-6x
 
-# continue the progressive first paint in its own worktree
-git worktree add E:\sl-wt\perf-js wip/perf-js
-node --test tests\unit\list-chunks.test.js             # inside that worktree
+# in-page A/B of the JS render-pipeline switches (progressive lists, in-place playing mark, search pace)
+node tests\perf\forensics\js-ab.js --root . --switch progressive --scenarios tab,chip,play --profile tv --cpu 6 --rounds 8
+node tests\perf\forensics\js-ab.js --root . --switch inplace --scenarios zap --profile tv --cpu 6 --rounds 8
 
 # Android (emulator or phone on adb; JDK 21 and ANDROID_HOME set as in BUILD-RELEASE.md)
 node tests\mock\xtream-server.js --port 9333 --size default

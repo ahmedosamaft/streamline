@@ -132,7 +132,7 @@ const VARIANTS = {
   'img-visible-no-isolation': { rewrite: injectCss('.thumb img:not(.ok){opacity:1!important}.thumb img{transition:none!important}.thumb{isolation:auto!important}') },
   'search-deb-400': { rewrite: patchApp('const SEARCH_DEBOUNCE={base:140,step:110,max:450,renderFactor:2,fastMs:300};', 'const SEARCH_DEBOUNCE={base:400,step:0,max:400,renderFactor:0,fastMs:0};') },
   // The whole list written at once (what the app did before the progressive first paint): head sizes so large that no tail is ever left.
-  'no-progressive': { rewrite: patchApp('const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40};', 'const LIST_HEAD={cards:1e9,results:1e9,rows:1e9,ahead:40};') },
+  'no-progressive': { rewrite: patchApp('const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40,fill:3,typing:1000};', 'const LIST_HEAD={cards:1e9,results:1e9,rows:1e9,ahead:40,fill:3,typing:1000};') },
   'no-thumb-mask': { rewrite: injectCss('.thumb.nop::after{display:none!important}') },
   'min-css': { rewrite: minifyCss },
   'progressive': {
