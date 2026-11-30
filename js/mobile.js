@@ -14,6 +14,11 @@
     init(){byId('mSettingsBtn')?.addEventListener('click',()=>byId('settingsBtn')?.click())}
   };
 
+  /** The phone's search field is narrow, so it gets a shorter hint than the desktop one. */
+  const SearchHint={
+    init(){const q=byId('q');if(q)q.placeholder='Search titles & channels'}
+  };
+
   /** YouTube-style top bar: hide on scroll down, show on scroll up (only the feed list scrolls). */
   const HidingTopBar={
     init(){
@@ -176,5 +181,5 @@
     }
   };
 
-  [SettingsEntry,HidingTopBar,SettingsPage,StatusBarTone,PlaybackSession].forEach(feature=>feature.init());
+  [SettingsEntry,SearchHint,HidingTopBar,SettingsPage,StatusBarTone,PlaybackSession].forEach(feature=>feature.init());
 })();
