@@ -87,7 +87,7 @@ function pageInstrumentation({ seed, seedRandom, flag }) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  const sl = (window.__sl = { longTasks: [], fcp: 0, lcp: 0, cls: 0, rejections: [], frames: null });
+  const sl = (window.__sl = { longTasks: [], fcp: 0, lcp: 0, cls: 0, rejections: [], frames: null, marks: {} });
   const observe = (type, onEntries) => {
     try { new PerformanceObserver((list) => onEntries(list.getEntries())).observe({ type, buffered: true }); } catch { /* unsupported */ }
   };
@@ -96,6 +96,23 @@ function pageInstrumentation({ seed, seedRandom, flag }) {
   observe('largest-contentful-paint', (entries) => entries.forEach((e) => { sl.lcp = e.startTime; }));
   observe('layout-shift', (entries) => entries.forEach((e) => { if (!e.hadRecentInput) sl.cls += e.value; }));
   window.addEventListener('unhandledrejection', (e) => sl.rejections.push(String((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+  // Registered before any app script, so it runs before the app's own capturing key handlers.
+  window.addEventListener('keydown', (e) => { sl.lastKey = e.timeStamp; }, true);
+
+  // Boot marks (ms since navigation start): first catalog cards on screen, and the whole catalog loaded.
+  const watchBoot = () => {
+    const filled = (name) => { const el = document.getElementById(`cnt-${name}`); const t = el ? el.textContent.trim() : ''; return t !== '' && t !== '0'; };
+    const check = () => {
+      const now = performance.now();
+      if (!sl.marks.firstCards && document.querySelector('#list .ch')) sl.marks.firstCards = now;
+      const loader = document.getElementById('appLoadingScreen');
+      if (!sl.marks.catalogReady && sl.marks.firstCards && !(loader && !loader.hidden) && filled('vod') && filled('series') && filled('live')) sl.marks.catalogReady = now;
+      if (sl.marks.catalogReady) observer.disconnect();
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  };
+  watchBoot();
 }
 
 async function launchBrowser({ headed = config().headed, args = [] } = {}) {
@@ -219,16 +236,25 @@ async function openApp(opts = {}) {
       }, PAGE_SEL, { timeout, polling: 100 });
     }
 
-    async function loginViaUi({ server = stack.mockUrl, user = stack.creds.username, pass = stack.creds.password } = {}) {
-      await page.waitForSelector(`${SEL.loginDialog}[open]`, { timeout: 15000 });
-      await page.evaluate(({ s, v }) => {
+    /** Sets the Xtream login fields without submitting (server / user / pass; omitted ones are left alone). */
+    async function fillLogin({ server, user, pass } = {}) {
+      const values = {};
+      if (server !== undefined) values[SEL.loginServer] = server;
+      if (user !== undefined) values[SEL.loginUser] = user;
+      if (pass !== undefined) values[SEL.loginPass] = pass;
+      await page.evaluate((v) => {
         for (const [sel, value] of Object.entries(v)) {
           const el = document.querySelector(sel);
           el.value = value;
           el.dispatchEvent(new Event('input', { bubbles: true }));
         }
-        document.querySelector(s.loginSubmit).click();
-      }, { s: PAGE_SEL, v: { [SEL.loginServer]: server, [SEL.loginUser]: user, [SEL.loginPass]: pass } });
+      }, values);
+    }
+
+    async function loginViaUi({ server = stack.mockUrl, user = stack.creds.username, pass = stack.creds.password } = {}) {
+      await page.waitForSelector(`${SEL.loginDialog}[open]`, { timeout: 15000 });
+      await fillLogin({ server, user, pass });
+      await page.evaluate((sel) => document.querySelector(sel).click(), SEL.loginSubmit);
     }
 
     async function boot({ query } = {}) {
@@ -273,6 +299,7 @@ async function openApp(opts = {}) {
       snapshot,
       waitFor,
       waitReady,
+      fillLogin,
       loginViaUi,
       evaluate: (fn, arg) => page.evaluate(fn, arg),
       sleep,
@@ -317,7 +344,14 @@ async function openApp(opts = {}) {
         if (wait) await page.waitForFunction(() => window.__slListChanged, null, { timeout, polling: 50 });
       },
       clearSearch: () => api.search(''),
-      cardTitles: () => page.$$eval(SEL.cardTitle, (els) => els.map((e) => e.textContent.trim())),
+      cardTitles: () => page.$$eval(SEL.cardTitle, (els) => els.map((e) => e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent.trim() : e.textContent.trim())),
+      /** Category chips (or season chips inside a series): [{ name, count, on }]. */
+      chips: () => page.$$eval(SEL.chip, (els) => els.map((e) => {
+        const span = e.querySelector('span');
+        return { name: e.dataset.g !== undefined ? e.dataset.g : e.dataset.sn !== undefined ? e.dataset.sn : e.textContent.trim(), count: span ? Number(span.textContent.replace(/[^\d]/g, '')) : null, on: e.classList.contains('on') };
+      })),
+      activeSection: () => page.evaluate(() => { const on = document.querySelector('#sections .sec.on'); return on ? on.dataset.sec : ''; }),
+      chip: (name) => page.locator(`${SEL.chip}[data-g="${name.replace(/"/g, '\\"')}"]`).first(),
       cardCount: () => page.locator(SEL.card).count(),
       card: (title) => page.locator(SEL.card).filter({ has: page.locator('b', { hasText: title }) }).first(),
       async waitPlaying({ minTime = 1, timeout = 30000 } = {}) {
@@ -415,6 +449,46 @@ async function openApp(opts = {}) {
       },
       network: () => ({ total: { ...net.total }, byType: JSON.parse(JSON.stringify(net.byType)) }),
       resetNetwork() { net.total = { count: 0, bytes: 0 }; for (const k of Object.keys(net.byType)) delete net.byType[k]; },
+      /** Boot marks recorded in the page, in ms since navigation start: fcp, lcp, firstCards, catalogReady. */
+      bootMarks: () => page.evaluate(() => ({ fcp: window.__sl.fcp, lcp: window.__sl.lcp, ...window.__sl.marks })),
+      /** Decoded sizes of the same-origin resources the page loaded, grouped by kind. */
+      resources: () => page.evaluate(() => {
+        const out = { scriptBytes: 0, styleBytes: 0, appScriptBytes: 0, vendorScriptBytes: 0, scripts: 0, styles: 0, requests: 0 };
+        for (const r of performance.getEntriesByType('resource')) {
+          out.requests++;
+          if (r.initiatorType === 'script' || /\.js(\?|$)/.test(r.name)) {
+            out.scripts++;
+            out.scriptBytes += r.decodedBodySize;
+            if (/\/node_modules\/|\/vendor\//.test(r.name)) out.vendorScriptBytes += r.decodedBodySize;
+            else out.appScriptBytes += r.decodedBodySize;
+          } else if (/\.css(\?|$)/.test(r.name)) {
+            out.styles++;
+            out.styleBytes += r.decodedBodySize;
+          }
+        }
+        return out;
+      }),
+      /** Resolves once the full catalog has been written to the app's IndexedDB cache (so a reload is a warm boot). */
+      async waitPersisted({ timeout = 30000 } = {}) {
+        await page.waitForFunction(async () => {
+          if (!indexedDB.databases) return true;
+          const dbs = await indexedDB.databases();
+          if (!dbs.some((d) => d.name === 'streamline_cache_db')) return false;
+          return new Promise((resolve) => {
+            const req = indexedDB.open('streamline_cache_db');
+            req.onerror = () => resolve(false);
+            req.onsuccess = () => {
+              const db = req.result;
+              try {
+                if (!db.objectStoreNames.contains('kv')) { db.close(); return resolve(false); }
+                const get = db.transaction('kv').objectStore('kv').get('catalogV3');
+                get.onsuccess = () => { db.close(); resolve(Boolean(get.result)); };
+                get.onerror = () => { db.close(); resolve(false); };
+              } catch { db.close(); resolve(false); }
+            };
+          });
+        }, null, { timeout, polling: 250 });
+      },
       /** Runs `fn` while sampling requestAnimationFrame; returns frame stats (jank = frames over 50 ms). */
       async measureFrames(fn) {
         await page.evaluate(() => {
@@ -473,6 +547,7 @@ async function openApp(opts = {}) {
       }
     };
 
+    if (opts.throttle) await api.throttle(opts.throttle);
     api.loginPath = await boot({ query: opts.query });
     return api;
   } catch (err) {
