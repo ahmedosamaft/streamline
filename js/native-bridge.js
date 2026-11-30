@@ -63,8 +63,10 @@
           p?.catch?.(()=>{});
         }catch{}
       },
-      onHardwareBack(cb){plugins.App?.addListener?.('backButton',cb)},
-      exitApp(){plugins.App?.exitApp?.()},
+      onHardwareBack(cb){attempt(()=>plugins.App?.addListener?.('backButton',cb))},
+      /** Back with nothing left to close: park the task (the next launch is instant and the page is still there) instead
+       *  of finishing the activity, as Android 12+ does by itself for a launcher activity that does not intercept Back. */
+      exitApp(){attempt(()=>plugins.App?.minimizeApp?.())},
       /** Hides the system status bar while the player is fullscreen. */
       setImmersive(on){
         attempt(()=>on?plugins.StatusBar.hide():plugins.StatusBar.show());
