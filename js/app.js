@@ -26,7 +26,7 @@ const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
 const DEFAULT_XT_USER='392849864';
 const isSmartTvUA=Platform.isSmartTv;
 const isMobile=Platform.isMobile;
-let tvMode=!isMobile&&Boolean(store.get('tvMode',true)||isSmartTvUA||Platform.forceTvQuery);
+let tvMode=!isMobile&&Boolean(store.get('tvMode',true,'boolean')||isSmartTvUA||Platform.forceTvQuery);
 document.body.classList.toggle('mobile',isMobile);
 let tvFocusedEl=null,allowNativeInputFocus=false,webosKeyboardVisible=false;
 let lastBackHandledAt=0,lastFsToggleAt=0,fsCtrlTimer=null;
@@ -120,14 +120,13 @@ function restoreTvFocusDescriptor(desc){
 }
 const subState={
   cues:[],enabled:false,label:'',langCode:'',delay:0,
-  size:Number(store.get('subSize',24))||24,
-  color:store.get('subColor','#ffffff'),
-  bgColor:store.get('subBgColor','#000000'),
-  bgAlpha:Number(store.get('subBgAlpha',0.75)),
+  size:store.get('subSize',24,'fontSize'),
+  color:store.get('subColor','#ffffff','hexColor'),
+  bgColor:store.get('subBgColor','#000000','hexColor'),
+  bgAlpha:store.get('subBgAlpha',0.75,'unit'),
   results:[],matches:[],imdbId:'',activeId:'',hlsTracks:[],translating:false,
   flashText:'',flashUntil:0
 };
-if(Number.isNaN(subState.bgAlpha))subState.bgAlpha=0.75;
 let slTextTrack=null,subTickTimer=null;
 let uiLogs=[],errCount=0,logFilePath='',activeUA='IPTVSmartersPlayer';
 
@@ -426,12 +425,15 @@ function renderProgBadge(prog){
 let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
 const reducedMotion=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:false};
 const motionOk=()=>!Platform.fx.lite&&!reducedMotion.matches;
-// A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer, where
-// animating every row and card separately costs a layer and per-frame work each.
+// A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer (opacity only,
+// 160 ms), where animating every row and card separately costs a layer and per-frame work each. Never on the first render
+// (it would delay the first paint), never with reduced motion or fx-lite, and a page whose frames are throttled or hidden
+// is finished by a timer, so the list can never be left dimmed.
 function enterView(list){
   if(!motionOk()||!list.animate)return;
   list.getAnimations().forEach(a=>a.cancel());
-  list.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.22,.8,.2,1)'});
+  const fade=list.animate([{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});
+  setTimeout(()=>{if(fade.playState==='running')fade.finish()},320);
 }
 const CARD_ROW_LIMIT=20,CARD_ROWS_MAX=14;
 function buildCard(it,idx,showGroup=false){
@@ -454,9 +456,7 @@ function buildCard(it,idx,showGroup=false){
   const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
   const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
   const title=dispName(it),d=UI.dir(title);
-  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
-    ${renderThumb(it,badge,prog,extra)}
-    <b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
+  return `<div class="ch card${live?' wide':''}${isOn?' on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">${renderThumb(it,badge,prog,extra)}<b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
 }
 function heroMetaHtml(it){
   const rate=UI.ratingValue(it.rating);
@@ -472,7 +472,7 @@ function heroInner(it,i,n){
   const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async">`:'';
   const dots=Array.from({length:n},(_,k)=>`<span class="hero-seg ${k===i?'cur':''}"><i></i></span>`).join('');
   const favLabel=faved?'Remove from favorites':'Add to favorites';
-  return `<canvas class="hero-bg" width="3" height="2" aria-hidden="true"></canvas>
+  return `${Platform.fx.lite?'':'<canvas class="hero-bg" width="3" height="2" aria-hidden="true"></canvas>'}
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
       <h2 class="hero-title">${esc(title)}</h2>
@@ -567,10 +567,10 @@ function heroAction(kind){
   const it=heroPicks[heroSlide];
   if(!it)return;
   if(kind==='swap'){openItem(it);return}
-  if(kind==='fav'){toggleFav(it);drawHero();return}
+  if(kind==='fav'){toggleFav(it);render();return} // the chips, the My Favorites row and the heart on every card follow
   openItem(it);
 }
-function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
+function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint=''}){
   const list=$('#list');
   list.classList.add('rows-mode');
   shownItems=[];
@@ -607,8 +607,9 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
   }else{
     const title=hasQ?`Results for: ${rawQ.trim()}`:(effGrp==='Favorites'?'My Favorites':(effGrp==='Continue'?'Continue Watching':effGrp));
     const mixed=hasQ||effGrp==='Favorites'||effGrp==='Continue';
-    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div><div class="card-grid">${cardsOf(filtered.slice(0,500),mixed)}</div></section>`);
-    if(filtered.length>500)parts.push(`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`);
+    const cap=hasQ?Platform.profile.searchCap:Platform.profile.gridCap;
+    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div>${hint}<div class="card-grid">${cardsOf(filtered.slice(0,cap),mixed)}</div></section>`);
+    if(filtered.length>cap)parts.push(`<div class="morenote">Showing first ${cap} of ${filtered.length.toLocaleString()} items — ${hasQ?'type more letters':'use search or categories'} to narrow down.</div>`);
   }
   list.innerHTML=parts.join('');
   if(heroPicks.length){drawHero();startHeroRotation()}
@@ -645,7 +646,7 @@ function render(){
 
   // A new view (section, category, series, search on/off) fades its content in; a refresh of the same view stays still.
   const viewKey=`${sec}|${activeSeries?activeSeries.id:''}|${activeSeason}|${groupBySec[sec]||''}|${hasQ?1:0}`;
-  if(viewKey!==lastViewKey)enterView($('#list'));
+  if(lastViewKey&&viewKey!==lastViewKey)enterView($('#list'));
   lastViewKey=viewKey;
 
   const seenSeries=new Set();
@@ -683,7 +684,7 @@ function render(){
       ['Series',histMatches.filter(h=>h.kind==='episode').length]
     ];
     const clearBtn=hydratedHist.length?'<button class="g danger" id="clearHistBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>Clear All</button>':'';
-    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
+    $('#groups').innerHTML=hChips.map(([g,n])=>UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===hGrp,zero:hasQ&&!n})).join('')+clearBtn;
 
     const filteredHist=histMatches.filter(h=>{
       if(hGrp==='In Progress'){const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5}
@@ -708,7 +709,7 @@ function render(){
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
-    $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':'')+shownItems.map((it,idx)=>{
+    $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':UI.correctedHint(histMatches))+shownItems.map((it,idx)=>{
       const p=it.isVod?getProg(it):null;
       const isPoster=it.kind==='vod'||(it.kind==='episode'&&Boolean(it.logo));
       const badge=it.kind==='live'?'TV':(it.kind==='vod'?'MOV':'EP');
@@ -763,12 +764,12 @@ function render(){
     countEps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
     const seasonChips=[['All Seasons',countEps.length],...[...sAll].map(sn=>[sn,sCounts.get(sn)||0])];
     if(activeSeason!=='All Seasons'&&!sAll.has(activeSeason))activeSeason='All Seasons';
-    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}${hasQ&&!n?' zero':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
+    $('#groups').innerHTML=seasonChips.map(([sn,n])=>UI.chip(`data-sn="${esc(sn)}"`,sn,n,{on:sn===activeSeason,zero:hasQ&&!n})).join('');
 
     const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
     const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
     shownItems=filteredEps.slice(0,500);
-    $('#list').innerHTML=shownItems.length?shownItems.map((e,idx)=>{
+    $('#list').innerHTML=shownItems.length?UI.correctedHint(filteredEps)+shownItems.map((e,idx)=>{
       const epProg=getProg(e);
       const pBadge=renderProgBadge(epProg);
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
@@ -821,7 +822,7 @@ function render(){
   const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
   $('#groups').innerHTML=groupItems.map(([g,total])=>{
     const n=chipCount(g,total);
-    return `<button class="g ${g===effGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`;
+    return UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===effGrp,zero:hasQ&&!n});
   }).join('');
 
   // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
@@ -865,7 +866,7 @@ function render(){
   const badgeFallback=sec==='live'?'TV':(sec==='vod'?'MOV':'SER');
   const isSearchKbd=document.body.classList.contains('search-kbd-open');
   if(!cur||isSearchKbd){
-    renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx});
+    renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint:UI.correctedHint(secMatched)});
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
@@ -893,7 +894,7 @@ function render(){
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
-  $('#list').innerHTML=rowsHtml+moreHtml;
+  $('#list').innerHTML=UI.correctedHint(secMatched)+rowsHtml+moreHtml;
   restoreTvFocusDescriptor(prevFocusDesc);
 }
 
@@ -1280,7 +1281,7 @@ function normalizeServerUrl(raw){
 }
 function getUaCandidates(choice){
   if(choice&&choice!=='auto')return[choice];
-  const saved=store.get('workingUA','');
+  const saved=store.get('workingUA','','string');
   return saved&&AUTO_UAS.includes(saved)?[saved,...AUTO_UAS.filter(x=>x!==saved)]:[...AUTO_UAS];
 }
 // ---- HTTP: every request can be cancelled (AbortSignal), times out when the connection goes quiet, and fails with a readable message ----
@@ -1679,7 +1680,7 @@ async function loadPlaylist(){
 
 $('#settingsBtn').onclick=()=>openDialogModal($('#settingsDlg'),$('#addBtn'));
 $('#closeSettingsBtn').onclick=()=>closeDialogModal($('#settingsDlg'));
-$('#addBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));if(store.get('xtMeta',null)?.s)switchDlgTab('xt');openDialogModal($('#dlg'))};
+$('#addBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));if(store.get('xtMeta',null,'object')?.s)switchDlgTab('xt');openDialogModal($('#dlg'))};
 $('#cancel').onclick=()=>closeDialogModal($('#dlg'));
 $('#load').onclick=loadPlaylist;
 $('#logsBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));openLogs()};
@@ -2026,7 +2027,7 @@ async function fetchSubsForImdb(imdbId,type,season,ep,langFilter){
   }
 
   // Order: the provider's own files, the selected language, trailers/clips last, then the release name closest to the playing title
-  const pref=langFilter!=='all'?langFilter:store.get('subLangPref','ara');
+  const pref=langFilter!=='all'?langFilter:store.get('subLangPref','ara','string');
   const collected=Subtitles.rank(collector.items,{pref,reference:cur?.file||cur?.name||''});
 
   if(cur?.id!==forId)return;
@@ -2219,11 +2220,11 @@ function openSubDialog(){
 
 // Populate language dropdowns (60+ languages + All Languages) & subtitle color swatches
 {
-  const savedSubLang=store.get('subLang','all');
+  const savedSubLang=store.get('subLang','all','string');
   $('#subLang').innerHTML=`<option value="all">All Languages</option>`+SUB_LANGS.map(([c,,lbl])=>`<option value="${c}">${esc(lbl)}</option>`).join('');
   if([...$('#subLang').options].some(o=>o.value===savedSubLang))$('#subLang').value=savedSubLang;
   $('#subTransLang').innerHTML=SUB_LANGS.map(([c,,lbl])=>`<option value="${c}">${esc(lbl)}</option>`).join('');
-  $('#subTransLang').value=store.get('subLangPref','ara');
+  $('#subTransLang').value=store.get('subLangPref','ara','string');
   $('#subColorPresets').innerHTML=SUB_COLOR_PRESETS.map(([hex,name])=>`<button type="button" class="csw" data-c="${hex}" title="${name}" aria-label="${name}" style="background:${hex}"></button>`).join('');
   applySubAppearance();
   if([...$('#subSizeSel').options].some(o=>Number(o.value)===subState.size))$('#subSizeSel').value=String(subState.size);
@@ -2283,7 +2284,7 @@ $('#subFileInput').onchange=async e=>{
   const f=e.target.files?.[0];if(!f)return;
   try{
     const buf=await f.arrayBuffer();
-    const txt=decodeClientBuffer(buf,store.get('subLangPref','ara'));
+    const txt=decodeClientBuffer(buf,store.get('subLangPref','ara','string'));
     const cues=Subtitles.parse(txt);
     activateSubtitleCues(cues,f.name.slice(0,22),'local','local:'+f.name);
     logApp('INFO',`Loaded local subtitle file "${f.name}" (${cues.length} cues)`);
@@ -2479,8 +2480,7 @@ function isolated(...steps){
 // everything else is redrawn when a title opens or closes.
 {
   const v=$('#v');
-  const initVol=Number(store.get('vol',1));
-  if(Number.isFinite(initVol))v.volume=Math.max(0,Math.min(1,initVol));
+  v.volume=store.get('vol',1,'unit');
   const on=(type,...steps)=>v.addEventListener(type,()=>isolated(...steps));
   const refreshFsBar=()=>{if(isFsCtrlVisible())updateFsCtrlUI()};
   on('volumechange',()=>{if(!v.muted&&Number.isFinite(v.volume))store.set('vol',Math.round(v.volume*100)/100)});
@@ -3460,7 +3460,7 @@ function applyFooterState(hidden){
   store.set('hideFooter',hidden);
 }
 $('#footerBtn').onclick=()=>applyFooterState(!document.body.classList.contains('hide-footer'));
-applyFooterState(Boolean(store.get('hideFooter',false)));
+applyFooterState(Boolean(store.get('hideFooter',false,'boolean')));
 
 // LG webOS system events (virtual keyboard visibility & cursor state)
 document.addEventListener('keyboardStateChange',e=>{
@@ -3716,11 +3716,12 @@ window.addEventListener('keyup',e=>{
 
 if(location.protocol!=='file:')fetch('/ping').then(r=>r.text()).then(t=>{proxy=t==='ok'}).catch(()=>{});
 if(!api){$('#openLogFileBtn').hidden=true;$('#devToolsBtn').hidden=true}
-const savedXt=store.get('xtMeta',null);
+const savedXt=store.get('xtMeta',null,'object');
+const savedField=(value,fallback)=>typeof value==='string'?value:fallback; // a login field of the wrong type is as good as missing
 if(savedXt){
-  $('#xs').value=savedXt.s!==undefined?savedXt.s:DEFAULT_XT_SERVER;
-  $('#xu').value=savedXt.u!==undefined?savedXt.u:DEFAULT_XT_USER;
-  if(savedXt.p)$('#xp').value=savedXt.p;
+  $('#xs').value=savedField(savedXt.s,DEFAULT_XT_SERVER);
+  $('#xu').value=savedField(savedXt.u,DEFAULT_XT_USER);
+  $('#xp').value=savedField(savedXt.p,'');
 }else{
   $('#xs').value=DEFAULT_XT_SERVER;
   $('#xu').value=DEFAULT_XT_USER;
@@ -3730,8 +3731,8 @@ const saveXtDraft=()=>store.set('xtMeta',{s:$('#xs').value,u:$('#xu').value.trim
 $('#xs').addEventListener('input',saveXtDraft);
 $('#xu').addEventListener('input',saveXtDraft);
 $('#xp').addEventListener('input',saveXtDraft);
-const savedProxyUrl=store.get('proxyUrl','');if(savedProxyUrl&&$('#proxyUrl'))$('#proxyUrl').value=savedProxyUrl;
-const savedUaChoice=store.get('uaChoice','auto');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
+const savedProxyUrl=store.get('proxyUrl','','urlOrEmpty');if(savedProxyUrl&&$('#proxyUrl'))$('#proxyUrl').value=savedProxyUrl;
+const savedUaChoice=store.get('uaChoice','auto','string');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
 $('#themes').innerHTML=Theme.list.map(t=>`<button class="sw${t.light?' light':''}" data-th="${t.key}" title="${t.name}" aria-label="${t.name} theme" style="--a:${t.g[0]};--a2:${t.g[2]};--b:${t.bg};--s:${t.surf}"></button>`).join('');
 function applyTheme(k){const key=Theme.apply(k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===key));Events.emit('theme:change',key)}
 $('#themes').onclick=e=>{const k=e.target.dataset.th;if(k)applyTheme(k)};
@@ -3783,7 +3784,7 @@ async function refreshCatalogInBackground(loadedFromCache){
   let cachePartial=[]; // sections the saved catalog says the last refresh could not deliver (see applyLoaded)
   // 1. Instant 0ms synchronous Fast-Boot render from localStorage if available
   await bootStage('fast-boot',()=>{
-    const fastBoot=store.get('fastBootV1',null);
+    const fastBoot=store.get('fastBootV1',null,'object');
     if(fastBoot&&fastBoot.vod?.length){
       sec=historyList.length?'history':'vod';
       setCatalog(fastBoot,fastBoot.xtSession||null,false);
@@ -3822,7 +3823,7 @@ async function refreshCatalogInBackground(loadedFromCache){
   }
   if(!loadedFromCache){
     await bootStage('legacy-cache',async()=>{
-      const v2=store.get('cacheV2',null);
+      const v2=store.get('cacheV2',null,'object');
       if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
         sec=historyList.length?'history':'vod';
         cachePartial=Core.Catalog.partialOf(v2);
@@ -3831,7 +3832,7 @@ async function refreshCatalogInBackground(loadedFromCache){
         await idbCache.set('catalogV3',{...v2,savedAt:cachePartial.length?catalogSavedAt:Date.now()});
         loadedFromCache=true;
       }else{
-        const legacy=store.get('cache',[]);
+        const legacy=store.get('cache',[],'array');
         if(legacy.length){
           const migratedM3u=legacy.map(c=>`#EXTINF:-1 tvg-logo="${c.logo||''}" group-title="${c.group||'Other'}",${c.name}\n${c.url}`).join('\n');
           setCatalog(parseM3UCatalog(migratedM3u),null,false);

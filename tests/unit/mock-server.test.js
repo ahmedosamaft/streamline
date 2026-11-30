@@ -17,7 +17,7 @@ describe('mock Xtream server', () => {
     ({ url } = await mock.listen(0));
   });
   after(() => mock.close());
-  beforeEach(async () => { await post('/__mock/reset', {}); await post('/__mock/config', { maxConnections: 0, mediaBytesPerSec: 0, gzip: false, phpJson: true }); });
+  beforeEach(async () => { await post('/__mock/reset', {}); await post('/__mock/config', { maxConnections: 0, mediaBytesPerSec: 0, gzip: false, phpJson: true, images: 'svg' }); });
 
   describe('API', () => {
     test('login: user_info on success, auth 0 on a wrong password, for any action', async () => {
@@ -168,6 +168,39 @@ describe('mock Xtream server', () => {
       const svg = await (await fetch(`${url}/img/vod/10001.svg`)).text();
       assert.match(svg, /direction="rtl"/);
       assert.match(svg, /ليل القاهرة/);
+    });
+
+    test('raster mode answers the same URLs with valid, deterministic PNGs of realistic pixel sizes', async () => {
+      await post('/__mock/config', { images: 'raster' });
+      const zlib = require('zlib');
+      const { crc32 } = require('../mock/raster');
+      const get = async (path) => {
+        const res = await fetch(`${url}${path}`);
+        return { res, body: Buffer.from(await res.arrayBuffer()) };
+      };
+      const [live] = await (await fetch(api('get_live_streams'))).json();
+      const [series] = await (await fetch(api('get_series'))).json();
+      const cases = [
+        [`/img/vod/10000.svg`, 342, 513],
+        [`/img/live/${live.stream_id}.svg`, 160, 160],
+        [`/img/backdrop/${series.series_id}.svg`, 480, 270]
+      ];
+      for (const [path, w, h] of cases) {
+        const { res, body } = await get(path);
+        assert.equal(res.headers.get('content-type'), 'image/png', path);
+        assert.deepEqual([...body.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        assert.deepEqual([body.readUInt32BE(16), body.readUInt32BE(20)], [w, h], path);
+        assert.equal(body.readUInt32BE(29), crc32(body.subarray(12, 29)), 'IHDR checksum');
+        const idatLength = body.readUInt32BE(33);
+        assert.equal(body.toString('latin1', 37, 41), 'IDAT');
+        assert.equal(zlib.inflateSync(body.subarray(41, 41 + idatLength)).length, (1 + w * 3) * h, 'one filter byte plus w pixels per row');
+        assert.ok(body.length < 120 * 1024, `${path} stays small (${body.length} bytes)`);
+        assert.ok((await get(path)).body.equals(body), 'same bytes on every request');
+      }
+      assert.equal((await fetch(`${url}/img/vod/10014.svg`)).status, 404, 'missing poster anchor still answers 404');
+      const huge = await get('/img/vod/10016.svg');
+      assert.equal(huge.res.headers.get('content-type'), 'image/png', 'the huge anchor is an oversized PNG, not a 3 MB SVG document');
+      assert.deepEqual([huge.body.readUInt32BE(16), huge.body.readUInt32BE(20)], [1500, 2250]);
     });
   });
 

@@ -143,7 +143,7 @@ describe('UI kit image hooks', () => {
     UI.watchImages({ addEventListener: (type, fn) => { handlers[type] = fn; } });
     const make = (inThumb = true) => {
       const classes = new Set(), parentClasses = new Set();
-      const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c) } };
+      const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c), contains: (c) => classes.has(c) } };
       img.parentElement = { classList: { contains: (c) => inThumb && c === 'thumb', add: (c) => parentClasses.add(c) } };
       return img;
     };
@@ -158,6 +158,14 @@ describe('UI kit image hooks', () => {
     const other = make(false);
     handlers.error({ target: other });
     assert.ok(!other.removed && other.parentClasses.size === 0, 'images outside a thumbnail are left alone');
+  });
+
+  test('a hero poster that failed is dropped, so the hero shows its gradient instead of a broken-image box', () => {
+    const { handlers, make } = setup();
+    const poster = make(false);
+    poster.classes.add('hero-poster');
+    handlers.error({ target: poster });
+    assert.equal(poster.removed, true);
   });
 
   test('only the first pictures of a burst fade in; the rest of the burst appears at once', () => {
@@ -227,6 +235,24 @@ describe('UI kit markup builders', () => {
     assert.match(svg, /class="streams big"/);
   });
 
+  test('chips: the name sits in its own bidi-isolated element (clipped by CSS), the count stays a separate span, long names get a tooltip', () => {
+    assert.equal(UI.chip('data-g="All"', 'All', 119, { on: true }), '<button class="g on" data-g="All"><bdi class="gn" dir="auto">All</bdi><span>119</span></button>');
+    assert.equal(UI.chip('data-sn="Season 1"', 'Season 1', 0, { zero: true }), '<button class="g zero" data-sn="Season 1"><bdi class="gn" dir="auto">Season 1</bdi><span>0</span></button>');
+    const long = UI.chip('data-g="x"', 'x'.repeat(40), 3);
+    assert.ok(long.includes(` title="${'x'.repeat(40)}"`), 'a long name is available in full as a tooltip');
+    const nasty = UI.chip('data-g="a"', '<b>"&</b>', 0);
+    assert.ok(!nasty.includes('<b>') && nasty.includes('&lt;b&gt;&quot;&amp;&lt;/b&gt;'), nasty);
+    assert.equal(UI.chip('data-g="n"', null, 1), '<button class="g" data-g="n"><bdi class="gn" dir="auto"></bdi><span>1</span></button>');
+  });
+
+  test('the corrected-search hint isolates the term (any script), escapes it, and is empty without a correction', () => {
+    const withTerm = (term) => Object.defineProperty([], 'corrected', { value: term });
+    const html = UI.correctedHint(withTerm('ليل <القاهرة>'));
+    assert.match(html, /^<p class="hint" role="status">/);
+    assert.ok(html.includes('Showing results for <bdi dir="auto">ليل &lt;القاهرة&gt;</bdi>'), html);
+    for (const none of [[], null, undefined, withTerm('')]) assert.equal(UI.correctedHint(none), '');
+  });
+
   test('skeletons announce themselves to screen readers and match the layout they stand for', () => {
     assert.match(UI.skeleton('home', 'Loading <movies>'), /role="status"><span class="sr">Loading &lt;movies&gt;<\/span>/);
     assert.equal((UI.skeleton('grid').match(/sk-card/g) || []).length, 14);
@@ -240,9 +266,11 @@ describe('UI kit markup builders', () => {
 describe('Platform.fx (visual effects profile)', () => {
   const desktopUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   const webosUA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.129 Safari/537.36 WebAppManager';
-  const boot = ({ ua = desktopUA, memory, cores, search = '', stored } = {}) => {
+  const androidUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+  const boot = ({ ua = desktopUA, memory, cores, search = '', stored, tvMode } = {}) => {
     const localStorage = memoryStorage();
     if (stored !== undefined) localStorage.setItem('fx', JSON.stringify(stored));
+    if (tvMode !== undefined) localStorage.setItem('tvMode', tvMode);
     const toggles = [];
     const body = { classList: { toggle: (name, on) => toggles.push([name, on]) } };
     const win = loadScripts(['js/events.js', 'js/platform.js'], {
@@ -253,6 +281,23 @@ describe('Platform.fx (visual effects profile)', () => {
     });
     return { win, fx: win.Platform.fx, toggles, localStorage };
   };
+  const classesAfterBoot = (opts) => Object.fromEntries(boot(opts).toggles.filter(([name]) => name !== 'fx-lite'));
+
+  test('the platform classes are on <body> from the first line of the page (TV, phone, desktop; stored TV-mode choice; default on)', () => {
+    assert.deepEqual(classesAfterBoot({ ua: webosUA }), { mobile: false, 'tv-mode': true });
+    assert.deepEqual(classesAfterBoot({ ua: androidUA }), { mobile: true, 'tv-mode': false });
+    assert.deepEqual(classesAfterBoot({}), { mobile: false, 'tv-mode': true }, 'TV mode is on by default, as app.js reads it');
+    assert.deepEqual(classesAfterBoot({ tvMode: 'false' }), { mobile: false, 'tv-mode': false }, 'the stored choice wins on a desktop');
+    assert.deepEqual(classesAfterBoot({ tvMode: 'false', search: '?tv=1' }), { mobile: false, 'tv-mode': true }, '?tv=1 forces it');
+    assert.deepEqual(classesAfterBoot({ ua: webosUA, tvMode: 'false' }), { mobile: false, 'tv-mode': true }, 'a real TV is always in TV mode');
+    assert.deepEqual(classesAfterBoot({ ua: androidUA, tvMode: 'true' }), { mobile: true, 'tv-mode': false }, 'a phone never is');
+    assert.deepEqual(classesAfterBoot({ tvMode: '{broken' }), { mobile: false, 'tv-mode': true }, 'a damaged value falls back to the default');
+    assert.equal(boot({ ua: webosUA }).toggles.at(-1)[0], 'fx-lite', 'the effects class is applied last');
+  });
+
+  test('without a <body> yet (script in <head>, or a bare test document) nothing throws', () => {
+    for (const document of [{}, { body: null, addEventListener() {} }, { body: {} }]) assert.doesNotThrow(() => loadScripts(['js/platform.js'], { document }));
+  });
 
   test('auto: TVs, small-memory and few-core devices get lite; capable machines get full', () => {
     assert.equal(boot({ ua: webosUA, memory: 8, cores: 8 }).fx.lite, true);
@@ -303,6 +348,14 @@ describe('Platform.fx (visual effects profile)', () => {
     const win = loadScripts(['js/platform.js'], { localStorage: { getItem() { throw new Error('x'); }, setItem() { throw new Error('y'); } } });
     assert.equal(win.Platform.fx.mode, 'auto');
     assert.doesNotThrow(() => win.Platform.fx.set('lite'));
+  });
+
+  test('every profile caps the cards of one grid at 500; only the TV caps search results lower (each letter redraws them)', () => {
+    const { PROFILES } = boot().win.Platform;
+    for (const [id, profile] of Object.entries(PROFILES)) assert.equal(profile.gridCap, 500, `${id} grid cap`);
+    assert.equal(PROFILES.desktop.searchCap, 500);
+    assert.equal(PROFILES.mobile.searchCap, 500);
+    assert.ok(PROFILES.tv.searchCap < 500 && PROFILES.tv.searchCap >= 60, `tv search cap ${PROFILES.tv.searchCap}`);
   });
 });
 
@@ -407,6 +460,31 @@ describe('Stylesheets and markup stay consistent', () => {
     const pseudo = preludes.filter((s) => /\.thumb\b/.test(s) && /::(before|after)/.test(s));
     assert.ok(pseudo.length >= 4, `found ${pseudo.length} thumbnail pseudo-element rules`);
     assert.deepEqual(pseudo.filter((s) => !s.includes('.nop')), [], 'a picture that loaded never resolves ::before/::after');
+  });
+
+  test('<body> starts as "no media" and platform.js is its first child, so the platform classes land before any markup is laid out', () => {
+    const html = read('index.html');
+    assert.match(html, /<body class="no-media">\s*<script src="js\/platform\.js"><\/script>/);
+    assert.equal((html.match(/js\/platform\.js/g) || []).length, 1, 'loaded once');
+  });
+
+  test('long unbroken provider text is contained: chips, the now-playing title and group, hero chips and empty-state text', () => {
+    // [selector, declarations] of every plain (non-@) rule, comments removed
+    const rules = [...all.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => [m[1].split(',').map((s) => s.trim()), m[2]]);
+    const decl = (selector) => rules.filter(([sels]) => sels.includes(selector)).map(([, body]) => body).join(';');
+    const wraps = (selector) => assert.match(decl(selector), /overflow-wrap:\s*anywhere/, `${selector} wraps anywhere`);
+    assert.match(decl('.g'), /max-width:\s*min\(/, 'a chip has a maximum width');
+    assert.match(decl('.gn'), /min-width:\s*0/);
+    assert.match(decl('.gn'), /overflow:\s*hidden/);
+    assert.match(decl('.gn'), /text-overflow:\s*ellipsis/);
+    for (const sel of ['main>.info h2', 'main>.info p']) {
+      wraps(sel);
+      assert.match(decl(sel), /line-clamp:\s*2/, `${sel} is cut after two lines, so it cannot push the picture out of its column`);
+    }
+    assert.match(decl('main>.info'), /min-width:\s*0/);
+    for (const sel of ['.state-title', '.state-text', '.msg']) wraps(sel);
+    assert.match(decl('.hero-chip'), /max-width:\s*100%/);
+    assert.match(decl('.hero-chip'), /text-overflow:\s*ellipsis/);
   });
 
   test('the TV profile is the only place that sets the 28px body size', () => {

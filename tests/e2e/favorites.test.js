@@ -36,10 +36,25 @@ suite('favorites', {}, ({ t, profile }) => {
     assert.equal((await favChip(app)).count, 0);
   });
 
-  t('the Favorites chip follows a hero heart straight away', { test: { todo: 'js/app.js heroAction("fav") only redraws the hero: chip counts and the My Favorites row stay stale until the next render' } }, async (app) => {
+  t('the Favorites chip follows a hero heart straight away', async (app) => {
     await app.tap('#heroBanner [data-hero="fav"]');
     await app.page.waitForFunction(() => JSON.parse(localStorage.getItem('fav') || '[]').length === 1);
     await app.page.waitForFunction(() => /Favorites\s*1/.test(document.querySelector('#groups').textContent), null, { timeout: 2000 });
+  });
+
+  t('the My Favorites row and the hearts on the cards follow a hero heart straight away', async (app) => {
+    await app.tap(app.chip('All'));
+    await app.page.waitForFunction(() => document.querySelector('#groups .g.on')?.dataset.g === 'All' && document.querySelectorAll('#list .row-sec').length > 1);
+    const rowTitles = () => app.page.$$eval('#list .row-sec .row-title', (els) => els.map((e) => e.textContent.trim()));
+    assert.equal((await rowTitles()).includes('My Favorites'), false, 'no favorites yet, no row');
+    await app.tap('#heroBanner [data-hero="fav"]');
+    await app.page.waitForFunction(() => [...document.querySelectorAll('#list .row-sec .row-title')].some((e) => e.textContent.trim() === 'My Favorites'), null, { timeout: 2000 });
+    const mine = await app.page.$$eval('#list .row-sec', (rows) => rows.filter((r) => r.querySelector('.row-title').textContent.trim() === 'My Favorites').map((r) => r.querySelectorAll('.ch').length));
+    assert.deepEqual(mine, [1], 'the row holds the new favorite');
+    assert.ok((await app.page.locator('#list .ch .card-fav').count()) >= 1, 'its card carries the heart badge');
+    await app.tap('#heroBanner [data-hero="fav"]'); // and a second tap takes it away again
+    await app.page.waitForFunction(() => ![...document.querySelectorAll('#list .row-sec .row-title')].some((e) => e.textContent.trim() === 'My Favorites'), null, { timeout: 2000 });
+    assert.equal(await app.page.locator('#list .ch .card-fav').count(), 0);
   });
 
   t('favorites survive a reload', async (app) => {

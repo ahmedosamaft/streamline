@@ -219,4 +219,63 @@ function sheet(frames, columns = frames.length) {
   return { width, height, data };
 }
 
-module.exports = { decodePng, capture, timeline, deviceNow, pixel, meanColor, hex, luma, png, save, shrunk, sheet };
+/** A frame scaled to a given height (box average, aspect kept). */
+function scaledToHeight(frame, height) {
+  const factor = frame.height / height;
+  const width = Math.max(1, Math.round(frame.width / factor));
+  const data = Buffer.alloc(width * height * 4, 255);
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.floor(y * factor);
+    const y1 = Math.max(y0 + 1, Math.floor((y + 1) * factor));
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.floor(x * factor);
+      const x1 = Math.max(x0 + 1, Math.floor((x + 1) * factor));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let n = 0;
+      for (let yy = y0; yy < Math.min(y1, frame.height); yy++) {
+        for (let xx = x0; xx < Math.min(x1, frame.width); xx++) {
+          const o = (yy * frame.width + xx) * 4;
+          r += frame.data[o];
+          g += frame.data[o + 1];
+          b += frame.data[o + 2];
+          n++;
+        }
+      }
+      const o = (y * width + x) * 4;
+      data[o] = r / n;
+      data[o + 1] = g / n;
+      data[o + 2] = b / n;
+    }
+  }
+  return { width, height, data };
+}
+
+/** Frames of any size laid out in rows of one height, wrapping at `maxWidth`: a contact sheet for screens of different shapes. */
+function flowSheet(frames, { height = 420, maxWidth = 2000, gap = 8 } = {}) {
+  const items = frames.map((frame) => scaledToHeight(frame, height));
+  const rows = [[]];
+  let used = 0;
+  for (const item of items) {
+    if (used && used + item.width > maxWidth) {
+      rows.push([]);
+      used = 0;
+    }
+    rows[rows.length - 1].push(item);
+    used += item.width + gap;
+  }
+  const width = Math.max(...rows.map((row) => row.reduce((sum, item) => sum + item.width + gap, -gap)));
+  const total = rows.length * (height + gap) - gap;
+  const data = Buffer.alloc(width * total * 4, 0x30);
+  rows.forEach((row, rowIndex) => {
+    let left = 0;
+    for (const item of row) {
+      for (let y = 0; y < height; y++) data.set(item.data.subarray(y * item.width * 4, (y + 1) * item.width * 4), ((rowIndex * (height + gap) + y) * width + left) * 4);
+      left += item.width + gap;
+    }
+  });
+  return { width, height: total, data };
+}
+
+module.exports = { decodePng, capture, timeline, deviceNow, pixel, meanColor, hex, luma, png, save, shrunk, sheet, scaledToHeight, flowSheet };

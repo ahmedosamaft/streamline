@@ -22,7 +22,9 @@
       nativeVideoControls:true,  // the browser's own <video> controls (unless TV mode is on)
       fullscreenBar:true,        // the app's remote-friendly fullscreen bar (js/app.js showFsCtrlBar)
       fullscreenApi:true,
-      heroMeta:['rate','year','genre','group','ago']
+      heroMeta:['rate','year','genre','group','ago'],
+      gridCap:500,               // cards drawn in one grid; the rest stays behind a "showing first N" note
+      searchCap:500
     },
     tv:{
       id:'tv',
@@ -31,7 +33,9 @@
       nativeVideoControls:true,  // shown only when TV mode is switched off; otherwise the app draws remote-friendly controls
       fullscreenBar:true,
       fullscreenApi:true,
-      heroMeta:['rate','year','genre','group','ago']
+      heroMeta:['rate','year','genre','group','ago'],
+      gridCap:500,
+      searchCap:120              // every typed letter re-draws the results on a slow CPU: the best 120 are plenty for a remote
     },
     mobile:{
       id:'mobile',
@@ -40,7 +44,9 @@
       nativeVideoControls:false, // touch controls are drawn inside the video frame (js/mobile-player.js)
       fullscreenBar:false,
       fullscreenApi:!isNativeApp, // Capacitor's WebChromeClient rejects HTML5 fullscreen: use the CSS one there
-      heroMeta:['rate','year','ago'] // the small hero card keeps a single short meta line
+      heroMeta:['rate','year','ago'], // the small hero card keeps a single short meta line
+      gridCap:500,
+      searchCap:500
     }
   };
 
@@ -70,7 +76,7 @@
       this.lite=wantsLite({mode:this.mode,profileId:profile.id,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,query:params.get('lite')||''});
       const doc=global.document;
       if(!doc)return;
-      const apply=()=>doc.body.classList.toggle('fx-lite',this.lite);
+      const apply=()=>{const b=doc.body;if(b&&b.classList)b.classList.toggle('fx-lite',this.lite)};
       if(doc.body)apply();else if(doc.addEventListener)doc.addEventListener('DOMContentLoaded',apply,{once:true});
     },
     set(mode){
@@ -81,6 +87,17 @@
       global.Events?.emit('fx:change',{mode:this.mode,lite:this.lite});
     }
   };
+
+  /* The platform classes go on <body> as early as possible: index.html loads this script as the first thing inside <body>, so the very
+   * first layout is already the final one (TV, phone or desktop) instead of a desktop layout that app.js re-does once it has run
+   * (about a quarter of the boot's main-thread work on a TV-class CPU, and a visible flash). app.js toggles the same classes later;
+   * a class that is already right costs nothing. The stored TV-mode choice is read the way app.js reads it (default: on). */
+  const tvChosen=()=>{try{const raw=localStorage.getItem('tvMode');return raw==null?true:Boolean(JSON.parse(raw))}catch{return true}};
+  const early=global.document&&global.document.body;
+  if(early&&early.classList){
+    early.classList.toggle('mobile',isMobile);
+    early.classList.toggle('tv-mode',!isMobile&&(tvChosen()||isSmartTv||params.get('tv')==='1'));
+  }
   fx.refresh();
 
   global.Platform=Object.freeze({

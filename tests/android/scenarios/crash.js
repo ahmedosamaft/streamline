@@ -7,6 +7,7 @@
  *   E process death while backgrounded     F "don't keep activities" with a paused title
  *   G rotation spam                        H font / theme / density / size changes
  *   I renderer crash with the mini player docked     J picture-in-picture over Home (the picture keeps playing)
+ *   K split-screen: half-height window, the divider dragged while a title plays (no reload, no recreate)
  * The WebView renderer is crashed through the DevTools command Page.crash (a shell cannot signal an isolated process).
  * Needs the default mock catalog: node tests/mock/xtream-server.js --port 9333 --size default */
 const app = require('../app');
@@ -228,6 +229,42 @@ module.exports = {
       await dev.sleep(2000);
       check('returning from the floating window shows the app again', app.topActivity() !== '');
       page.close();
+    });
+
+    await section('K', 'split-screen: the app in half of the screen, the divider dragged while a title plays', async () => {
+      const taskOf = (pkg) => (dev.shell('dumpsys activity activities', { check: false }).match(new RegExp(`Task\\{[0-9a-f]+ #(\\d+) type=standard A=\\d+:${pkg.replace(/\./g, '\\.')}`)) || [])[1];
+      const [width, height] = dev.displaySize().physical;
+      const page = await app.open();
+      await app.playFirst(page);
+      const origin = await originOf(page);
+      const fullHeight = await page.eval('innerHeight');
+      try {
+        // A task in multi-window mode can be given any bounds: the same thing the system divider does.
+        dev.shell(`am start -n ${dev.ACTIVITY} --windowingMode 6`, { check: false });
+        await dev.sleep(1500);
+        const mine = taskOf(dev.PACKAGE);
+        dev.shell(`am task resize ${mine} 0 0 ${width} ${Math.round(height / 2)}`, { check: false });
+        dev.shell('am start -n com.android.settings/.Settings --windowingMode 6', { check: false });
+        await dev.sleep(1500);
+        dev.shell(`am task resize ${taskOf('com.android.settings')} 0 ${Math.round(height / 2)} ${width} ${height}`, { check: false });
+        await dev.sleep(2000);
+        const half = await page.eval('innerHeight');
+        check('the page takes the half-height window', half < fullHeight * 0.65, `${fullHeight} -> ${half} px`);
+        check('the title keeps playing', await app.isPlaying(page));
+        for (const bottom of [0.33, 0.7, 0.5]) {
+          dev.shell(`am task resize ${mine} 0 0 ${width} ${Math.round(height * bottom)}`, { check: false });
+          await dev.sleep(1300);
+        }
+        check('dragging the divider never reloads the page', (await originOf(page)) === origin);
+        check('...and the title still plays', await app.isPlaying(page));
+        check('the app is not recreated: one activity, one WebView', dev.memory().app?.activities === 1 && dev.memory().app?.webViews === 1);
+      } finally {
+        dev.shell('am force-stop com.android.settings', { check: false });
+        page.close();
+        dev.forceStop();
+        dev.home();
+        dev.start();
+      }
     });
 
     check('no crash or ANR of the app in logcat', dev.problems().length === 0, dev.problems().slice(0, 2).join(' | '));

@@ -175,6 +175,8 @@ async function openApp(opts = {}) {
     if (opts.lag) await context.addInitScript(lagSampler);
     // Extra page-side setup that must run before any app script (break a browser API, fill storage...): fn or { fn, arg }.
     for (const script of [].concat(opts.initScripts || [])) await (typeof script === 'function' ? context.addInitScript(script) : context.addInitScript(script.fn, script.arg));
+    // Anything else that must be in place before the first navigation (request rewriting for experiments...).
+    if (opts.setup) await opts.setup(context);
     // Keeps fuzzing away from the real internet (subtitle lookups, update checks): only this machine is reachable.
     if (opts.isolate) await context.route((url) => /^https?:$/.test(url.protocol) && !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname), (route) => route.abort('blockedbyclient'));
     const page = await context.newPage();
@@ -212,7 +214,7 @@ async function openApp(opts = {}) {
     const input = createInput({ page, cdp, profile });
     const actions = [];
     const state = { cpu: 1, network: 'none' };
-    const rootUrl = () => `${stack.appUrl}/${profile.query}`;
+    const rootUrl = () => `${stack.appUrl}/${opts.basePath || ''}${profile.query}`; // basePath: a copy of the app served from a subfolder (experiments)
     const urlWith = (query) => (query ? `${rootUrl()}${profile.query ? '&' : '?'}${query}` : rootUrl());
 
     // ---- app-level helpers ----

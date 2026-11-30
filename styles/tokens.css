@@ -10,7 +10,7 @@
   /* radii */
   --r-xs:6px;--r-sm:10px;--r-md:14px;--r-lg:18px;--r-xl:24px;--r-pill:999px;
   /* type: system stacks, tuned so Arabic falls back to Noto Sans Arabic / Segoe UI / Tahoma instead of a serif face */
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic UI","Noto Sans Arabic","Noto Naskh Arabic UI",Tahoma,"Helvetica Neue",Arial,sans-serif;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic UI","Noto Sans Arabic","Noto Naskh Arabic UI",Tahoma,"Helvetica Neue",Arial,"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;
   --font-brand:"Segoe UI Variable Display","Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic UI",system-ui,Arial,sans-serif;
   --t-cap:12.5px;--t-body:14px;--t-label:14px;--t-title:14.5px;--t-row:19px;--t-h3:20px;--t-h2:24px;--t-hero:clamp(30px,3.2vw,54px);
   --lh-body:1.5;--lh-title:1.4;--lh-tight:1.28;

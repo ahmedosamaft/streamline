@@ -44,18 +44,41 @@ public class MainActivity extends BridgeActivity {
         public void onReceivedError(WebView view) {
             onFirstPaint(); // nothing will paint: do not hold the splash
         }
+
+        @Override
+        public void onPageStarted(WebView view) {
+            Startup.mark("page started");
+        }
+
+        @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            Startup.mark("page commit visible");
+        }
+
+        @Override
+        public void onPageLoaded(WebView view) {
+            Startup.mark("page loaded");
+        }
     };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Startup.mark("activity onCreate");
         registerPlugin(PlaybackPlugin.class);
         registerPlugin(ShellPlugin.class);
         bridgeBuilder.addWebViewListener(renderGuard);
         super.onCreate(savedInstanceState);
+        Startup.mark("bridge up (WebView created, plugins loaded)");
         if (getBridge() == null) return; // no WebView on this device: BridgeActivity shows its own message
         fontScaleAtStart = getResources().getConfiguration().fontScale;
         launchSplash = new LaunchSplash(this);
         Backdrop.apply(this, getBridge().getWebView(), Backdrop.saved(this));
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) Startup.mark("window focused (first frame is up)");
     }
 
     /** The system font size changed while the app runs. The activity handles that itself (recreating it would reload the
@@ -69,6 +92,7 @@ public class MainActivity extends BridgeActivity {
 
     /** The page painted its first frame (or cannot): the launch splash can go. */
     void onFirstPaint() {
+        Startup.mark("page painted: splash goes");
         if (launchSplash != null) launchSplash.dismiss();
     }
 
