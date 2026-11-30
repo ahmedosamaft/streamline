@@ -16,6 +16,9 @@
   const AUTO_HIDE_MS=3500;  // controls fade out this long after the last touch while playing
   const DOUBLE_TAP_MS=280;  // a second tap inside this window skips instead of toggling the controls
   const SKIP_SECONDS=10;    // matches #seekBackBtn / #seekFwdBtn in js/app.js
+  const DRAG_SLOP=8;        // a touch must travel this far before it counts as a drag
+  const MINIMIZE_FLING=.45; // px per ms: a downward flick faster than this minimizes even when it is short
+  const MINI_MOVE_MS=240;   // length of the shrink / grow animation of the mini player
   const LANDSCAPE=window.matchMedia('(orientation:landscape) and (max-height:500px)');
 
   const isFullscreen=()=>document.body.classList.contains('stage-fs');
@@ -53,7 +56,7 @@
 
   const MARKUP=`
     <div class="mp-top">
-      <button type="button" class="mp-btn" data-act="dismiss" aria-label="Close player">${ICONS.close}${ICONS.collapse}</button>
+      <button type="button" class="mp-btn" data-act="dismiss" aria-label="Minimize player">${ICONS.collapse}${ICONS.close}</button>
       <div class="mp-title" dir="auto"></div>
       <div class="mp-tools">
         <button type="button" class="mp-btn" data-act="episodes" aria-label="Episodes">${ICONS.episodes}</button>
@@ -81,6 +84,12 @@
     <div class="mp-mini"></div>
     <div class="mp-flash mp-flash-left">${ICONS.skipBack}<b></b></div>
     <div class="mp-flash mp-flash-right">${ICONS.skipForward}<b></b></div>`;
+
+  /** The mini player's bar (see MiniPlayer): the picture itself stays in the stage and docks to the left of this. */
+  const MINI_MARKUP=`
+    <div class="mini-text"><b class="mini-title" dir="auto"></b><span class="mini-sub" dir="auto"></span></div>
+    <button type="button" class="mini-btn" data-act="toggle" aria-label="Play or pause">${ICONS.play}${ICONS.pause}</button>
+    <button type="button" class="mini-btn" data-act="close" aria-label="Close player">${ICONS.close}</button>`;
 
   /** The app keeps its own (desktop/TV) action buttons up to date. The overlay mirrors them and presses them,
    *  so "what can this item do" (episodes? start over? favorited?) lives in one place: js/app.js. */
@@ -199,10 +208,12 @@
       Orientation.reset();
       AppButtons.press('fullscreen');
     },
-    /** Top-left button: leaves fullscreen first, and closes the player from the inline view. */
+    /** Top-left chevron: leaves fullscreen first, then shrinks the player into the mini bar (its ✕ closes it).
+     *  A failed stream has nothing worth keeping, so there it closes the player instead. */
     dismiss(){
       Orientation.reset();
       if(isFullscreen())Events.emit('player:set-fullscreen',{on:false});
+      else if(MiniPlayer.canMinimize())MiniPlayer.minimize();
       else AppButtons.press('close');
     },
     /** The episode list sits in the page below the player, so fullscreen is left first. */
@@ -293,7 +304,7 @@
     },
     sideways(){return LANDSCAPE.matches&&(screen.orientation?.type?.startsWith('landscape')??true)},
     apply(){
-      if(!model.item)return;
+      if(!model.item||MiniPlayer.active)return; // the mini player stays a bar when the phone is turned
       if(this.sideways()){
         if(isFullscreen())return;
         this.autoEntered=true;
@@ -324,6 +335,213 @@
         if(action==='retry')Events.emit('player:retry');
         else if(action==='close')AppButtons.press('close');
       });
+    }
+  };
+
+  /** In-app mini player (YouTube style). Dragging the picture down shrinks it into a bar above the bottom navigation, so
+   *  the catalog can be browsed while the title keeps playing; tapping the bar (or dragging it up) brings the player back.
+   *  Layout and gestures only: playback is untouched and the <video> never leaves its element. The moves are animated
+   *  with "FLIP": measure the picture, switch the layout, then play the difference back as a transform. */
+  const MiniPlayer={
+    active:false,
+    animating:false,
+    swallowClick:false, // a drag ends with a click on the same element (mouse); that click is not a tap
+    clickTimer:0,
+    drag:null,
+    main:document.querySelector('main'),
+    init(){
+      const bar=document.createElement('div');
+      bar.className='mini-bar paused';
+      bar.innerHTML=MINI_MARKUP;
+      this.main.appendChild(bar);
+      this.bar=bar;
+      this.title=bar.querySelector('.mini-title');
+      this.sub=bar.querySelector('.mini-sub');
+      bar.addEventListener('click',e=>{
+        if(this.swallowClick)return;
+        const action=e.target.closest('[data-act]')?.dataset.act;
+        if(action==='toggle')AppButtons.press('toggle');
+        else if(action==='close')AppButtons.press('close');
+        else this.expand();
+      });
+      [Overlay.root,bar].forEach(el=>this.track(el));
+      // Back peels the layers one by one: fullscreen, series page, player -> mini bar, mini bar -> closed.
+      BackNavigator.register({id:'miniplayer',priority:95,canHandle:()=>this.canMinimize(),handle:()=>this.minimize()});
+
+      Events.on('player:open',item=>{
+        this.label(item);
+        if(this.active)this.expand(); // picking another title brings the player back
+      });
+      Events.on('player:close',()=>this.reset());
+      // The failure card lives in the picture, which is too small here: show it.
+      Events.on('player:status',({state})=>{if(state==='error'&&this.active)this.expand()});
+      ['play','pause','ended','emptied'].forEach(type=>video.addEventListener(type,()=>this.syncState()));
+      ['timeupdate','durationchange','loadedmetadata','seeked'].forEach(type=>video.addEventListener(type,()=>this.paint()));
+    },
+    /** Only the plain inline player can shrink: not in fullscreen or the floating window, not once the stream failed. */
+    canMinimize(){
+      return Boolean(model.item)&&model.status!=='error'&&!this.active&&!isFullscreen()&&!document.body.classList.contains('pip');
+    },
+    minimize(){
+      if(!this.canMinimize()||this.animating)return;
+      this.flip(()=>this.set(true));
+    },
+    expand(){
+      if(!this.active||this.animating)return;
+      const arrived=()=>{Controls.show();Orientation.apply()};
+      if(Orientation.sideways()){ // the phone is turned: fullscreen follows at once, nothing to animate towards
+        this.set(false);
+        arrived();
+        return;
+      }
+      this.flip(()=>this.set(false),arrived);
+    },
+    set(active){
+      this.active=active;
+      document.body.classList.toggle('mini',active);
+      if(active){Controls.hide();this.paint()}
+      this.syncState();
+      Events.emit('player:mini',{active});
+    },
+    /** The player closed: leave the mini state at once, whatever was in flight. */
+    reset(){
+      this.drag=null;
+      stage.getAnimations().forEach(animation=>animation.cancel());
+      stage.style.transform='';
+      stage.style.transformOrigin='';
+      document.body.classList.remove('mini-drag','mini-anim');
+      this.animating=false;
+      if(this.active)this.set(false);
+    },
+
+    label(item){
+      this.title.textContent=byId('title')?.textContent||item.name||'';
+      this.sub.textContent=item.group||'';
+    },
+    syncState(){this.bar.classList.toggle('paused',video.paused||video.ended)},
+    /** The hairline along the top of the bar: how far the title is (a live channel has no end, so its line is full). */
+    paint(){
+      if(!this.active)return;
+      const live=Boolean(model.item)&&!model.item.isVod;
+      const known=Number.isFinite(video.duration)&&video.duration>0;
+      const fraction=live?1:(known?clamp(video.currentTime/video.duration,0,1):0);
+      this.main.style.setProperty('--p',(fraction*100).toFixed(2));
+    },
+
+    // ---- gestures: one tracker for both states. Down on the picture minimizes (the picture follows the finger),
+    //      up on the picture or the bar expands. ----
+    track(el){
+      el.addEventListener('pointerdown',e=>this.onDown(e));
+      el.addEventListener('pointermove',e=>this.onMove(e));
+      el.addEventListener('pointerup',e=>this.onUp(e));
+      el.addEventListener('pointercancel',e=>this.onUp(e,true));
+    },
+    onDown(e){
+      if(this.animating||(e.pointerType==='mouse'&&e.button!==0))return;
+      if(e.target.closest('.mp-seek'))return; // the progress bar has its own drag; a drag that starts on any button still counts
+      if(!this.active&&!this.canMinimize())return;
+      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,moving:false,done:false,samples:[[performance.now(),e.clientY]]};
+    },
+    onMove(e){
+      const d=this.drag;
+      if(!d||d.done||e.pointerId!==d.id)return;
+      const dx=e.clientX-d.x,dy=e.clientY-d.y;
+      d.samples.push([performance.now(),e.clientY]);
+      if(d.samples.length>6)d.samples.shift();
+      if(!d.moving){
+        if(Math.hypot(dx,dy)<DRAG_SLOP)return;
+        const wanted=this.active?dy<0:dy>0;
+        if(!wanted||Math.abs(dx)>Math.abs(dy)){this.drag=null;return} // sideways or the wrong way: not ours
+        d.moving=true;
+        this.holdClick();
+        if(this.active){d.done=true;this.expand();return} // a swipe up on the bar needs no follow-through
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        this.startFollow(d);
+      }
+      this.follow(d,dy);
+    },
+    onUp(e,cancelled=false){
+      const d=this.drag;
+      if(!d||e.pointerId!==d.id)return;
+      this.drag=null;
+      if(!d.moving)return;
+      this.holdClick();
+      if(d.done)return;
+      const travelled=e.clientY-d.y;
+      const far=travelled>Math.min(d.from.height*.3,90);
+      const flung=travelled>DRAG_SLOP*3&&this.velocity(d)>MINIMIZE_FLING; // a quick flick counts, a twitch does not
+      if(!cancelled&&(far||flung))this.minimize();
+      else this.settleBack();
+    },
+    /** The click that closes a drag must not count as a tap. */
+    holdClick(){
+      this.swallowClick=true;
+      clearTimeout(this.clickTimer);
+      this.clickTimer=setTimeout(()=>{this.swallowClick=false},350);
+    },
+    velocity(d){
+      const [t0,y0]=d.samples[0];
+      const [t1,y1]=d.samples[d.samples.length-1];
+      return (y1-y0)/Math.max(1,t1-t0);
+    },
+    /** Where the picture ends up: the left end of the bar, right above the bottom navigation. */
+    dock(){
+      const rail=byId('rail');
+      const bottom=rail.offsetHeight?rail.getBoundingClientRect().top:innerHeight;
+      const height=parseFloat(getComputedStyle(document.body).getPropertyValue('--mini-h'))||60;
+      return{left:0,top:bottom-height,width:height*16/9,height};
+    },
+    startFollow(d){
+      Controls.hide();
+      document.body.classList.add('mini-drag');
+      d.from=stage.getBoundingClientRect();
+      d.to=this.dock();
+      stage.style.transformOrigin='0 0';
+    },
+    /** The picture trails the finger and shrinks on its way to the dock, so letting go anywhere is already close. */
+    follow(d,dy){
+      const travel=Math.max(1,d.to.top-d.from.top);
+      const moved=clamp(dy,0,travel);
+      const progress=moved/travel;
+      const scale=1+(d.to.width/d.from.width-1)*progress;
+      stage.style.transform=`translate(${(d.to.left-d.from.left)*progress}px,${moved}px) scale(${scale})`;
+    },
+    settleBack(){
+      const current=stage.style.transform;
+      stage.style.transform='';
+      this.run([{transform:current},{transform:'none'}]);
+    },
+    /** Runs `change` (which switches the layout) and animates the picture from where it was to where it ends up. */
+    flip(change,done){
+      const first=stage.getBoundingClientRect(); // includes the drag transform, so a released drag carries on from its spot
+      stage.style.transform='';
+      document.body.classList.add('mini-anim');
+      change();
+      const last=stage.getBoundingClientRect();
+      if(!last.width||!last.height){this.run([],done);return}
+      this.run([
+        {transform:`translate(${first.left-last.left}px,${first.top-last.top}px) scale(${first.width/last.width},${first.height/last.height})`},
+        {transform:'none'}
+      ],done);
+    },
+    run(keyframes,done){
+      this.animating=true;
+      document.body.classList.remove('mini-drag');
+      document.body.classList.add('mini-anim');
+      stage.style.transformOrigin='0 0';
+      let ended=false;
+      const finish=()=>{
+        if(ended)return;
+        ended=true;
+        stage.style.transformOrigin='';
+        document.body.classList.remove('mini-anim');
+        this.animating=false;
+        done?.();
+      };
+      if(!keyframes.length)return finish();
+      const animation=stage.animate(keyframes,{duration:MINI_MOVE_MS,easing:'cubic-bezier(.2,.8,.2,1)'});
+      animation.onfinish=animation.oncancel=finish;
+      setTimeout(finish,MINI_MOVE_MS+200); // a hidden page does not tick animations
     }
   };
 
@@ -371,9 +589,11 @@
   Overlay.init();
   Overlay.root.addEventListener('click',e=>{
     e.stopPropagation(); // the app's own stage click handler (fullscreen play/pause) must not see touches on the overlay
+    if(MiniPlayer.swallowClick)return;
+    if(MiniPlayer.active){MiniPlayer.expand();return}
     const command=e.target.closest('[data-act]')?.dataset.act;
     if(command)execute(command);
     else if(!e.target.closest('.mp-seek'))Gestures.tap(e);
   });
-  [Scrubber,Orientation,FailureCard,Session].forEach(feature=>feature.init());
+  [Scrubber,Orientation,FailureCard,MiniPlayer,Session].forEach(feature=>feature.init());
 })();

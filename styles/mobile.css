@@ -137,12 +137,12 @@ body.mobile .info p{margin:2px 0 0;font-size:12.5px;color:var(--mute)}
 /* The button row under the video is replaced by the overlay; those buttons stay in the DOM because the overlay presses them.
    The TV fullscreen bar and the seek toast are replaced too, and the header is only for browsing. */
 body.mobile .acts,body.mobile .np-kicker,body.mobile .seekhud,body.mobile .fs-ctrl{display:none!important}
-body.mobile:not(.no-media)>header{display:none}
-body.mobile:not(.no-media){background:linear-gradient(#000 env(safe-area-inset-top),var(--bg) env(safe-area-inset-top))}
-body.mobile:not(.no-media)>.wrap{padding-top:env(safe-area-inset-top)}
+body.mobile:not(.no-media):not(.mini)>header{display:none}
+body.mobile:not(.no-media):not(.mini){background:linear-gradient(#000 env(safe-area-inset-top),var(--bg) env(safe-area-inset-top))}
+body.mobile:not(.no-media):not(.mini)>.wrap{padding-top:env(safe-area-inset-top)}
 body.mobile .stage{background:#000}
 body.mobile.stage-fs .stage{width:100vw!important;height:100dvh!important}
-body.mobile .mp{position:absolute;inset:0;z-index:8;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.mobile .mp{position:absolute;inset:0;z-index:8;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body.mobile .mp::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.62),transparent 34%,transparent 54%,rgba(0,0,0,.74));opacity:0;transition:opacity .2s ease;pointer-events:none}
 body.mobile .mp.show::before,body.mobile .mp.err::before{opacity:1}
 body.mobile .mp svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -154,10 +154,13 @@ body.mobile .mp-btn:active{background:rgba(255,255,255,.22)}
 body.mobile .mp-top,body.mobile .mp-center,body.mobile .mp-bottom,body.mobile .mp-caption{opacity:0;pointer-events:none;transition:opacity .2s ease}
 body.mobile .mp.show .mp-top,body.mobile .mp.show .mp-center,body.mobile .mp.show .mp-bottom{opacity:1;pointer-events:auto}
 /* icon pairs: only the one matching the state is displayed */
-body.mobile .mp .i-play,body.mobile .mp .i-pause,body.mobile .mp .i-expand,body.mobile .mp .i-shrink,body.mobile .mp .i-close,body.mobile .mp .i-down{display:none}
+body.mobile .mp .i-play,body.mobile .mp .i-pause,body.mobile .mp .i-expand,body.mobile .mp .i-shrink,body.mobile .mp .i-close{display:none}
 body.mobile .mp.paused .i-play,body.mobile .mp:not(.paused) .i-pause{display:block}
-body.mobile:not(.stage-fs) .mp .i-expand,body.mobile:not(.stage-fs) .mp .i-close{display:block}
-body.mobile.stage-fs .mp .i-shrink,body.mobile.stage-fs .mp .i-down{display:block}
+body.mobile:not(.stage-fs) .mp .i-expand{display:block}
+body.mobile.stage-fs .mp .i-shrink{display:block}
+/* top-left button: the chevron minimizes the player (or leaves fullscreen); a failed stream cannot be kept, so it shows a cross and closes */
+body.mobile .mp.err .i-down{display:none}
+body.mobile .mp.err .i-close{display:block}
 
 body.mobile .mp-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:2px;padding:6px max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left))}
 body.mobile .mp-title{flex:1;min-width:0;display:none;padding:0 6px;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.6)}
@@ -225,8 +228,8 @@ body.mobile .msg .pill:not(.pri){background:rgba(255,255,255,.16);color:#fff}
 
 /* a short landscape viewport (phone held sideways, not yet fullscreen): the player takes the whole screen */
 @media (orientation:landscape) and (max-height:500px){
-  body.mobile:not(.no-media) .stage{aspect-ratio:auto;height:100vh;height:100dvh}
-  body.mobile:not(.no-media) .info,body.mobile:not(.no-media)>#rail{display:none}
+  body.mobile:not(.no-media):not(.mini) .stage{aspect-ratio:auto;height:100vh;height:100dvh}
+  body.mobile:not(.no-media):not(.mini) .info,body.mobile:not(.no-media):not(.mini)>#rail{display:none}
 }
 
 /* held sideways the catalog grid fills the width with posters instead of two oversized columns */
@@ -238,6 +241,41 @@ body.mobile .msg .pill:not(.pri){background:rgba(255,255,255,.16);color:#fff}
 body.mobile.pip{background:#000}
 body.mobile.pip>header,body.mobile.pip>#rail,body.mobile.pip>.wrap>aside,body.mobile.pip .info,body.mobile.pip .mp,body.mobile.pip .msg,body.mobile.pip .subov,body.mobile.pip dialog{display:none!important}
 body.mobile.pip .stage{position:fixed;inset:0;z-index:900;width:100vw!important;height:100dvh!important;aspect-ratio:auto}
+
+/* ---------- In-app mini player (js/mobile-player.js "MiniPlayer") ----------
+   Dragging the picture down docks it into a bar above the bottom navigation while the normal catalog page returns, so every
+   watch-page rule above is keyed on :not(.mini). The bar is <main> itself: the picture stays the same element and only its
+   layout changes, so playback never restarts. None of this applies while the floating (system) window is up. */
+body.mobile{--mini-h:60px}
+body.mobile .mini-bar{display:none}
+body.mobile.mini:not(.pip)>.wrap{grid-template-rows:minmax(0,1fr) auto}
+body.mobile.mini:not(.pip)>.wrap>aside{grid-row:1}
+body.mobile.mini:not(.pip) main{grid-row:2;position:relative;flex-direction:row;height:var(--mini-h);background:var(--surf);box-shadow:0 -1px 0 var(--line)}
+/* hairline progress along the top edge: the track, then the part already played (a live channel is full) */
+body.mobile.mini:not(.pip) main::before,body.mobile.mini:not(.pip) main::after{content:"";position:absolute;top:0;left:0;height:2px;z-index:9;pointer-events:none}
+body.mobile.mini:not(.pip) main::before{right:0;background:var(--line)}
+body.mobile.mini:not(.pip) main::after{width:calc(var(--p,0) * 1%);background:var(--acc)}
+body.mobile.mini:not(.pip) .stage{width:calc(var(--mini-h) * 16 / 9);height:var(--mini-h);aspect-ratio:auto}
+body.mobile.mini:not(.pip) .info{display:none}
+/* the overlay shrinks to a tap target (taps expand the player); only its loading spinner stays, scaled to fit */
+body.mobile.mini:not(.pip) .mp::before,body.mobile.mini:not(.pip) .mp-top,body.mobile.mini:not(.pip) .mp-bottom,body.mobile.mini:not(.pip) .mp-caption,body.mobile.mini:not(.pip) .mp-mini,body.mobile.mini:not(.pip) .mp-flash,body.mobile.mini:not(.pip) .mp-skip,body.mobile.mini:not(.pip) .mp-play,body.mobile.mini:not(.pip) .msg,body.mobile.mini:not(.pip) .subov{display:none!important}
+body.mobile.mini:not(.pip) .mp-spinner{width:22px;height:22px;border-width:3px}
+body.mobile.mini:not(.pip) .mini-bar{display:flex;flex:1;min-width:0;align-items:center;gap:2px;padding:0 4px 0 12px;touch-action:none}
+body.mobile .mini-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+body.mobile .mini-title{font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile .mini-sub{font-size:12px;line-height:1.25;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile .mini-btn{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);cursor:pointer}
+body.mobile .mini-btn:active{background:var(--hover)}
+body.mobile .mini-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .mini-btn svg .f{fill:currentColor}
+body.mobile .mini-bar .i-play,body.mobile .mini-bar .i-pause{display:none}
+body.mobile .mini-bar.paused .i-play,body.mobile .mini-bar:not(.paused) .i-pause{display:block}
+/* while the picture is dragged or flies between its two homes it paints above the page, which switches layout underneath it */
+body.mobile.mini-drag .stage,body.mobile.mini-anim .stage{z-index:30;will-change:transform}
+body.mobile.mini-anim .mp{opacity:0}
+body.mobile.mini-anim>.wrap{overflow:visible}
+body.mobile.mini-anim>header,body.mobile.mini-anim>.wrap>aside{animation:miniPageIn .24s ease-out}
+@keyframes miniPageIn{from{opacity:0}}
 
 /* bottom navigation: icon over label, selected = bold white icon (no pill tile) */
 body.mobile #rail{background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:7}

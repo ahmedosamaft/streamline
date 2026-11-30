@@ -61,22 +61,25 @@
   };
 
   /** Keeps the system status bar legible. The strip behind it is black on the watch page and the theme background
-   *  everywhere else, so NativeBridge is told which colour sits there and picks the matching icon style. */
+   *  everywhere else (including while the player is shrunk to the mini bar), so NativeBridge is told which colour sits
+   *  there and picks the matching icon style. */
   const StatusBarTone={
     titleOpen:false,
+    mini:false,
     last:'',
     init(){
-      Events.on('player:open',()=>this.set(true));
-      Events.on('player:close',()=>this.set(false));
+      Events.on('player:open',()=>this.set({titleOpen:true}));
+      Events.on('player:close',()=>this.set({titleOpen:false}));
+      Events.on('player:mini',({active})=>this.set({mini:active}));
       Events.on('theme:change',()=>this.apply());
       this.apply();
     },
-    set(titleOpen){
-      this.titleOpen=titleOpen;
+    set(change){
+      Object.assign(this,change);
       this.apply();
     },
     backdrop(){
-      if(this.titleOpen)return 'rgb(0, 0, 0)';
+      if(this.titleOpen&&!this.mini)return 'rgb(0, 0, 0)';
       const probe=document.createElement('i');
       probe.style.cssText='position:absolute;visibility:hidden;color:var(--bg)';
       document.body.appendChild(probe);
