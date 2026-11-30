@@ -157,16 +157,21 @@ describe('UI kit text helpers', () => {
 });
 
 describe('UI kit image hooks', () => {
-  const setup = () => {
+  const setup = ({ bodyClasses = [] } = {}) => {
     const handlers = {};
-    UI.watchImages({ addEventListener: (type, fn) => { handlers[type] = fn; } });
+    const frames = [];
+    UI.watchImages({
+      body: { classList: { contains: (c) => bodyClasses.includes(c) } },
+      defaultView: { requestAnimationFrame: (fn) => frames.push(fn) },
+      addEventListener: (type, fn) => { handlers[type] = fn; }
+    });
     const make = (inThumb = true) => {
       const classes = new Set(), parentClasses = new Set();
       const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c), contains: (c) => classes.has(c) } };
       img.parentElement = { classList: { contains: (c) => inThumb && c === 'thumb', add: (c) => parentClasses.add(c) } };
       return img;
     };
-    return { handlers, make };
+    return { handlers, make, frames };
   };
 
   test('a picture that failed falls back to the generated placeholder', () => {
@@ -187,17 +192,31 @@ describe('UI kit image hooks', () => {
     assert.equal(poster.removed, true);
   });
 
-  test('only the first pictures of a burst fade in; the rest of the burst appears at once', () => {
-    const { handlers, make } = setup();
+  test('a desktop with full effects fades only the first pictures of a burst in, all of them in one animation frame', () => {
+    const { handlers, make, frames } = setup();
     const burst = (t0, n) => Array.from({ length: n }, (_, i) => { const img = make(); handlers.load({ target: img, timeStamp: t0 + i }); return img; });
     const first = burst(1000, 20);
-    assert.ok(first.every((img) => img.classes.has('ok')), 'every loaded picture becomes visible');
-    assert.equal(first.filter((img) => img.classes.has('nf')).length, 12, 'the 8 first fade, the other 12 skip the transition');
+    assert.ok(first.every((img) => img.classes.size === 0), 'nothing is touched while the pictures arrive');
+    assert.equal(frames.length, 1, 'one frame for the whole burst');
+    frames.shift()();
+    assert.equal(first.filter((img) => img.classes.has('fi')).length, 8, 'the 8 first fade; the other 12 simply appear');
     const later = burst(5000, 3);
-    assert.ok(later.every((img) => !img.classes.has('nf')), 'a late picture (a new burst) fades in again');
+    frames.shift()();
+    assert.ok(later.every((img) => img.classes.has('fi')), 'a late picture (a new burst) fades in again');
     const stray = make(false);
     handlers.load({ target: stray, timeStamp: 6000 });
+    assert.equal(frames.length, 0);
     assert.equal(stray.classes.size, 0);
+  });
+
+  test('a phone, a TV or a lite desktop never touches a loaded picture (it is visible as soon as it loads)', () => {
+    for (const bodyClasses of [['mobile'], ['fx-lite'], ['tv-mode', 'fx-lite']]) {
+      const { handlers, make, frames } = setup({ bodyClasses });
+      const img = make();
+      handlers.load({ target: img, timeStamp: 1000 });
+      assert.equal(frames.length, 0, bodyClasses.join(' '));
+      assert.equal(img.classes.size, 0, bodyClasses.join(' '));
+    }
   });
 });
 

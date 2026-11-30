@@ -127,14 +127,18 @@
       el.parentElement.classList.add('nop');
       el.remove();
     },true);
-    // Pictures fade in, but only the first few of a burst: a whole page of posters arriving together would put hundreds of
-    // opacity transitions on the main thread at once, so the rest of the burst just appears (.nf = no fade).
-    let burstAt=-1e9,burstCount=0;
+    // Pictures are visible as soon as they load, so a phone or a TV never touches a loaded image (a class per image dirtied style
+    // and paint once for each of them). Only a desktop with full effects fades the first few of a burst in (class .fi, all of them in
+    // one animation frame): a whole page of posters arriving together would put hundreds of animations on the main thread.
+    const fades=()=>{const b=doc.body;return Boolean(b)&&!b.classList.contains('mobile')&&!b.classList.contains('fx-lite')};
+    let burstAt=-1e9,burstCount=0,queue=[],frame=0;
+    const flush=()=>{frame=0;const batch=queue;queue=[];for(const img of batch)img.classList.add('fi')};
     doc.addEventListener('load',e=>{
-      if(!thumbImg(e.target))return;
+      if(!thumbImg(e.target)||!fades())return;
       if(e.timeStamp-burstAt>300){burstAt=e.timeStamp;burstCount=0}
-      e.target.classList.add('ok');
-      if(++burstCount>FADE_BURST)e.target.classList.add('nf');
+      if(++burstCount>FADE_BURST)return;
+      queue.push(e.target);
+      if(!frame)frame=(doc.defaultView||globalThis).requestAnimationFrame(flush);
     },true);
   }
 
