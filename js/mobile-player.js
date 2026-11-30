@@ -365,8 +365,9 @@
         else this.expand();
       });
       [Overlay.root,bar].forEach(el=>this.track(el));
-      // Back peels the layers one by one: fullscreen, series page, player -> mini bar, mini bar -> closed.
-      BackNavigator.register({id:'miniplayer',priority:95,canHandle:()=>this.canMinimize(),handle:()=>this.minimize()});
+      // Back peels the layers from the top: fullscreen, the expanded player (-> mini bar; closed after a failure), the
+      // series page below it, and last the docked mini bar, which the app's own "player" handler closes.
+      BackNavigator.register({id:'miniplayer',priority:85,canHandle:()=>this.covering(),handle:()=>this.canMinimize()?this.minimize():AppButtons.press('close')});
 
       Events.on('player:open',item=>{
         this.label(item);
@@ -378,9 +379,13 @@
       ['play','pause','ended','emptied'].forEach(type=>video.addEventListener(type,()=>this.syncState()));
       ['timeupdate','durationchange','loadedmetadata','seeked'].forEach(type=>video.addEventListener(type,()=>this.paint()));
     },
+    /** The expanded player is on screen: not docked as the mini bar, not fullscreen, not the floating window. */
+    covering(){
+      return Boolean(model.item)&&!this.active&&!isFullscreen()&&!document.body.classList.contains('pip');
+    },
     /** Only the plain inline player can shrink: not in fullscreen or the floating window, not once the stream failed. */
     canMinimize(){
-      return Boolean(model.item)&&model.status!=='error'&&!this.active&&!isFullscreen()&&!document.body.classList.contains('pip');
+      return this.covering()&&model.status!=='error';
     },
     minimize(){
       if(!this.canMinimize()||this.animating)return;

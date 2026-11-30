@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const CORE = path.join(__dirname, '..', '..', 'js', 'core');
 // The order of the <script> tags in index.html.
-const ORDER = ['text', 'lru', 'storage', 'm3u', 'catalog', 'library', 'search'];
+const ORDER = ['text', 'lru', 'storage', 'm3u', 'catalog', 'library', 'search', 'memory'];
 
 function loadAsClassicScripts(files = ORDER) {
   const g = {};
@@ -21,7 +21,7 @@ function loadAsClassicScripts(files = ORDER) {
 test('as classic scripts the core modules add exactly one global: StreamlineCore', () => {
   const g = loadAsClassicScripts();
   assert.deepEqual(Object.keys(g).sort(), ['StreamlineCore', 'self', 'window']);
-  assert.deepEqual(Object.keys(g.StreamlineCore).sort(), ['Catalog', 'LRU', 'Library', 'M3U', 'Search', 'Storage', 'Text']);
+  assert.deepEqual(Object.keys(g.StreamlineCore).sort(), ['Catalog', 'LRU', 'Library', 'M3U', 'Memory', 'Search', 'Storage', 'Text']);
 });
 
 test('the browser build behaves like the require() build', () => {
@@ -41,7 +41,7 @@ test('every module only needs the modules listed before it in index.html', () =>
   const html = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
   const tags = [...html.matchAll(/<script src="js\/core\/([a-z0-9]+)\.js"><\/script>/g)].map(m => m[1]);
   assert.deepEqual(tags, ORDER);
-  assert.ok(html.indexOf('js/core/search.js') < html.indexOf('js/app.js'), 'core modules load before app.js');
+  assert.ok(html.indexOf('js/core/memory.js') < html.indexOf('js/app.js'), 'core modules load before app.js');
   assert.ok(html.indexOf('js/navigation.js') < html.indexOf('js/core/text.js'), 'platform, events, native-bridge, dialogs, navigation come first');
   assert.ok(html.indexOf('js/app.js') < html.indexOf('js/mobile.js') && html.indexOf('js/mobile.js') < html.indexOf('js/mobile-player.js'));
   for (let i = 0; i < ORDER.length; i++) assert.doesNotThrow(() => loadAsClassicScripts(ORDER.slice(0, i + 1)), `${ORDER[i]} loads after its predecessors`);

@@ -106,13 +106,28 @@ describe('boot recovery', () => {
     if (stack) await stack.stop();
   });
 
-  test('a corrupt fast-boot snapshot is dropped and the app still starts', async () => {
+  test('a corrupt fast-boot snapshot is ignored and the app still starts', async () => {
     const app = await h.openApp({ profile: 'desktop', stack, browser, storage: { fastBootV1: { vod: { length: 3 }, xtSession: null } } });
     try {
       assert.ok((await app.cardCount()) > 0, 'the catalog loaded from the server instead');
-      assert.equal(await app.evaluate(() => Boolean(document.querySelector('.sl-fatal'))), false);
-      assert.equal(await app.evaluate(() => document.getElementById('appLoadingScreen').hidden), true, 'no endless loading screen');
-      assert.ok(await app.evaluate(() => uiLogs.some((l) => /Startup step "fast-boot" failed/.test(l.message))));
+      const after = await app.evaluate(() => {
+        let snapshot = 'missing';
+        try {
+          const parsed = JSON.parse(localStorage.getItem('fastBootV1'));
+          snapshot = parsed === null ? 'removed' : (Array.isArray(parsed.vod) ? 'valid' : 'still corrupt');
+        } catch { snapshot = 'unparseable'; }
+        return {
+          snapshot,
+          movies: catalog.vod.length,
+          fatal: Boolean(document.querySelector('.sl-fatal')),
+          loaderHidden: document.getElementById('appLoadingScreen').hidden
+        };
+      });
+      assert.ok(['removed', 'valid'].includes(after.snapshot), `the damaged snapshot was ${after.snapshot}`);
+      assert.equal(after.movies, stack.counts.vod, 'the catalog is the provider\'s, not the damaged snapshot\'s');
+      assert.equal(after.fatal, false, 'no recovery card for a recoverable cache problem');
+      assert.equal(after.loaderHidden, true, 'no endless loading screen');
+      app.assertNoErrors();
     } finally {
       await app.close();
     }

@@ -20,6 +20,11 @@
  *   - Every non-alphanumeric character is a separator (old: a fixed set); apostrophes are dropped ("don't" == "dont").
  *   - The old "raw query inside the raw name" rescue is gone (folding is symmetric, it cannot be needed).
  *   - At most 30 distinct query tokens are used.
+ *   - Typo tolerance (new): a query with no match at all is retried with each word that occurs in no catalog replaced by the
+ *     most common word one edit away (see "typo tolerance" below); search() reports the searched text as `corrected`.
+ *     Queries that match anything are never touched; createEngine({ typos: false }) or { typos: false } per call turns it off.
+ * Memory: everything held here can be rebuilt. dropIndexes() / dropVocabulary() / clearMemo() give it back (js/core/memory.js
+ * does that when the OS is short of memory); the next query builds what it needs again.
  * Same as before: duplicates (same id/url) are returned once, first matched wins; an empty query returns the pool.
  * UMD: window.StreamlineCore.Search / require(). */
 (function (root, factory) {
@@ -51,10 +56,17 @@
     const fold = folder.fold;
     const MAXE = Text.MAX_EXPANSION, MAXI = Text.MAX_INPUT;
     const SLICE = o.slice || 4096; // items folded per warm-up task
-    const indexes = new WeakMap();
+    let errorSink = typeof o.onError === 'function' ? o.onError : null;
+    const failed = err => { if (errorSink) { try { errorSink(err); } catch { /* a failing logger must not hide the fallback */ } } };
+    let indexes = new WeakMap();
     const memo = new LRU({ max: o.memo || 8, maxCost: 150000, cost: r => r.items.length + 1 });
     let nextId = 1;
     let sc = { n: 0, maskN: null, maskX: null, tier: null, bk: null, ids: null, counts: new Int32Array(BUCKETS) };
+    // For memory pressure: what is held right now (weak registry of the indexes built since the last drop, for counting
+    // and sizing only), the indexes that carry a typo word list, and a counter that stops warm-ups started before a drop.
+    const liveIndexes = typeof WeakRef === 'function' ? new Set() : null;
+    const vocabHolders = new Set();
+    let epoch = 0, builds = 0, drops = 0;
 
     // ---- query -------------------------------------------------------------------------------------------------
     /** { raw, qNorm, tokens, seriesTokens, phrase, seriesPhrase }: tokens are folded; seriesTokens drop episode markers. */
@@ -140,12 +152,12 @@
         offX[n] = st.p;
         return (result = {
           id: nextId++, n, items, hayN: folder.codesToString(bufN, 0, pN), offN, hayX: folder.codesToString(st.buf, 0, st.p), offX,
-          hasExtras: st.p > n, nameLen, dupGroup, dyn: null, facets: null, version: 0
+          hasExtras: st.p > n, nameLen, dupGroup, dyn: null, facets: null, vocab: null, vocabTimer: 0, version: 0
         });
       }
       return { n, step, finish };
     }
-    const builders = new WeakMap(); // catalog array -> builder still working on it (warm-up in progress)
+    let builders = new WeakMap(); // catalog array -> builder still working on it (warm-up in progress)
     /** The (cached) index of a catalog array; rebuilt when the array changed length. */
     function index(pool) {
       if (!Array.isArray(pool)) return null;
@@ -156,6 +168,11 @@
         builders.delete(pool);
         ix = b.finish();
         indexes.set(pool, ix);
+        builds++;
+        if (liveIndexes) {
+          if (liveIndexes.size > 64) for (const ref of liveIndexes) if (!ref.deref()) liveIndexes.delete(ref);
+          liveIndexes.add(new WeakRef(ix));
+        }
       }
       return ix;
     }
@@ -177,11 +194,15 @@
      * Builds the indexes of several catalogs in the background, a few milliseconds per idle task, so the first search
      * neither waits for them nor (on a slow TV) freezes the UI while they are built. A search that arrives earlier simply
      * finishes the work synchronously. getPools() is read again on every task, so a replaced catalog is picked up.
+     * It also names the catalogs that belong together: typo fixing leaves a word alone that occurs in any of them.
      */
     function warm(getPools, schedule) {
+      if (typeof getPools === 'function') poolsOf = getPools;
       const run = schedule || (cb => (typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 2000 }) : setTimeout(cb, 40)));
+      const startedAt = epoch;
       let k = 0;
       const step = () => {
+        if (epoch !== startedAt) return; // dropIndexes() ran: whoever wants an index again asks for it with a query
         let pools;
         try { pools = getPools(); } catch { return; }
         if (!pools || k >= pools.length) return;
@@ -194,7 +215,7 @@
             if (!b.step(SLICE)) { run(step); return; }
             index(pool);
           }
-        } catch { /* indexing is an optimisation; the first query rebuilds it */ }
+        } catch (err) { failed(err); /* indexing is an optimisation; the first query rebuilds it */ }
         k++;
         run(step);
       };
@@ -258,16 +279,128 @@
       }
     }
 
+    // ---- typo tolerance -----------------------------------------------------------------------------------------
+    // A query that finds nothing is retried with its words fixed. Only a word that occurs in no catalog at all is touched
+    // (so "Delta" typed in the movies tab is not "fixed" into "Delia" while the channels have a Delta), only words of
+    // TYPO_MIN+ letters without digits, and only by one edit (swap, replace, insert, delete): the most common word of the
+    // names one edit away wins (words that exist only in episode titles or file names are not guessed). Costs nothing for
+    // queries that match; the word list is built on the first fix and freed a minute after the last one.
+    const TYPO_MIN = 5, TYPO_MAX = 24, TYPO_LETTERS = 160, VOCAB_TTL_MS = 60000;
+    const typosEnabled = o.typos !== false;
+    let poolsOf = null; // from warm(): the catalogs that belong together
+
+    /** The vocabulary (a few MB for a big catalog) is dropped a minute after its last use; typing a fix needs it only now. */
+    function keepVocab(ix) {
+      if (ix.vocabTimer) clearTimeout(ix.vocabTimer);
+      vocabHolders.add(ix);
+      ix.vocabTimer = setTimeout(() => { ix.vocab = null; ix.vocabTimer = 0; vocabHolders.delete(ix); }, VOCAB_TTL_MS);
+      if (ix.vocabTimer && typeof ix.vocabTimer.unref === 'function') ix.vocabTimer.unref();
+    }
+    /** Frees every typo word list now (they are rebuilt on the next fix). Returns { lists, words } as it was. */
+    function dropVocabulary() {
+      let lists = 0, words = 0;
+      for (const ix of vocabHolders) {
+        if (ix.vocab) { lists++; words += ix.vocab.words.size; ix.vocab = null; }
+        if (ix.vocabTimer) { clearTimeout(ix.vocabTimer); ix.vocabTimer = 0; }
+      }
+      vocabHolders.clear();
+      return { lists, words };
+    }
+    /** The words of the names (TYPO_MIN-1 .. TYPO_MAX letters) with the number of names holding them, and the commonest letters. Built on first use. */
+    function vocabOf(ix) {
+      if (ix.vocab) { keepVocab(ix); return ix.vocab; }
+      const hay = ix.hayN, len = hay.length, words = new Map(), freq = new Uint32Array(65536);
+      let start = 0;
+      for (let i = 0; i <= len; i++) {
+        const c = i < len ? hay.charCodeAt(i) : CH_NL;
+        if (c !== CH_SPACE && c !== CH_NL) continue;
+        const wl = i - start;
+        if (wl >= TYPO_MIN - 1 && wl <= TYPO_MAX) { const w = hay.substring(start, i); words.set(w, (words.get(w) || 0) + 1); }
+        start = i + 1;
+      }
+      for (const w of words.keys()) for (let k = 0; k < w.length; k++) freq[w.charCodeAt(k)]++;
+      const order = [];
+      for (let c = 0; c < 65536; c++) if (freq[c] && c !== CH_SPACE && c !== CH_NL) order.push(c);
+      order.sort((a, b) => freq[b] - freq[a]);
+      ix.vocab = { words, letters: order.slice(0, TYPO_LETTERS).map(c => String.fromCharCode(c)) };
+      keepVocab(ix);
+      return ix.vocab;
+    }
+    const occurs = (ix, tok) => ix.hayN.includes(tok) || (ix.hasExtras && ix.hayX.includes(tok)) || (ix.dyn !== null && Array.from(ix.dyn.values()).some(t => t.includes(tok)));
+    /** The most common word one edit away from tok (ties: alphabetical), or null. */
+    function nearestWord(tok, vocabs) {
+      let best = null, bestCount = 0;
+      const consider = w => {
+        if (w === tok || w.length < TYPO_MIN - 1) return;
+        let count = 0;
+        for (let v = 0; v < vocabs.length; v++) count += vocabs[v].words.get(w) || 0;
+        if (count > bestCount || (count > 0 && count === bestCount && w < best)) { best = w; bestCount = count; }
+      };
+      const L = tok.length, letters = new Set();
+      vocabs.forEach(v => v.letters.forEach(ch => letters.add(ch)));
+      for (let i = 0; i < L; i++) consider(tok.slice(0, i) + tok.slice(i + 1));
+      for (let i = 0; i + 1 < L; i++) consider(tok.slice(0, i) + tok[i + 1] + tok[i] + tok.slice(i + 2));
+      for (const ch of letters) {
+        for (let i = 0; i < L; i++) if (tok[i] !== ch) consider(tok.slice(0, i) + ch + tok.slice(i + 1));
+        for (let i = 0; i <= L; i++) consider(tok.slice(0, i) + ch + tok.slice(i));
+      }
+      return best;
+    }
+    /** The tokens with every unknown long word replaced by its nearest word, or null when nothing can be fixed. */
+    function correctTokens(ix, tokens) {
+      try {
+        const known = [ix];
+        let pools = null;
+        if (poolsOf) { try { pools = poolsOf(); } catch { pools = null; } }
+        if (Array.isArray(pools)) for (const p of pools) { const x = Array.isArray(p) ? index(p) : null; if (x && known.indexOf(x) < 0) known.push(x); }
+        const fixed = tokens.slice();
+        let vocabs = null, changed = false;
+        for (let j = 0; j < fixed.length; j++) {
+          const tok = fixed[j];
+          if (tok.length < TYPO_MIN || tok.length > TYPO_MAX || /\d/.test(tok) || known.some(k => occurs(k, tok))) continue;
+          if (!vocabs) vocabs = known.map(vocabOf);
+          const w = nearestWord(tok, vocabs);
+          if (!w) return null;
+          fixed[j] = w;
+          changed = true;
+        }
+        return changed ? fixed : null;
+      } catch { return null; } // a nicety: the plain answer (no match) stands
+    }
+
     // ---- search ------------------------------------------------------------------------------------------------
     /**
      * @param {object[]} pool catalog array
      * @param {string|object} query text or parseQuery() result
-     * @param {{limit?:number,offset?:number,kind?:string,group?:string,series?:boolean}} [opts]
+     * @param {{limit?:number,offset?:number,kind?:string,group?:string,series?:boolean,typos?:boolean}} [opts]
      *   limit/offset page the ranked list; kind/group keep only items with that item.kind / item.group;
-     *   series: ignore episode markers in the query (series cards).
-     * @returns {{items:object[],total:number}} ranked page and the number of matches. Treat the arrays as read-only.
+     *   series: ignore episode markers in the query (series cards); typos:false never retries a query with fixed words.
+     * @returns {{items:object[],total:number,corrected?:string}} ranked page and the number of matches. Treat the arrays as
+     * read-only. `corrected` is the query that was really searched when a typo was fixed (see "typo tolerance").
+     * If the index cannot be built (say, the device is out of memory) a plain substring scan answers instead of failing.
      */
     function search(pool, query, opts) {
+      try { return searchIndexed(pool, query, opts); } catch (err) { failed(err); return searchFallback(pool, query, opts); }
+    }
+    function searchFallback(pool, query, opts) {
+      if (!Array.isArray(pool)) return { items: [], total: 0 };
+      const op = opts || {};
+      let tokens;
+      try {
+        const qp = typeof query === 'object' && query ? query : parseQuery(query);
+        tokens = op.series ? qp.seriesTokens : qp.tokens;
+      } catch { tokens = String(query && query.raw != null ? query.raw : query == null ? '' : query).toLowerCase().split(/\s+/).filter(Boolean); }
+      const fits = it => (op.kind == null || it.kind === op.kind) && (op.group == null || it.group === op.group);
+      const items = [];
+      for (let i = 0; i < pool.length; i++) {
+        const it = pool[i];
+        if (!it || !fits(it)) continue;
+        const name = String(it.name == null ? '' : it.name).toLowerCase();
+        if (tokens.every(t => name.includes(t))) items.push(it);
+      }
+      return { items: !tokens.length && !op.kind && !op.group ? pool : items, total: items.length };
+    }
+    function searchIndexed(pool, query, opts) {
       const ix = index(pool);
       if (!ix) return { items: [], total: 0 };
       const op = opts || {};
@@ -299,7 +432,7 @@
       }
 
       const phrase = op.series ? qp.seriesPhrase : qp.phrase;
-      const memoKey = `${ix.id}:${ix.version}:${op.series ? 's' : 'a'}:${op.kind == null ? '' : op.kind}:${op.group == null ? '' : op.group}:${limit}:${offset}:${qp.qNorm}`;
+      const memoKey = `${ix.id}:${ix.version}:${op.series ? 's' : 'a'}:${typosEnabled && op.typos !== false ? 't' : 'n'}:${op.kind == null ? '' : op.kind}:${op.group == null ? '' : op.group}:${limit}:${offset}:${qp.qNorm}`;
       const memoHit = memo.get(memoKey);
       if (memoHit) return memoHit;
 
@@ -361,27 +494,73 @@
         }
         for (let k = 0, len = to - from; k < len; k++) items.push(pool[ids[k]]);
       }
-      const result = { items, total };
+      let result = { items, total };
+      if (total === 0 && typosEnabled && op.typos !== false) {
+        const fixed = correctTokens(ix, uniq);
+        if (fixed) {
+          const text = fixed.join(' ');
+          const again = searchIndexed(pool, { raw: qp.raw, qNorm: text, tokens: fixed, seriesTokens: fixed, phrase: text, seriesPhrase: text }, { ...op, series: false, typos: false });
+          if (again.total > 0) result = { items: again.items.slice(), total: again.total, corrected: text }; // own array: the memoised answer to the fixed query stays untouched
+        }
+      }
       memo.set(memoKey, result);
       return result;
     }
 
-    /** Drop-in for the old filterAndRankItems(pool, qp, forSeriesCard): all matches ranked; the pool itself for an empty query. */
+    /**
+     * Drop-in for the old filterAndRankItems(pool, qp, forSeriesCard): all matches ranked; the pool itself for an empty query.
+     * When a typo was fixed the returned array has a (non-enumerable) `corrected` string: the text that was searched.
+     */
     function rank(pool, qp, forSeriesCard) {
       const q = qp || parseQuery('');
       if (!(forSeriesCard ? q.seriesTokens : q.tokens).length) return pool;
-      return search(pool, q, { series: Boolean(forSeriesCard) }).items;
+      const r = search(pool, q, { series: Boolean(forSeriesCard) });
+      if (r.corrected && !('corrected' in r.items)) Object.defineProperty(r.items, 'corrected', { value: r.corrected });
+      return r.items;
     }
 
-    /** Forgets remembered result lists (call when the catalog is replaced so the old items can be collected). */
-    function clearMemo() { memo.clear(); }
+    /** Forgets remembered result lists; returns how many there were. (A replaced catalog also wants dropVocabulary().) */
+    function clearMemo() { const n = memo.size; memo.clear(); return n; }
+    /** fn(error) is called whenever indexing or an indexed search failed and the slower fallback answered. */
+    function onError(fn) { errorSink = typeof fn === 'function' ? fn : null; }
 
-    return { parseQuery, index, refresh, warm, search, rank, clearMemo, fold };
+    const bytesOfIndex = ix => 2 * (ix.hayN.length + ix.hayX.length) + ix.offN.byteLength + ix.offX.byteLength + ix.nameLen.byteLength
+      + (ix.dupGroup ? ix.dupGroup.byteLength : 0) + (ix.facets ? ix.facets.kindId.byteLength + ix.facets.groupId.byteLength : 0);
+    /**
+     * Gives the index memory back: every index, the typo word lists, the remembered results and the scratch buffers go. Nothing
+     * breaks: the next query on a catalog builds its index again (about 100 ms for 60k titles). Idle warm-ups that were
+     * still running stop. Returns { indexes, bytes } - how many indexes were alive (null where WeakRef is missing, so it is
+     * not known) and roughly how big they were (an upper estimate).
+     */
+    function dropIndexes() {
+      let count = 0, bytes = sc.n * 16;
+      if (liveIndexes) {
+        for (const ref of liveIndexes) { const ix = ref.deref(); if (ix) { count++; bytes += bytesOfIndex(ix); } }
+        liveIndexes.clear();
+      }
+      dropVocabulary();
+      memo.clear();
+      indexes = new WeakMap();
+      builders = new WeakMap();
+      sc = { n: 0, maskN: null, maskX: null, tier: null, bk: null, ids: null, counts: sc.counts };
+      epoch++;
+      drops++;
+      return { indexes: liveIndexes ? count : null, bytes };
+    }
+    /** What the engine holds now: live indexes (null where WeakRef is missing), builds and drops so far, remembered results, word lists. */
+    function stats() {
+      let alive = 0;
+      if (liveIndexes) for (const ref of liveIndexes) if (ref.deref()) alive++;
+      return { indexes: liveIndexes ? alive : null, builds, drops, memo: memo.size, vocabularies: vocabHolders.size };
+    }
+
+    return { parseQuery, index, refresh, warm, search, rank, clearMemo, dropVocabulary, dropIndexes, stats, onError, fold };
   }
 
   const engine = createEngine();
   return {
     TIER, createEngine, parseQuery: engine.parseQuery, index: engine.index, refresh: engine.refresh, warm: engine.warm,
-    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo
+    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo, dropVocabulary: engine.dropVocabulary,
+    dropIndexes: engine.dropIndexes, stats: engine.stats, onError: engine.onError
   };
 });

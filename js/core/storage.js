@@ -1,5 +1,7 @@
 /* Storage wrappers that never throw: localStorage JSON store with quota handling, an IndexedDB key/value cache with a
- * bounded in-memory layer, and a tolerant JSON parser. UMD: window.StreamlineCore.Storage / require(). */
+ * bounded in-memory layer, a tolerant JSON parser, the registry of everything the app persists, and a small diagnostics
+ * channel: every failure (damaged value, full storage, IndexedDB unavailable) is reported through report()/onIssue() so
+ * the app can write it into its log instead of falling back silently. UMD: window.StreamlineCore.Storage / require(). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./lru'));
   else (root.StreamlineCore = root.StreamlineCore || {}).Storage = factory(root.StreamlineCore.LRU);
@@ -13,10 +15,52 @@
   // The full catalog lives in `catalog`; keeping the raw payload in memory as well would double its footprint.
   const NO_MEMORY_KEYS = /^catalogV\d+$/;
 
+  /**
+   * Everything the app persists. tests/unit/core-keys.test.js scans the scripts and fails when a key is written but never
+   * read (or the other way round), or when this list and the code disagree - so it stays true.
+   *   where  'localStorage' (JSON text) or 'indexedDB' (structured clones; `name:*` is a family of keys)
+   *   cache  true: can be rebuilt (provider refresh, online lookup); the REGENERABLE_* lists name the ones dropped first
+   *          when space runs out (the IndexedDB catalog is rebuildable too, but is never sacrificed for a smaller entry)
+   *   legacy true: written by an older build only; still read once to migrate, then removed
+   */
+  const LS = 'localStorage', IDB = 'indexedDB';
+  const KEYS = {
+    xtMeta: { where: LS, owner: 'app.js', what: 'saved Xtream login: { s: server, u: user, p: password }' },
+    proxyUrl: { where: LS, owner: 'app.js', what: 'custom proxy base URL (string)' },
+    uaChoice: { where: LS, owner: 'app.js', what: 'User-Agent selector value (string)' },
+    workingUA: { where: LS, owner: 'app.js', what: 'last User-Agent the provider accepted (string)' },
+    fav: { where: LS, owner: 'app.js', what: 'favourite item ids (string[])' },
+    watchHistory: { where: LS, owner: 'app.js', what: 'played entries, newest first, at most 250 (object[])' },
+    watchProg: { where: LS, owner: 'app.js', what: 'resume positions by item id: { pos, dur, pct, completed } (object)' },
+    seriesLast: { where: LS, owner: 'app.js', what: 'last episode watched per series key (object)' },
+    tvMode: { where: LS, owner: 'app.js', what: 'TV layout on desktop (boolean)' },
+    hideFooter: { where: LS, owner: 'app.js', what: 'footer hint bar hidden (boolean)' },
+    vol: { where: LS, owner: 'app.js', what: 'player volume 0..1 (number)' },
+    subSize: { where: LS, owner: 'app.js', what: 'subtitle font size in px (number)' },
+    subColor: { where: LS, owner: 'app.js', what: 'subtitle text colour (string)' },
+    subBgColor: { where: LS, owner: 'app.js', what: 'subtitle background colour (string)' },
+    subBgAlpha: { where: LS, owner: 'app.js', what: 'subtitle background opacity 0..1 (number)' },
+    subLang: { where: LS, owner: 'app.js', what: 'subtitle language filter in the picker (string)' },
+    subLangPref: { where: LS, owner: 'app.js', what: 'preferred subtitle language (string)' },
+    theme: { where: LS, owner: 'theme.js', what: 'theme key (string)' },
+    fx: { where: LS, owner: 'platform.js', what: "visual effects level: 'auto' | 'full' | 'lite'" },
+    fastBootV1: { where: LS, owner: 'app.js', cache: true, what: 'small first-screen catalog snapshot for an instant start' },
+    cacheV2: { where: LS, owner: 'app.js', cache: true, what: 'full catalog, only when neither IndexedDB nor the disk cache took it' },
+    cache: { where: LS, owner: 'app.js', cache: true, legacy: true, what: 'legacy M3U list of version 1, read once to migrate it' },
+    catalogV3: { where: IDB, owner: 'app.js', cache: true, what: 'full catalog { live, vod, series, xtSession, savedAt }' },
+    'seriesEps:*': { where: IDB, owner: 'app.js', cache: true, what: 'episodes of one Xtream series, by series id' },
+    'subSearch:*': { where: IDB, owner: 'app.js', cache: true, what: 'online subtitle search results' },
+    'subCm:*': { where: IDB, owner: 'app.js', cache: true, what: 'online subtitle title matches' },
+    'subCues:*': { where: IDB, owner: 'app.js', cache: true, what: 'parsed cues of the chosen subtitle, by item id' }
+  };
+  // Written by older builds but never read by anything; start-up removes the leftovers.
+  const RETIRED_KEYS = ['lastSec', 'last', 'src'];
+
   function isQuotaError(e) {
     return Boolean(e) && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014 || /quota/i.test(`${e.name} ${e.message}`));
   }
   const attempt = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+  const errorText = e => (e ? `${e.name || 'Error'}${e.message ? `: ${e.message}` : ''}` : '');
 
   /** Tolerant JSON.parse: BOM/whitespace tolerated, anything unparsable gives `fallback`. */
   function parseJson(text, fallback = null) {
@@ -32,6 +76,35 @@
     boolean: v => typeof v === 'boolean'
   };
 
+  /**
+   * Diagnostics channel. report(level, message, details) buffers entries until subscribe(fn) attaches the log (the app's
+   * log does not exist yet while the first settings are read); the buffer is replayed to the subscriber. The same message
+   * is logged three times and then only every 50th time, so a failing periodic save cannot flood the log.
+   */
+  function createIssues(max = 80) {
+    const pending = [], counts = new Map();
+    let sink = null;
+    function emit(entry) {
+      if (sink) attempt(() => sink(entry));
+      else { pending.push(entry); if (pending.length > max) pending.shift(); }
+    }
+    return {
+      report(level, message, details) {
+        const key = `${level}|${message}`;
+        const n = (counts.get(key) || 0) + 1;
+        counts.set(key, n);
+        if (counts.size > 200) counts.delete(counts.keys().next().value);
+        if (n > 3 && n % 50 !== 0) return;
+        const text = details == null ? '' : attempt(() => String(details), '');
+        emit({ ts: new Date().toISOString(), level, source: 'storage', message: n > 3 ? `${message} (x${n})` : message, details: text.slice(0, 300) });
+      },
+      subscribe(fn) {
+        sink = typeof fn === 'function' ? fn : null;
+        if (sink) pending.splice(0).forEach(e => attempt(() => sink(e)));
+      }
+    };
+  }
+
   /** Map-backed stand-in with the localStorage surface, used when real storage is unavailable. */
   function memoryBackend() {
     const m = new Map();
@@ -41,48 +114,59 @@
     };
   }
   /** window.localStorage, or an in-memory fallback when it is blocked (privacy modes, sandboxed frames). */
-  function safeLocalStorage(g) {
+  function safeLocalStorage(g, report) {
     try {
       const ls = g.localStorage;
-      if (!ls) return memoryBackend();
+      if (!ls) throw Object.assign(new Error('no localStorage'), { name: 'NotSupported' });
       ls.setItem('__sl_probe', '1');
       ls.removeItem('__sl_probe');
       return ls;
     } catch (e) {
-      return isQuotaError(e) ? g.localStorage : memoryBackend(); // a full store still reads fine
+      if (isQuotaError(e)) return g.localStorage; // a full store still reads fine
+      if (report) attempt(() => report('WARN', 'Browser storage is blocked: settings and favourites last for this session only', errorText(e)));
+      return memoryBackend();
     }
   }
 
   /**
    * JSON store over a localStorage-like backend. get(key, fallback[, guard]) -> value | fallback, set(key, value) -> boolean.
    * Never throws. When the quota is hit, regenerable caches are dropped (in `regenerable` order) before giving up.
+   * options: regenerable (eviction order), onEvict(key), report(level, message, details) for every damaged value / failed write.
    */
   function createStore(backend, options) {
     const o = options || {};
     const regenerable = o.regenerable || REGENERABLE_KEYS;
     const onEvict = o.onEvict;
+    const note = (level, message, details) => { if (o.report) attempt(() => o.report(level, message, details)); };
     const store = {
       get(key, fallback, guard) {
-        try {
-          const raw = backend.getItem(key);
-          if (raw == null) return fallback;
-          const v = JSON.parse(raw);
-          if (v == null) return fallback;
-          const check = typeof guard === 'string' ? GUARDS[guard] : guard;
-          return check && !check(v) ? fallback : v;
-        } catch { return fallback; }
+        let raw;
+        try { raw = backend.getItem(key); } catch (e) { note('WARN', `Could not read the saved setting "${key}"`, errorText(e)); return fallback; }
+        if (raw == null) return fallback;
+        let v;
+        try { v = JSON.parse(raw); } catch { note('WARN', `The saved setting "${key}" is damaged and was ignored`, 'not valid JSON'); return fallback; }
+        if (v == null) return fallback;
+        const check = typeof guard === 'string' ? GUARDS[guard] : guard;
+        if (check && !check(v)) { note('WARN', `The saved setting "${key}" has an unexpected shape and was ignored`, typeof guard === 'string' ? `expected ${guard}` : ''); return fallback; }
+        return v;
       },
       set(key, value) {
         let json;
-        try { json = JSON.stringify(value); } catch { return false; }
+        try { json = JSON.stringify(value); } catch (e) { note('WARN', `Could not save "${key}" (it cannot be serialised)`, errorText(e)); return false; }
         if (json === undefined) return store.remove(key);
-        try { backend.setItem(key, json); return true; } catch (e) { if (!isQuotaError(e)) return false; }
+        try { backend.setItem(key, json); return true; } catch (e) {
+          if (!isQuotaError(e)) { note('WARN', `Could not save "${key}"`, errorText(e)); return false; }
+        }
         for (const victim of regenerable) {
           if (victim === key || attempt(() => backend.getItem(victim), null) == null) continue;
           attempt(() => backend.removeItem(victim));
           if (onEvict) attempt(() => onEvict(victim));
-          try { backend.setItem(key, json); return true; } catch (e) { if (!isQuotaError(e)) return false; }
+          note('WARN', `Storage is full: dropped the cached "${victim}" to make room for "${key}"`, '');
+          try { backend.setItem(key, json); return true; } catch (e) {
+            if (!isQuotaError(e)) { note('WARN', `Could not save "${key}"`, errorText(e)); return false; }
+          }
         }
+        note('WARN', `Storage is full: "${key}" could not be saved`, '');
         return false;
       },
       remove(key) { try { backend.removeItem(key); return true; } catch { return false; } },
@@ -94,6 +178,7 @@
   /**
    * Promise key/value cache on IndexedDB (get -> value | null, set -> boolean, remove, keys) with a small LRU in front.
    * Every failure resolves instead of rejecting; without IndexedDB it behaves as an in-memory cache.
+   * options: indexedDB, dbName, storeName, regenerable, noMemory, openTimeoutMs, mem, report(level, message, details).
    */
   function createKv(options) {
     const o = options || {};
@@ -105,6 +190,7 @@
     const sizeOf = v => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? ((v.episodes && v.episodes.length) || (v.cues && v.cues.length) || 1) : 1);
     const mem = o.mem || new LRU({ max: 64, maxCost: 20000, cost: sizeOf });
     const skipMem = key => Boolean(noMemory) && noMemory.test(key);
+    const note = (message, details) => { if (o.report) attempt(() => o.report('WARN', message, details)); };
     let db = null, dbProm = null;
 
     function reset() { db = null; dbProm = null; }
@@ -113,16 +199,24 @@
       if (dbProm) return dbProm;
       dbProm = new Promise(resolve => {
         let settled = false, timer = null;
-        const done = handle => { if (handle) { db = handle; handle.onversionchange = () => { attempt(() => handle.close()); reset(); }; } if (!settled) { settled = true; clearTimeout(timer); resolve(handle); } };
+        const done = (handle, why) => {
+          if (handle) { db = handle; handle.onversionchange = () => { attempt(() => handle.close()); reset(); }; }
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            if (!handle) note('IndexedDB is unavailable: cached catalogs, episodes and subtitles last for this session only', why || '');
+            resolve(handle);
+          }
+        };
         try {
-          if (!idb) return done(null);
-          timer = setTimeout(() => done(null), openTimeoutMs); // a hung open must not block start-up forever
+          if (!idb) return done(null, 'not supported here');
+          timer = setTimeout(() => done(null, `opening took more than ${openTimeoutMs >= 1000 ? `${Math.round(openTimeoutMs / 1000)} s` : `${openTimeoutMs} ms`}`), openTimeoutMs); // a hung open must not block start-up forever
           const req = idb.open(dbName, 1);
           req.onupgradeneeded = () => { const d = req.result; if (!d.objectStoreNames.contains(storeName)) d.createObjectStore(storeName); };
           req.onsuccess = () => done(req.result);
-          req.onerror = () => done(null);
-          req.onblocked = () => done(null);
-        } catch { done(null); }
+          req.onerror = () => done(null, errorText(req.error) || 'open failed');
+          req.onblocked = () => done(null, 'blocked by another tab');
+        } catch (e) { done(null, errorText(e)); }
       });
       return dbProm;
     }
@@ -132,15 +226,15 @@
       return run((handle, resolve) => {
         const r = handle.transaction(storeName, 'readonly').objectStore(storeName).get(key);
         r.onsuccess = () => resolve(r.result);
-        r.onerror = () => resolve(undefined);
+        r.onerror = () => { note(`Could not read "${key}" from IndexedDB`, errorText(r.error)); resolve(undefined); };
       }, undefined);
     }
     function write(key, value) {
       return run((handle, resolve) => {
         const tx = handle.transaction(storeName, 'readwrite');
-        tx.objectStore(storeName).put(value, key);
+        try { tx.objectStore(storeName).put(value, key); } catch (e) { resolve({ ok: false, quota: isQuotaError(e), error: e }); return; } // e.g. DataCloneError
         tx.oncomplete = () => resolve({ ok: true });
-        const fail = () => resolve({ ok: false, quota: isQuotaError(tx.error) });
+        const fail = () => resolve({ ok: false, quota: isQuotaError(tx.error), error: tx.error });
         tx.onerror = fail;
         tx.onabort = fail;
       }, { ok: false, quota: false });
@@ -166,11 +260,15 @@
     async function evictRegenerable(except) {
       const victims = (await allKeys()).filter(k => k !== except && typeof k === 'string' && regenerable.some(re => re.test(k)));
       victims.forEach(k => mem.delete(k));
-      return removeKeys(victims);
+      const ok = await removeKeys(victims);
+      if (victims.length) note(`IndexedDB is full: dropped ${victims.length} cached entr${victims.length === 1 ? 'y' : 'ies'} (episodes, subtitles) to make room`, '');
+      return ok;
     }
 
     return {
       mem,
+      /** Forgets the in-memory copies (IndexedDB still has every entry); returns how many there were. */
+      dropMemory() { const n = mem.size; mem.clear(); return n; },
       async get(key) {
         if (mem.has(key)) return mem.get(key);
         const value = await read(key);
@@ -184,6 +282,7 @@
           await evictRegenerable(key);
           res = await write(key, value);
         }
+        if (!res.ok && db) note(res.quota ? `IndexedDB is full: "${key}" could not be cached` : `Could not cache "${key}" in IndexedDB`, errorText(res.error));
         return res.ok;
       },
       async remove(key) { mem.delete(key); return removeKeys([key]); },
@@ -192,13 +291,25 @@
     };
   }
 
-  /** Wires both stores to a global object (window). */
+  /**
+   * Wires the stores to a global object (window). Returns { store, kv, onIssue, report }: onIssue(fn) receives every storage
+   * warning (and everything passed to report()) - buffered ones first; the app forwards them to its log.
+   */
   function create(g) {
     const scope = g || (typeof self !== 'undefined' ? self : {});
+    const issues = createIssues();
     let idb = null;
     try { idb = scope.indexedDB || null; } catch { idb = null; }
-    return { store: createStore(safeLocalStorage(scope)), kv: createKv({ indexedDB: idb }) };
+    return {
+      store: createStore(safeLocalStorage(scope, issues.report), { report: issues.report }),
+      kv: createKv({ indexedDB: idb, report: issues.report }),
+      onIssue: issues.subscribe,
+      report: issues.report
+    };
   }
 
-  return { isQuotaError, parseJson, memoryBackend, safeLocalStorage, createStore, createKv, create, REGENERABLE_KEYS, REGENERABLE_IDB, NO_MEMORY_KEYS };
+  return {
+    isQuotaError, parseJson, memoryBackend, safeLocalStorage, createStore, createKv, createIssues, create,
+    REGENERABLE_KEYS, REGENERABLE_IDB, NO_MEMORY_KEYS, KEYS, RETIRED_KEYS
+  };
 });
