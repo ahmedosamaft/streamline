@@ -623,3 +623,34 @@ test('typo tolerance is fast on a 60k catalog and free for queries that match', 
   assert.ok(buildMs < 1500, `first typo (word list built) took ${buildMs.toFixed(0)} ms`);
   assert.ok(times[190] < 40, `typo query p95 ${times[190].toFixed(1)} ms`);
 });
+
+test('typo tolerance fuzz: a fixed query answers exactly like the fixed text, and nothing throws', () => {
+  const r = fx.rng(4242);
+  const pick = a => a[Math.floor(r() * a.length)];
+  const LATIN = [...'abcdefghijklmnopqrstuvwxyzé'], ARABIC = [...'ابتثجحخدذرزسشصضطظعغفقكلمنهويةى'];
+  const word = () => { const al = r() < 0.7 ? LATIN : ARABIC; let w = ''; for (let n = 5 + Math.floor(r() * 5); n > 0; n--) w += pick(al); return w; };
+  const words = Array.from({ length: 300 }, word);
+  const pool = Array.from({ length: 1500 }, (_, i) => ({ id: 'i' + i, kind: 'vod', group: 'G', name: Array.from({ length: 1 + Math.floor(r() * 4) }, () => pick(words)).join(pick([' ', '-', ' | '])) }));
+  const edit = w => {
+    const al = /[a-zé]/.test(w) ? LATIN : ARABIC, i = Math.floor(r() * w.length);
+    switch (Math.floor(r() * 4)) {
+      case 0: return w.slice(0, i) + w.slice(i + 1);
+      case 1: return w.slice(0, i) + pick(al) + w.slice(i + 1);
+      case 2: return w.slice(0, i) + pick(al) + w.slice(i);
+      default: return i + 1 < w.length ? w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2) : w;
+    }
+  };
+  const eng = S.createEngine();
+  let fixed = 0;
+  for (let n = 0; n < 500; n++) {
+    const q = r() < 0.15 ? `${edit(edit(pick(words)))} ${pick(words)}` : edit(pick(words)) + (r() < 0.4 ? ` ${pick(words)}` : '');
+    let res;
+    assert.doesNotThrow(() => { res = eng.search(pool, q); }, q);
+    if (!res.corrected) continue;
+    fixed++;
+    const plain = eng.search(pool, res.corrected, { typos: false });
+    assert.deepEqual(res.items.map(x => x.id), plain.items.map(x => x.id), q);
+    assert.ok(res.total > 0 && res.total === plain.total, q);
+  }
+  assert.ok(fixed > 100, `only ${fixed} of 500 mistyped queries were fixed`);
+});
