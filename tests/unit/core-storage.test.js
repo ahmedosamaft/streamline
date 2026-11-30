@@ -108,6 +108,36 @@ test('store.get falls back for missing, corrupt, null and guard-failing values',
   assert.equal(st.get('s', '', 'string'), 'hi');
 });
 
+test('the named guards accept what the app writes and refuse everything else, for every JSON type', () => {
+  const table = {
+    unit: { ok: [0, 1, 0.5, 0.75], bad: [-0.1, 1.01, 7, -3, 1e9, 'x', '0.5', true, null, [], {}, [0.5]] },
+    fontSize: { ok: [8, 24, 48, 200], bad: [0, 7.9, 201, 1e9, -5, '24', true, [], {}, [24]] },
+    hexColor: { ok: ['#fff', '#FFFFFF', '#1a2B3c', '#000'], bad: ['', 'fff', '#ffff', '#12', '#gggggg', 'red', 'rgb(1,2,3)', '#fff;}body{display:none', 42, true, [], {}, ['#fff']] },
+    urlOrEmpty: { ok: ['', 'http://h:8080', 'https://proxy.example.com/base'], bad: ['not a url', 'javascript:alert(1)', 'ftp://h', 'http://', 'http://a b', `http://${'x'.repeat(3000)}`, 42, true, [], {}, ['http://h']] },
+    number: { ok: [0, -1, 2.5], bad: [NaN, Infinity, '1', true, [], {}] },
+    boolean: { ok: [true, false], bad: [0, 1, 'true', 'false', [], {}] },
+    string: { ok: ['', 'x'], bad: [0, true, [], {}, ['x']] },
+    array: { ok: [[], [1]], bad: ['x', 1, true, {}] },
+    object: { ok: [{}, { a: 1 }], bad: [[], 'x', 1, true] }
+  };
+  for (const [name, { ok, bad }] of Object.entries(table)) {
+    const guard = S.GUARDS[name];
+    for (const v of ok) assert.equal(guard(v), true, `${name} accepts ${JSON.stringify(v)}`);
+    for (const v of bad) assert.equal(guard(v), false, `${name} refuses ${JSON.stringify(v)}`);
+    const ls = fakeLocalStorage();
+    const st = S.createStore(ls);
+    for (const v of bad) {
+      ls.setItem('k', JSON.stringify(v));
+      assert.equal(st.get('k', 'DEFAULT', name), 'DEFAULT', `${name}: ${JSON.stringify(v)} gives the default`);
+    }
+    for (const v of ok) {
+      ls.setItem('k', JSON.stringify(v));
+      assert.deepEqual(st.get('k', 'DEFAULT', name), v, `${name}: ${JSON.stringify(v)} is kept`);
+    }
+  }
+  assert.deepEqual(Object.keys(S.GUARDS).sort(), Object.keys(table).sort(), 'every guard is covered by this table');
+});
+
 test('store.set(undefined) removes the key; unserialisable values return false', () => {
   const ls = fakeLocalStorage();
   const st = S.createStore(ls);
@@ -525,6 +555,8 @@ test('the persisted-key registry is well formed and agrees with the eviction lis
     assert.ok(['localStorage', 'indexedDB'].includes(info.where), key);
     assert.ok(info.owner && info.what, `${key} needs an owner and a description`);
     assert.ok(!S.RETIRED_KEYS.includes(key), `${key} is retired`);
+    if (info.guard !== undefined) assert.ok(typeof S.GUARDS[info.guard] === 'function', `${key}: "${info.guard}" is not a guard`);
+    if (info.setting) assert.ok(info.where === 'localStorage' && !info.cache && !info.legacy, `${key}: a setting is a plain localStorage preference`);
   }
   assert.deepEqual(S.RETIRED_KEYS, ['lastSec', 'last', 'src']);
   const flagged = Object.keys(S.KEYS).filter(k => S.KEYS[k].where === 'localStorage' && S.KEYS[k].cache);

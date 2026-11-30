@@ -24,7 +24,7 @@ const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
 const DEFAULT_XT_USER='392849864';
 const isSmartTvUA=Platform.isSmartTv;
 const isMobile=Platform.isMobile;
-let tvMode=!isMobile&&Boolean(store.get('tvMode',true)||isSmartTvUA||Platform.forceTvQuery);
+let tvMode=!isMobile&&Boolean(store.get('tvMode',true,'boolean')||isSmartTvUA||Platform.forceTvQuery);
 document.body.classList.toggle('mobile',isMobile);
 let tvFocusedEl=null,allowNativeInputFocus=false,webosKeyboardVisible=false;
 let lastBackHandledAt=0,lastFsToggleAt=0,fsCtrlTimer=null;
@@ -114,14 +114,13 @@ function restoreTvFocusDescriptor(desc){
 }
 const subState={
   cues:[],enabled:false,label:'',langCode:'',delay:0,
-  size:Number(store.get('subSize',24))||24,
-  color:store.get('subColor','#ffffff'),
-  bgColor:store.get('subBgColor','#000000'),
-  bgAlpha:Number(store.get('subBgAlpha',0.75)),
+  size:store.get('subSize',24,'fontSize'),
+  color:store.get('subColor','#ffffff','hexColor'),
+  bgColor:store.get('subBgColor','#000000','hexColor'),
+  bgAlpha:store.get('subBgAlpha',0.75,'unit'),
   results:[],matches:[],imdbId:'',activeId:'',hlsTracks:[],translating:false,
   flashText:'',flashUntil:0
 };
-if(Number.isNaN(subState.bgAlpha))subState.bgAlpha=0.75;
 let slTextTrack=null,subTickTimer=null;
 let uiLogs=[],errCount=0,logFilePath='',activeUA='IPTVSmartersPlayer';
 
@@ -1121,13 +1120,13 @@ function modesForUrl(u,isVod=false){
   return isVod?['native','ts','hls']:['ts','hls','native'];
 }
 function buildProxyUrl(targetUrl,ua=''){
-  const customProxy=String(store.get('proxyUrl','')||'').trim().replace(/\/+$/,'');
+  const customProxy=String(store.get('proxyUrl','','urlOrEmpty')).trim().replace(/\/+$/,'');
   if(customProxy)return`${customProxy}/proxy?url=${encodeURIComponent(targetUrl)}${ua?'&ua='+encodeURIComponent(ua):''}`;
   if(proxy)return`/proxy?url=${encodeURIComponent(targetUrl)}${ua?'&ua='+encodeURIComponent(ua):''}`;
   return targetUrl;
 }
 function hasProxyActive(){
-  return Boolean(proxy||String(store.get('proxyUrl','')||'').trim());
+  return Boolean(proxy||String(store.get('proxyUrl','','urlOrEmpty')).trim());
 }
 function buildPlayPlan(c){
   const plan=modesForUrl(c.url,c.isVod).map(m=>({url:c.url,m}));
@@ -1244,7 +1243,7 @@ function normalizeServerUrl(raw){
 }
 function getUaCandidates(choice){
   if(choice&&choice!=='auto')return[choice];
-  const saved=store.get('workingUA','');
+  const saved=store.get('workingUA','','string');
   return saved&&AUTO_UAS.includes(saved)?[saved,...AUTO_UAS.filter(x=>x!==saved)]:[...AUTO_UAS];
 }
 // ---- HTTP: every request can be cancelled (AbortSignal), times out when the connection goes quiet, and fails with a readable message ----
@@ -1638,7 +1637,7 @@ async function loadPlaylist(){
 
 $('#settingsBtn').onclick=()=>openDialogModal($('#settingsDlg'),$('#addBtn'));
 $('#closeSettingsBtn').onclick=()=>closeDialogModal($('#settingsDlg'));
-$('#addBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));if(store.get('xtMeta',null)?.s)switchDlgTab('xt');openDialogModal($('#dlg'))};
+$('#addBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));if(store.get('xtMeta',null,'object')?.s)switchDlgTab('xt');openDialogModal($('#dlg'))};
 $('#cancel').onclick=()=>closeDialogModal($('#dlg'));
 $('#load').onclick=loadPlaylist;
 $('#logsBtn').onclick=()=>{if(isDialogOpen($('#settingsDlg')))closeDialogModal($('#settingsDlg'));openLogs()};
@@ -2218,7 +2217,7 @@ async function fetchSubsForImdb(imdbId,type,season,ep,langFilter){
 
   // Sort: preferred/selected language first, deprioritize short clips/trailers, then rank release-name similarity
   const refTokens=norm(cur?.file||cur?.name||'').split(' ').filter(t=>t.length>2);
-  const pref=langFilter!=='all'?langFilter:store.get('subLangPref','ara');
+  const pref=langFilter!=='all'?langFilter:store.get('subLangPref','ara','string');
   collected.sort((a,b)=>{
     const pa=a.source==='IPTV Server'?3:(a.lang===pref?2:(a.lang==='ara'||a.lang==='eng'?1:0));
     const pb=b.source==='IPTV Server'?3:(b.lang===pref?2:(b.lang==='ara'||b.lang==='eng'?1:0));
@@ -2425,11 +2424,11 @@ function openSubDialog(){
 
 // Populate language dropdowns (60+ languages + All Languages) & subtitle color swatches
 {
-  const savedSubLang=store.get('subLang','all');
+  const savedSubLang=store.get('subLang','all','string');
   $('#subLang').innerHTML=`<option value="all">All Languages</option>`+SUB_LANGS.map(([c,,lbl])=>`<option value="${c}">${esc(lbl)}</option>`).join('');
   if([...$('#subLang').options].some(o=>o.value===savedSubLang))$('#subLang').value=savedSubLang;
   $('#subTransLang').innerHTML=SUB_LANGS.map(([c,,lbl])=>`<option value="${c}">${esc(lbl)}</option>`).join('');
-  $('#subTransLang').value=store.get('subLangPref','ara');
+  $('#subTransLang').value=store.get('subLangPref','ara','string');
   $('#subColorPresets').innerHTML=SUB_COLOR_PRESETS.map(([hex,name])=>`<button type="button" class="csw" data-c="${hex}" title="${name}" aria-label="${name}" style="background:${hex}"></button>`).join('');
   applySubAppearance();
   if([...$('#subSizeSel').options].some(o=>Number(o.value)===subState.size))$('#subSizeSel').value=String(subState.size);
@@ -2489,7 +2488,7 @@ $('#subFileInput').onchange=async e=>{
   const f=e.target.files?.[0];if(!f)return;
   try{
     const buf=await f.arrayBuffer();
-    const txt=decodeClientBuffer(buf,store.get('subLangPref','ara'));
+    const txt=decodeClientBuffer(buf,store.get('subLangPref','ara','string'));
     const cues=parseSubtitlesToCues(txt);
     activateSubtitleCues(cues,f.name.slice(0,22),'local','local:'+f.name);
     logApp('INFO',`Loaded local subtitle file "${f.name}" (${cues.length} cues)`);
@@ -2685,8 +2684,7 @@ function isolated(...steps){
 // everything else is redrawn when a title opens or closes.
 {
   const v=$('#v');
-  const initVol=Number(store.get('vol',1));
-  if(Number.isFinite(initVol))v.volume=Math.max(0,Math.min(1,initVol));
+  v.volume=store.get('vol',1,'unit');
   const on=(type,...steps)=>v.addEventListener(type,()=>isolated(...steps));
   const refreshFsBar=()=>{if(isFsCtrlVisible())updateFsCtrlUI()};
   on('volumechange',()=>{if(!v.muted&&Number.isFinite(v.volume))store.set('vol',Math.round(v.volume*100)/100)});
@@ -3629,7 +3627,7 @@ function applyFooterState(hidden){
   store.set('hideFooter',hidden);
 }
 $('#footerBtn').onclick=()=>applyFooterState(!document.body.classList.contains('hide-footer'));
-applyFooterState(Boolean(store.get('hideFooter',false)));
+applyFooterState(Boolean(store.get('hideFooter',false,'boolean')));
 
 // LG webOS system events (virtual keyboard visibility & cursor state)
 document.addEventListener('keyboardStateChange',e=>{
@@ -3870,11 +3868,12 @@ window.addEventListener('keyup',e=>{
 
 if(location.protocol!=='file:')fetch('/ping').then(r=>r.text()).then(t=>{proxy=t==='ok'}).catch(()=>{});
 if(!api){$('#openLogFileBtn').hidden=true;$('#devToolsBtn').hidden=true}
-const savedXt=store.get('xtMeta',null);
+const savedXt=store.get('xtMeta',null,'object');
+const savedField=(value,fallback)=>typeof value==='string'?value:fallback; // a login field of the wrong type is as good as missing
 if(savedXt){
-  $('#xs').value=savedXt.s!==undefined?savedXt.s:DEFAULT_XT_SERVER;
-  $('#xu').value=savedXt.u!==undefined?savedXt.u:DEFAULT_XT_USER;
-  if(savedXt.p)$('#xp').value=savedXt.p;
+  $('#xs').value=savedField(savedXt.s,DEFAULT_XT_SERVER);
+  $('#xu').value=savedField(savedXt.u,DEFAULT_XT_USER);
+  $('#xp').value=savedField(savedXt.p,'');
 }else{
   $('#xs').value=DEFAULT_XT_SERVER;
   $('#xu').value=DEFAULT_XT_USER;
@@ -3884,8 +3883,8 @@ const saveXtDraft=()=>store.set('xtMeta',{s:$('#xs').value,u:$('#xu').value.trim
 $('#xs').addEventListener('input',saveXtDraft);
 $('#xu').addEventListener('input',saveXtDraft);
 $('#xp').addEventListener('input',saveXtDraft);
-const savedProxyUrl=store.get('proxyUrl','');if(savedProxyUrl&&$('#proxyUrl'))$('#proxyUrl').value=savedProxyUrl;
-const savedUaChoice=store.get('uaChoice','auto');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
+const savedProxyUrl=store.get('proxyUrl','','urlOrEmpty');if(savedProxyUrl&&$('#proxyUrl'))$('#proxyUrl').value=savedProxyUrl;
+const savedUaChoice=store.get('uaChoice','auto','string');if([...$('#ua').options].some(o=>o.value===savedUaChoice))$('#ua').value=savedUaChoice;
 $('#themes').innerHTML=Theme.list.map(t=>`<button class="sw${t.light?' light':''}" data-th="${t.key}" title="${t.name}" aria-label="${t.name} theme" style="--a:${t.g[0]};--a2:${t.g[2]};--b:${t.bg};--s:${t.surf}"></button>`).join('');
 function applyTheme(k){const key=Theme.apply(k);document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.th===key));Events.emit('theme:change',key)}
 $('#themes').onclick=e=>{const k=e.target.dataset.th;if(k)applyTheme(k)};
@@ -3937,7 +3936,7 @@ async function refreshCatalogInBackground(loadedFromCache){
   let cachePartial=[]; // sections the saved catalog says the last refresh could not deliver (see applyLoaded)
   // 1. Instant 0ms synchronous Fast-Boot render from localStorage if available
   await bootStage('fast-boot',()=>{
-    const fastBoot=store.get('fastBootV1',null);
+    const fastBoot=store.get('fastBootV1',null,'object');
     if(fastBoot&&fastBoot.vod?.length){
       sec=historyList.length?'history':'vod';
       setCatalog(fastBoot,fastBoot.xtSession||null,false);
@@ -3976,7 +3975,7 @@ async function refreshCatalogInBackground(loadedFromCache){
   }
   if(!loadedFromCache){
     await bootStage('legacy-cache',async()=>{
-      const v2=store.get('cacheV2',null);
+      const v2=store.get('cacheV2',null,'object');
       if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
         sec=historyList.length?'history':'vod';
         cachePartial=Core.Catalog.partialOf(v2);
@@ -3985,7 +3984,7 @@ async function refreshCatalogInBackground(loadedFromCache){
         await idbCache.set('catalogV3',{...v2,savedAt:cachePartial.length?catalogSavedAt:Date.now()});
         loadedFromCache=true;
       }else{
-        const legacy=store.get('cache',[]);
+        const legacy=store.get('cache',[],'array');
         if(legacy.length){
           const migratedM3u=legacy.map(c=>`#EXTINF:-1 tvg-logo="${c.logo||''}" group-title="${c.group||'Other'}",${c.name}\n${c.url}`).join('\n');
           setCatalog(parseM3UCatalog(migratedM3u),null,false);

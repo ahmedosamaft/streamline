@@ -5,6 +5,7 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const Storage = require('../../js/core/storage.js');
 const h = require('../helpers/harness');
 const R = require('../helpers/robust');
 const { createMockServer, CREDENTIALS } = require('../mock/xtream-server');
@@ -901,6 +902,106 @@ describe('core data layer', () => {
           assert.match(log, /Authenticating with Xtream Player API \| http:\/\/127\.0\.0\.1:\d+\/player_api\.php\?username=\*\*\*&password=\*\*\*/);
           assert.match(log, /Playing "Midnight Harbor[^"]*" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/movie\/\*\*\*\/\*\*\*\/\d+\.\w+/);
           app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
+  // Every saved setting the start-up reads, damaged in every way a foreign or corrupted value can be. The first version of
+  // this bug: a non-string subColor made applySubAppearance() throw before the app could say it was ready.
+  const SETTINGS = Object.keys(Storage.KEYS).filter((key) => Storage.KEYS[key].setting);
+  const damage = (raw) => Object.fromEntries(SETTINGS.map((key) => [key, raw]));
+  const KINDS = [
+    ['a number', damage('-1')],
+    ['a boolean', damage('true')],
+    ['an array', damage('[1,2,3,"x",null]')],
+    ['an object', damage('{"a":{"b":[null]},"toString":1}')],
+    ['a string that is no valid value', damage('"not-a-valid-value"')],
+    ['30,000 levels of nesting', damage(`${'['.repeat(30000)}${']'.repeat(30000)}`)],
+    ['values out of range or malicious', {
+      vol: '7', subSize: '1000000000', subBgAlpha: '-3', subColor: '"red;}body{display:none"', subBgColor: '"#12"', proxyUrl: '"javascript:alert(1)"',
+      tvMode: '"yes"', hideFooter: '1', theme: '"nope"', fx: '"turbo"', uaChoice: '"\\u0000"', workingUA: '5', subLang: '[]', subLangPref: '{}'
+    }]
+  ];
+
+  for (const profile of h.profiles()) {
+    describe(`[${profile}] saved settings of the wrong type or range`, () => {
+      for (const [label, entries] of KINDS) {
+        test(`[${profile}] every saved setting holding ${label}: the app starts with the defaults and says what it ignored`, async () => {
+          assert.deepEqual(Object.keys(entries).sort(), [...SETTINGS].sort(), 'every setting of the registry is damaged');
+          const app = await h.openApp({ profile, stack, browser, initScripts: [{ fn: R.INIT.lsRaw, arg: { entries } }] });
+          try {
+            const state = await app.evaluate(() => ({
+              fatal: Boolean(document.querySelector('.sl-fatal')),
+              cards: document.querySelectorAll('#list .ch').length,
+              sub: { color: subState.color, bg: subState.bgColor, size: subState.size, alpha: subState.bgAlpha },
+              fg: document.documentElement.style.getPropertyValue('--sub-fg'),
+              cueStyle: (document.getElementById('subCueStyle') || {}).textContent || '',
+              volume: document.querySelector('#v').volume,
+              theme: document.documentElement.dataset.theme,
+              themes: Theme.list.map((t) => t.key),
+              proxied: buildProxyUrl('http://h/x'),
+              login: [document.querySelector('#xs').value, document.querySelector('#xu').value, document.querySelector('#xp').value]
+            }));
+            assert.equal(state.fatal, false, 'no boot-failure card');
+            assert.ok(state.cards > 0, 'the catalog is listed');
+            assert.deepEqual(state.sub, { color: '#ffffff', bg: '#000000', size: 24, alpha: 0.75 }, 'subtitle appearance falls back to the defaults');
+            assert.equal(state.fg, '#ffffff');
+            assert.ok(!/display:\s*none|body\s*\{/.test(state.cueStyle), `no CSS from a saved value reaches the cue style: ${state.cueStyle}`);
+            assert.equal(state.volume, 1, 'volume falls back to full');
+            assert.ok(state.themes.includes(state.theme), `a known theme is applied (${state.theme})`);
+            assert.ok(!/javascript:/i.test(state.proxied), 'a saved proxy that is no URL is not used');
+            assert.deepEqual(state.login[2], stack.creds.password, 'the saved login is untouched');
+            const lines = await R.appLogs(app);
+            for (const key of ['subColor', 'subBgColor', 'subSize', 'subBgAlpha', 'vol']) {
+              assert.ok(lines.some((l) => l.level === 'WARN' && l.message.includes(`The saved setting "${key}"`) && /ignored/.test(l.message)), `the log says "${key}" was ignored`);
+            }
+            app.assertNoErrors();
+          } finally {
+            await app.close();
+          }
+        });
+      }
+    });
+  }
+
+  for (const profile of h.profiles(['desktop'])) {
+    describe(`[${profile}] the boot-failure card: Reset settings`, () => {
+      test(`[${profile}] arrows cycle the three buttons; Reset settings clears the preferences and keeps the login, favourites and history`, async () => {
+        const seed = { subColor: '#112233', subSize: 40, vol: 0.3, theme: 'noir', hideFooter: true, fav: ['vod:1'], watchHistory: [{ id: 'vod:1', name: 'Keep me', kind: 'vod' }] };
+        const app = await h.openApp({ profile, stack, browser, storage: seed });
+        try {
+          await app.page.route('**/js/app.js', (route) => route.fulfill({ contentType: 'application/javascript', body: 'throw new Error("boot failure");' }));
+          await app.page.reload({ waitUntil: 'domcontentloaded' });
+          await app.waitFor(() => document.querySelector('.sl-fatal'), null, { timeout: 10000 });
+          const focused = () => app.evaluate(() => document.activeElement.textContent);
+          assert.deepEqual(await app.evaluate(() => [...document.querySelectorAll('.sl-fatal button')].map((b) => b.textContent)), ['Reload', 'Clear cached catalog', 'Reset settings']);
+          assert.equal(await focused(), 'Reload');
+          await app.press('Right');
+          assert.equal(await focused(), 'Clear cached catalog');
+          await app.press('Right');
+          assert.equal(await focused(), 'Reset settings');
+          await app.press('Right');
+          assert.equal(await focused(), 'Reload', 'the focus wraps around');
+          await app.press('Left');
+          assert.equal(await focused(), 'Reset settings', 'and goes back');
+          await app.page.unroute('**/js/app.js');
+          await app.page.evaluate(() => document.querySelector('.sl-fatal button:last-child').click());
+          await app.page.waitForLoadState('domcontentloaded');
+          await app.waitReady();
+          const stored = await app.evaluate(() => Object.fromEntries(['subColor', 'subSize', 'vol', 'theme', 'hideFooter', 'xtMeta', 'fav', 'watchHistory'].map((k) => [k, localStorage.getItem(k)])));
+          assert.notEqual(stored.subColor, '"#112233"', 'the saved subtitle colour is gone (the default is saved again at start-up)');
+          assert.notEqual(stored.subSize, '40');
+          assert.notEqual(stored.vol, '0.3');
+          assert.notEqual(stored.theme, '"noir"');
+          assert.notEqual(stored.hideFooter, 'true');
+          assert.ok(JSON.parse(stored.xtMeta).s, 'the login stays');
+          assert.deepEqual(JSON.parse(stored.fav), ['vod:1'], 'favourites stay');
+          assert.ok(JSON.parse(stored.watchHistory).some((x) => x.name === 'Keep me'), 'history stays');
+          assert.equal(await app.evaluate(() => subState.color), '#ffffff', 'the app runs with the defaults');
+          assert.ok((await app.cardCount()) > 0, 'and shows the catalog');
         } finally {
           await app.close();
         }

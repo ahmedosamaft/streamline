@@ -133,7 +133,7 @@ describe('boot recovery', () => {
     }
   });
 
-  test('a startup crash shows a recovery card (Reload / Clear cached catalog) instead of a dead screen', async () => {
+  test('a startup crash shows a recovery card (Reload / Clear cached catalog / Reset settings) instead of a dead screen', async () => {
     const app = await h.openApp({ profile: 'desktop', stack, browser });
     try {
       await app.page.route('**/js/app.js', (route) => route.fulfill({ contentType: 'application/javascript', body: 'throw new Error("boot failure");' }));
@@ -144,7 +144,7 @@ describe('boot recovery', () => {
         loaderHidden: document.getElementById('appLoadingScreen').hidden,
         focused: document.activeElement.textContent
       }));
-      assert.deepEqual(card.buttons, ['Reload', 'Clear cached catalog']);
+      assert.deepEqual(card.buttons, ['Reload', 'Clear cached catalog', 'Reset settings']);
       assert.equal(card.loaderHidden, true);
       assert.equal(card.focused, 'Reload');
       await app.press('Right');

@@ -105,10 +105,7 @@ suite('storage', { size: 'small' }, ({ t, profile }) => {
   });
 
   // ---- garbage in the saved settings ----
-  // Settings whose wrong-typed values still brick the start (see the todo tests below); the matrix leaves them out so it stays meaningful.
-  const NON_STRING = ['a number', 'a boolean', 'an array', 'an object', 'deep nesting'];
-  const BRICKING = { subColor: 'applySubAppearance() calls subColor.toLowerCase() without checking the type (js/app.js): any non-string saved value throws during start-up, the boot-failure card appears, and its "Clear cached catalog" button does not remove the setting, so every restart fails the same way', proxyUrl: 'a non-string saved proxy URL is used as text without a type guard (js/app.js start-up): the app dies at boot, and the recovery card cannot clear it' };
-  const keys = R.storageKeys(config().root).filter((k) => k !== 'xtMeta' && !(k in BRICKING));
+  const keys = R.storageKeys(config().root).filter((k) => k !== 'xtMeta');
   if (wide) {
     /** True when a start with this one saved setting damaged does not end in a loaded catalog (fast: the failure shows at once or not at all). */
     const breaksStart = async (ctx, entries) => {
@@ -136,14 +133,6 @@ suite('storage', { size: 'small' }, ({ t, profile }) => {
           err.message = `${err.message}\n(keys that break the start on their own: ${guilty.join(', ') || 'none individually'}; keys tried: ${keys.join(', ')})`;
           throw err;
         }
-      });
-    }
-    for (const [key, why] of Object.entries(BRICKING)) {
-      if (!R.storageKeys(config().root).includes(key)) continue;
-      t(`a saved "${key}" of the wrong type does not brick the app`, { open: { login: 'none', ready: 'none' }, test: { todo: why, timeout: 300000 }, allowErrors: true }, async (app, ctx) => {
-        const broken = [];
-        for (const [label, raw] of R.GARBAGE.filter(([l]) => NON_STRING.includes(l))) if (await breaksStart(ctx, { [key]: raw })) broken.push(label);
-        assert.deepEqual(broken, [], `"${key}" holding ${broken.join(' / ')} stops the app from starting`);
       });
     }
   }
