@@ -3,10 +3,12 @@
 /* Builds the shrunk release APK (R8: minify + shrinkResources), signs it with the DEBUG key so it installs over a debug
  * build for a local test, and reports its size. The debug key is for local testing only; a published APK needs its own key.
  *
- *   node tests/android/release.js [--install] [--out=dir]
+ *   node tests/android/release.js [--install] [--inspectable] [--out=dir]
  *
+ * --inspectable builds the same shrunk code with android:debuggable so the scenarios can drive the WebView over CDP
+ * (a real release build keeps the WebView closed); the plain build is what ships.
  * Needs JAVA_HOME (JDK 21) and ANDROID_HOME (build-tools with zipalign and apksigner), like the Gradle build itself.
- * The output is <out>/streamline-release-debugkey.apk (default %TEMP%\sl-android). */
+ * The output is <out>/streamline-release-debugkey.apk, or -inspectable.apk (default %TEMP%\sl-android). */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -34,11 +36,11 @@ console.log('staging the web app and syncing Capacitor');
 run('node', ['build-android.js'], { cwd: ROOT });
 
 console.log('\nbuilding the release APK');
-run(path.join(ROOT, 'android', exe.gradle), ['assembleRelease', '--console=plain'], { cwd: path.join(ROOT, 'android') });
+run(path.join(ROOT, 'android', exe.gradle), ['assembleRelease', '--console=plain', ...(args.inspectable ? ['-PreleaseDebuggable=true'] : [])], { cwd: path.join(ROOT, 'android') });
 
 const unsigned = path.join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release-unsigned.apk');
 const aligned = path.join(outDir, 'streamline-release-aligned.apk');
-const signed = path.join(outDir, 'streamline-release-debugkey.apk');
+const signed = path.join(outDir, args.inspectable ? 'streamline-release-inspectable.apk' : 'streamline-release-debugkey.apk');
 fs.rmSync(aligned, { force: true });
 run(path.join(buildTools(), exe.zipalign), ['-p', '-f', '4', unsigned, aligned]);
 const keystore = path.join(os.homedir(), '.android', 'debug.keystore');

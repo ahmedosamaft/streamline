@@ -23,6 +23,8 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // -PreleaseDebuggable=true: the same shrunk code, but the WebView can be inspected for on-device checks.
+            debuggable project.hasProperty('releaseDebuggable')
         }
     }
 }
