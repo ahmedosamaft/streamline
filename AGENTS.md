@@ -30,6 +30,7 @@ js/dialogs.js            DialogManager: modal vs full-screen-page presentation  
 js/navigation.js         BackNavigator: prioritised back handlers  (Chain of Responsibility)
 js/safety-net.js         SafetyNet: global error handling, boot guard card, offline banner
 js/lib-loader.js         LibraryLoader: hls.js / mpegts.js loaded on first use
+js/list-chunks.js        ListChunks: progressive list painting (a long list writes its first cards at once, the rest in idle chunks)
 js/theme.js, js/ui-kit.js  Theme registry (loaded in <head>) and UI markup helpers
 js/core/*.js             the data layer, UMD, unit-tested: text, lru, storage, m3u, catalog, refresh, library,
                          search, subtitles, memory, redact  (window.StreamlineCore.*)

@@ -65,6 +65,54 @@ test('the chunk size follows the measured cost, within its bounds', () => {
   assert.deepEqual(sizes(free).slice(0, 3), [24, 48, 60], 'a free parse doubles up to the maximum');
 });
 
+test('until: the idle slots write only as far as the range allows, the rest waits for through(), flush() or a newer list', () => {
+  const idle = fakeIdle(), host = fakeHost();
+  let done = 0;
+  const t = ListChunks.create({ idle, now: () => 0, chunk: 10 });
+  const last = Array.from({ length: 40 }, (_, i) => 100 + i); // one card per part, card indexes 100..139
+  t.start(host, parts(40), { last, from: 100, until: 114, done: () => done++ }); // the parts of cards 100..114 are the idle range
+  idle.drain();
+  assert.deepEqual(sizes(host), [10, 5], 'chunks stop at the end of the range');
+  assert.equal(t.pending, 25);
+  assert.equal(idle.q.length, 0, 'nothing is scheduled: the rest waits for demand');
+  assert.equal(t.through(120), 6, 'a card beyond the range writes up to that card, no further');
+  assert.equal(idle.q.length, 0, 'a write on demand does not start the idle slots again');
+  assert.equal(t.flush(3), 3);
+  assert.equal(done, 0);
+  assert.equal(t.flush(Infinity), 16);
+  assert.equal(done, 1, 'done runs when the last part is in, however it got there');
+  assert.equal(all(host), parts(40).join(''));
+});
+
+test('until counts parts when there is no card map, and a part is in the range when it starts inside it', () => {
+  const idle = fakeIdle(), a = fakeHost(), b = fakeHost();
+  const t = ListChunks.create({ idle, now: () => 0, chunk: 4 });
+  t.start(a, parts(30), { until: 9 });
+  idle.drain();
+  assert.equal(t.written, 10, 'parts 0..9');
+  // rows of 20 cards: part i holds cards 60+20i .. 79+20i; the range reaches card 100, which part 2 (cards 100..119) starts at
+  t.start(b, parts(8), { last: Array.from({ length: 8 }, (_, i) => 79 + 20 * i), from: 60, until: 100, chunk: 1, minChunk: 1 });
+  idle.drain();
+  assert.equal(t.written, 3, 'parts 0, 1 and 2');
+  t.cancel();
+  assert.equal(t.pending, 0);
+});
+
+test('start() can size the chunks of a list whose parts are big (a row of cards) and the next list gets the defaults back', () => {
+  let clock = 0;
+  const idle = fakeIdle();
+  const t = ListChunks.create({ idle, now: () => clock, chunk: 24, budgetMs: 8 });
+  const rows = fakeHost(h => { clock += 2 * countIn(h); });
+  t.start(rows, parts(40), { chunk: 1, minChunk: 1 });
+  idle.drain();
+  assert.deepEqual(sizes(rows).slice(0, 4), [1, 2, 4, 4], '2 ms per part: the first chunk is one part, then it grows to what the 8 ms budget holds');
+  const cards = fakeHost(h => { clock += 0.1 * countIn(h); });
+  t.start(cards, parts(60));
+  idle.drain();
+  assert.ok(sizes(cards)[0] >= 6, 'without options the default minimum chunk applies again');
+  assert.equal(all(cards), parts(60).join(''));
+});
+
 test('a new start() drops what the earlier tail had left, cancelled callback included', () => {
   const idle = fakeIdle(), a = fakeHost(), b = fakeHost();
   const t = ListChunks.create({ idle, now: () => 0, chunk: 10 });
@@ -177,4 +225,13 @@ test('without requestIdleCallback it falls back to timers, and it loads as a pla
   return new Promise(resolve => {
     t.start(host, parts(25), { done: () => { assert.equal(all(host), parts(25).join('')); resolve(); } });
   });
+});
+
+test('index.html loads it as a classic script after the core modules and before app.js, which uses it', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
+  const at = s => html.indexOf(`<script src="${s}"></script>`);
+  assert.ok(at('js/list-chunks.js') > at('js/core/memory.js'), 'after the data layer');
+  assert.ok(at('js/list-chunks.js') > 0 && at('js/list-chunks.js') < at('js/app.js'), 'before app.js');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'js', 'app.js'), 'utf8'), /ListChunks\.create\(/);
 });

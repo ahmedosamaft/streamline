@@ -78,6 +78,7 @@ describe('core data layer', () => {
       for (const q of queries) {
         for (const g of groups) {
           sec = s; groupBySec[s] = g; $('#q').value = q; render();
+          listTail.flush(Infinity); // a long list is written in idle chunks: this reads the whole of it
           cases++;
           const eff = groupBySec[s], qp = parseQuery(q), hasQ = qp.tokens.length > 0;
           const matched = hasQ ? filterAndRankItems(catalog[s], qp, s === 'series') : catalog[s];
@@ -201,6 +202,7 @@ describe('core data layer', () => {
         const { ms } = await app.time('search', () => app.search('Midnight Harbor'));
         assert.ok(ms < 700, `search -> list update took ${Math.round(ms)} ms (was ~1000 ms + render before)`);
         await app.clearSearch();
+        await app.listSettled(); // the chunks of the list that came back are not re-renders
         await app.evaluate(() => {
           window.__renders = 0;
           new MutationObserver(() => { window.__renders++; }).observe(document.querySelector('#list'), { childList: true });

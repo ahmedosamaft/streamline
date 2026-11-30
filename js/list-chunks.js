@@ -19,19 +19,24 @@
    *   chunk     first guess of parts per chunk (default 24); it adapts to budgetMs between minChunk and maxChunk (default 6..96)
    *   idle      { request(cb) -> handle, cancel(handle) }  (default requestIdleCallback with a 250 ms timeout)
    *   now       () -> ms      measure  (host) => void  (default reads host.offsetHeight)
+   * start() can override `chunk` and `minChunk` for a list whose parts are much bigger or smaller than the last one's (a whole row of cards).
    */
   function create(options){
     const o=options||{};
     const now=o.now||clock;
     const idle=o.idle||browserIdle;
-    const budget=o.budgetMs>0?o.budgetMs:8;
-    const minChunk=Math.max(1,o.minChunk||6),maxChunk=Math.max(minChunk,o.maxChunk||96);
-    const measure=o.measure||(host=>{void host.offsetHeight});
-    let size=Math.min(maxChunk,Math.max(minChunk,o.chunk||24));
-    let host=null,parts=[],last=null,from=0,next=0,token=0,handle=null,onDone=null;
+    let budget=o.budgetMs>0?o.budgetMs:8;
+    const defaultMin=Math.max(1,o.minChunk||6),maxChunk=Math.max(defaultMin,o.maxChunk||96);
+    let minChunk=defaultMin;
+    const clampSize=n=>Math.min(maxChunk,Math.max(minChunk,n));
+    const measure=o.measure||(h=>{void h.offsetHeight});
+    let size=clampSize(o.chunk||24);
+    let host=null,parts=[],last=null,from=0,next=0,until=null,token=0,handle=null,onDone=null;
 
     const unschedule=()=>{if(handle!==null){idle.cancel(handle);handle=null}};
     function settle(){unschedule();const done=onDone;onDone=null;if(done)done()}
+    /** Whether the idle slots may write part i on their own: it starts inside the range start() allowed (all parts without one). */
+    const eligible=i=>until===null||(last?(i>0?last[i-1]+1:from):i)<=until;
 
     /** Writes the next n parts (at least one) at once; returns how many went in. */
     function flush(n){
@@ -44,32 +49,41 @@
       next=end;
       measure(host);
       const ms=Math.max(0.2,now()-t0);
-      size=Math.round(Math.min(maxChunk,Math.max(minChunk,Math.min(size*2,Math.max(size/2,count*budget/ms)))));
+      size=Math.round(clampSize(Math.min(size*2,Math.max(size/2,count*budget/ms))));
       if(next>=parts.length)settle();
       return count;
+    }
+    function schedule(tok){
+      if(tok===token&&host&&next<parts.length&&eligible(next))handle=idle.request(()=>pump(tok));
     }
     function pump(tok){
       handle=null;
       if(tok!==token)return;
-      flush(size);
-      if(tok===token&&host&&next<parts.length)handle=idle.request(()=>pump(tok));
+      let n=0;
+      while(next+n<parts.length&&n<size&&eligible(next+n))n++;
+      if(n>0)flush(n);
+      schedule(tok);
     }
     /** Stops writing and forgets the parts (the list is being replaced by something else). */
-    function cancel(){unschedule();token++;host=null;parts=[];last=null;from=0;next=0;onDone=null}
+    function cancel(){unschedule();token++;host=null;parts=[];last=null;from=0;next=0;until=null;onDone=null}
 
     return{
       /**
        * Appends `list` (HTML strings) to `el` in chunks from now on, replacing any earlier tail. `opts.last[i]` is the highest card
        * index that part i holds (non-decreasing) and `opts.from` the index of the first card of the tail: together they let through()
-       * stop at the part it needs. `opts.done` runs once the last part is in.
+       * stop at the part it needs. `opts.done` runs once the last part is in; `opts.chunk` / `opts.minChunk` size this list's chunks;
+       * `opts.until` is the highest card index the idle slots write on their own (without it: all of them): the rest waits for
+       * flush(), through() or a newer list, so a list nobody scrolls costs no more than the screens in front of it.
        */
       start(el,list,opts){
         cancel();
         const p=opts||{};
         host=el;parts=list;last=p.last||null;from=p.from||0;next=0;onDone=p.done||null;
+        until=p.until==null?null:p.until;
+        minChunk=Math.min(maxChunk,Math.max(1,p.minChunk||defaultMin));
+        size=clampSize(p.chunk>0?p.chunk:size);
         if(!parts.length){settle();return}
-        const tok=token;
-        handle=idle.request(()=>pump(tok));
+        schedule(token);
       },
       flush,
       /** Writes whatever is needed for card `idx` to be in the list (all that is left when it is beyond the parts); returns the parts written. */
@@ -95,7 +109,10 @@
       get active(){return host!==null},
       get pending(){return host?parts.length-next:0},
       get written(){return next},
-      get size(){return size}
+      get size(){return size},
+      /** Work per chunk in ms (read and write: the app tunes it, and tests and measurements can change it). */
+      get budgetMs(){return budget},
+      set budgetMs(ms){if(ms>0)budget=ms}
     };
   }
 
