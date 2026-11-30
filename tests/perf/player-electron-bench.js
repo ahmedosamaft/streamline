@@ -42,9 +42,14 @@ async function measure(root, url, tag) {
     win.on('console', (m) => seen.push(`${m.type()}: ${m.text().slice(0, 160)}`));
     win.on('pageerror', (e) => seen.push(`pageerror: ${String(e).slice(0, 160)}`));
     try {
-      await win.waitForFunction(() => Boolean(window.streamline), null, { timeout: 40000, polling: 100 }); // not rAF: a covered window with throttling on never paints
+      // the first document of a Playwright-launched Electron sometimes has no preload API; any later navigation has it
+      const hasApi = (timeout) => win.waitForFunction(() => Boolean(window.streamline), null, { timeout, polling: 100 }); // not rAF: a covered window with throttling on never paints
+      await hasApi(10000).catch(async () => {
+        await win.reload();
+        await hasApi(30000);
+      });
     } catch (err) {
-      console.error(`no preload API after 40 s: url=${win.url()} console=${JSON.stringify(seen.slice(-5))}`);
+      console.error(`no preload API after the reload: url=${win.url()} console=${JSON.stringify(seen.slice(-5))}`);
       throw err;
     }
     await sleep(1500); // let the app's own startup settle so it does not pollute the probe

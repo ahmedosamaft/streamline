@@ -192,16 +192,18 @@ suite('mobile', { profiles: ['mobile'] }, ({ t }) => {
     assert.equal((await app.video()).paused, true);
   });
 
-  t('Back peels the layers: expanded player, then the mini bar, then closed', async (app) => {
+  t('Back peels the layers: expanded player, then the mini bar, then closed, then nothing is left', async (app) => {
     await watch(app, 1.5);
     await app.back();
     await waitBody(app, 'mini', true);
     assert.equal(await bodyHas(app, 'no-media'), false, 'the video is still there');
+    assert.equal((await app.video()).paused, false, 'and it keeps playing in the bar');
     await app.page.waitForFunction(() => !document.body.classList.contains('mini-anim'), null, { timeout: 4000 });
-    await app.sleep(300);
+    await app.sleep(350);
     await app.back();
     await waitBody(app, 'no-media', true);
     assert.equal(await bodyHas(app, 'mini'), false);
+    assert.equal(await app.evaluate(() => BackNavigator.dispatch()), false, 'nothing is left to peel: the next Back belongs to the platform (exit)');
   });
 
   t('turning the phone sideways while watching goes fullscreen, and back leaves it', async (app) => {
@@ -211,13 +213,13 @@ suite('mobile', { profiles: ['mobile'] }, ({ t }) => {
     const stage = await box(app, '#stage');
     const vp = app.profileDef.viewport;
     assert.ok(stage.width >= vp.height - 2 && stage.height >= vp.width * 0.9 - 2, `fills the sideways screen (${Math.round(stage.width)}x${Math.round(stage.height)})`);
-    await app.sleep(450); // the app ignores a fullscreen toggle within 300 ms of the last one (see the todo below)
+    await app.sleep(450); // a viewer takes a moment before turning the phone back; the next test does it at once
     await app.rotate('portrait');
     await app.page.waitForFunction(() => !document.body.classList.contains('stage-fs') && !document.fullscreenElement, null, { timeout: 6000 });
     assert.equal(await app.isPlayerOpen(), true, 'still watching');
   });
 
-  t('turning the phone back straight away still leaves fullscreen', { test: { todo: 'js/app.js toggleFullscreen(): the 300 ms debounce also swallows the "player:set-fullscreen {on:false}" from a quick rotate back, leaving the player fullscreen in portrait' } }, async (app) => {
+  t('turning the phone back straight away still leaves fullscreen', async (app) => {
     await watch(app, 1.5);
     await app.rotate('landscape');
     await app.page.waitForFunction(() => document.body.classList.contains('stage-fs') && Boolean(document.fullscreenElement), null, { timeout: 6000 });

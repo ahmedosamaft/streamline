@@ -111,7 +111,7 @@ test('store.get falls back for missing, corrupt, null and guard-failing values',
 test('the named guards accept what the app writes and refuse everything else, for every JSON type', () => {
   const table = {
     unit: { ok: [0, 1, 0.5, 0.75], bad: [-0.1, 1.01, 7, -3, 1e9, 'x', '0.5', true, null, [], {}, [0.5]] },
-    fontSize: { ok: [8, 24, 48, 200], bad: [0, 7.9, 201, 1e9, -5, '24', true, [], {}, [24]] },
+    fontSize: { ok: [8, 24, 48, 120], bad: [0, 7.9, 121, 200, 1e9, -5, '24', true, [], {}, [24]] },
     hexColor: { ok: ['#fff', '#FFFFFF', '#1a2B3c', '#000'], bad: ['', 'fff', '#ffff', '#12', '#gggggg', 'red', 'rgb(1,2,3)', '#fff;}body{display:none', 42, true, [], {}, ['#fff']] },
     urlOrEmpty: { ok: ['', 'http://h:8080', 'https://proxy.example.com/base'], bad: ['not a url', 'javascript:alert(1)', 'ftp://h', 'http://', 'http://a b', `http://${'x'.repeat(3000)}`, 42, true, [], {}, ['http://h']] },
     number: { ok: [0, -1, 2.5], bad: [NaN, Infinity, '1', true, [], {}] },

@@ -8,7 +8,7 @@ const http = require('http');
 const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
-const { createMockServer, CREDENTIALS } = require('../mock/xtream-server');
+const { createMockServer } = require('../mock/xtream-server');
 const { sleep, waitUntil, withTimeout } = require('./util');
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -75,14 +75,17 @@ function ensureNodeModules(root) {
   fs.symlinkSync(source, target, 'junction');
 }
 
-async function startAppServer(root) {
+async function startAppServer(root, { env = {} } = {}) {
   if (!fs.existsSync(path.join(root, 'server.js'))) throw new Error(`No server.js in ${root}`);
   ensureNodeModules(root);
   hookExit();
   const port = await freePort();
+  let extra = {};
+  try { extra = process.env.SL_APP_ENV ? JSON.parse(process.env.SL_APP_ENV) : {}; } catch { /* ignore a malformed override */ }
   const child = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(port) },
+    // The provider (the mock) lives on 127.0.0.1: a hardened /proxy refuses loopback upstreams unless told otherwise.
+    env: { ...process.env, PROXY_ALLOW_LOOPBACK: '1', ...extra, ...env, PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true
   });
@@ -118,9 +121,10 @@ async function startAppServer(root) {
 
 /**
  * Starts the provider and the app server. Returns { mock, mockUrl, appUrl, root, size, creds, info, setFaults(),
- * resetFaults(), stats(), config(), stop() }.  faults: rules applied from the start (see tests/mock/faults.js).
+ * resetFaults(), stats(), config(), stop() }.  faults: rules applied from the start (see tests/mock/faults.js);
+ * env: extra environment for server.js (SL_APP_ENV, a JSON object, does the same from outside).
  */
-async function startStack({ size, root, faults, seed, mock: mockOptions = {} } = {}) {
+async function startStack({ size, root, faults, seed, env, mock: mockOptions = {} } = {}) {
   const cfg = config();
   size = size || cfg.size;
   root = path.resolve(root || cfg.root);
@@ -130,7 +134,7 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
   if (faults) mock.faults.configure(faults);
   let app;
   try {
-    app = await startAppServer(root);
+    app = await startAppServer(root, { env });
   } catch (err) {
     await mock.close();
     throw err;
@@ -145,7 +149,7 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
     appPort: app.port,
     root,
     size,
-    creds: CREDENTIALS,
+    creds: mock.CREDENTIALS,
     info,
     known: info.known,
     counts: info.counts,

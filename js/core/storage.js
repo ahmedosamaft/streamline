@@ -40,7 +40,7 @@
     tvMode: { where: LS, owner: 'app.js', guard: 'boolean', setting: true, what: 'TV layout on desktop (boolean)' },
     hideFooter: { where: LS, owner: 'app.js', guard: 'boolean', setting: true, what: 'footer hint bar hidden (boolean)' },
     vol: { where: LS, owner: 'app.js', guard: 'unit', setting: true, what: 'player volume 0..1 (number)' },
-    subSize: { where: LS, owner: 'app.js', guard: 'fontSize', setting: true, what: 'subtitle font size in px, 8..200 (number)' },
+    subSize: { where: LS, owner: 'app.js', guard: 'fontSize', setting: true, what: 'subtitle font size in px, 8..120 (number)' },
     subColor: { where: LS, owner: 'app.js', guard: 'hexColor', setting: true, what: 'subtitle text colour (#rgb or #rrggbb)' },
     subBgColor: { where: LS, owner: 'app.js', guard: 'hexColor', setting: true, what: 'subtitle background colour (#rgb or #rrggbb)' },
     subBgAlpha: { where: LS, owner: 'app.js', guard: 'unit', setting: true, what: 'subtitle background opacity 0..1 (number)' },
@@ -83,7 +83,7 @@
     number: v => typeof v === 'number' && Number.isFinite(v),
     boolean: v => typeof v === 'boolean',
     unit: v => typeof v === 'number' && v >= 0 && v <= 1,
-    fontSize: v => typeof v === 'number' && v >= 8 && v <= 200,
+    fontSize: v => typeof v === 'number' && v >= 8 && v <= 120,
     hexColor: v => typeof v === 'string' && HEX_COLOR.test(v),
     urlOrEmpty: v => typeof v === 'string' && (v === '' || (v.length <= 2048 && /^https?:\/\/\S+$/i.test(v)))
   };
