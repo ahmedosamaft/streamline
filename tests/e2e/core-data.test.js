@@ -198,7 +198,7 @@ describe('core data layer', () => {
         app.assertNoErrors();
       });
 
-      test(`[${profile}] search is debounced to ~140 ms and the latest keystroke wins`, async () => {
+      test(`[${profile}] search waits 140 ms for the first key, longer while keys keep coming, and the latest keystroke wins`, async () => {
         const { ms } = await app.time('search', () => app.search('Midnight Harbor'));
         assert.ok(ms < 700, `search -> list update took ${Math.round(ms)} ms (was ~1000 ms + render before)`);
         await app.clearSearch();
@@ -215,10 +215,48 @@ describe('core data layer', () => {
             await new Promise((r) => setTimeout(r, 25));
           }
         });
-        await app.sleep(600);
+        await app.sleep(900); // the wait grows to 450 ms inside a burst
         const renders = await app.evaluate(() => window.__renders);
         assert.ok(renders >= 1 && renders <= 2, `five quick keystrokes re-rendered the list ${renders} time(s)`);
         assert.ok((await app.cardTitles()).some((t) => t.includes('Midnight')), 'the final query is what is shown');
+        await app.clearSearch();
+      });
+
+      test(`[${profile}] a typing burst at a viewer's pace (a key every 140 ms) is one or two renders, not one per letter`, async () => {
+        await app.listSettled();
+        await app.sleep(500); // a pause: the next key is the first of a burst
+        await app.evaluate(() => {
+          window.__burst = [];
+          const t0 = performance.now();
+          new MutationObserver(() => { window.__burst.push(Math.round(performance.now() - t0)); }).observe(document.querySelector('#list'), { childList: true });
+        });
+        for (const v of ['h', 'ha', 'har', 'harb', 'harbo']) {
+          await app.evaluate((value) => { const q = document.querySelector('#q'); q.value = value; q.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+          await app.sleep(140);
+        }
+        await app.sleep(1200);
+        const renders = await app.evaluate(() => window.__burst);
+        assert.ok(renders.length >= 1 && renders.length <= 2, `five keys 140 ms apart re-rendered the list ${renders.length} time(s), at ${renders.join(', ')} ms`);
+        assert.ok((await app.cardTitles()).some((t) => /harbo/i.test(t)), 'the final query is what is shown');
+        await app.clearSearch();
+      });
+
+      test(`[${profile}] a lone key is answered after 140 ms, however slow the last render was`, async () => {
+        await app.listSettled();
+        await app.evaluate(() => { typingPace.rendered(900); }); // the last search render was very slow ...
+        await app.sleep(1500); // ... and a while ago: the next key starts a new burst
+        const waited = await app.evaluate(async () => {
+          const q = document.querySelector('#q');
+          const list = document.querySelector('#list');
+          const t0 = performance.now();
+          let at = 0;
+          new MutationObserver(() => { at = at || performance.now(); }).observe(list, { childList: true });
+          q.value = 'harbor';
+          q.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise((resolve) => { const poll = () => (at ? resolve() : setTimeout(poll, 10)); poll(); });
+          return at - t0;
+        });
+        assert.ok(waited >= 120 && waited < 400, `a lone key took ${Math.round(waited)} ms to reach the list`);
         await app.clearSearch();
       });
 

@@ -98,6 +98,28 @@ test('until counts parts when there is no card map, and a part is in the range w
   assert.equal(t.pending, 0);
 });
 
+test('after: the first idle slot is asked for only after a quiet time, and a newer list never costs the earlier tail anything', () => {
+  const idle = fakeIdle(), a = fakeHost(), b = fakeHost();
+  const timers = [];
+  const timer = { set: (cb, ms) => { timers.push({ cb, ms }); return timers.length; }, clear: (h) => { timers[h - 1] = null; } };
+  const t = ListChunks.create({ idle, timer, now: () => 0, chunk: 10 });
+  t.start(a, parts(30), { after: 600 });
+  assert.equal(idle.q.length, 0, 'no idle slot yet');
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 600);
+  t.start(b, parts(12), { after: 600 }); // the list is replaced before the quiet time is over
+  assert.equal(timers[0], null, 'the earlier quiet timer is gone');
+  assert.equal(idle.q.length, 0);
+  timers[1].cb();
+  assert.equal(idle.q.length, 1, 'the quiet time is over: now an idle slot');
+  idle.drain();
+  assert.equal(a.chunks.length, 0, 'nothing went to the replaced list');
+  assert.equal(all(b), parts(12).join(''));
+  t.start(a, parts(5));
+  assert.equal(timers.length, 2, 'without after there is no timer');
+  assert.equal(idle.q.length, 1);
+});
+
 test('start() can size the chunks of a list whose parts are big (a row of cards) and the next list gets the defaults back', () => {
   let clock = 0;
   const idle = fakeIdle();

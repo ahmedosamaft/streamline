@@ -103,23 +103,25 @@ const SCENARIOS = {
     const lat = await app.page.evaluate(CLICKS.chip);
     return { lat, busy: (await taskMs(app)) - b0 };
   },
-  /** Five keys 140 ms apart, then the wait the debounce and the render need: what the typist's burst costs the main thread. */
+  /** Five keys 140 ms apart, then the wait the debounce and the render need: what the typist's burst costs the main thread, and how long the
+   *  results of the whole word take to show (lat). The remembered search results are cleared first: a burst typed twice would be answered by the memo. */
   async burst(app) {
     await app.section('vod');
     await sleep(1500);
+    await app.page.evaluate(() => { StreamlineCore.Search.clearMemo(); });
     const b0 = await taskMs(app);
-    const t0 = Date.now();
+    await app.page.evaluate(() => { window.__burstAt = 0; });
     for (const ch of 'harbo') {
-      await app.page.evaluate((c) => { const q = document.querySelector('#q'); q.value += c; q.dispatchEvent(new Event('input', { bubbles: true })); }, ch);
+      await app.page.evaluate((c) => { const q = document.querySelector('#q'); if (!window.__burstAt) window.__burstAt = performance.now(); q.value += c; q.dispatchEvent(new Event('input', { bubbles: true })); }, ch);
       await sleep(140);
     }
-    await app.page.waitForFunction(() => typeof listTail === 'undefined' || listTail.pending === 0, null, { timeout: 15000, polling: 50 }).catch(() => {});
-    await sleep(1800); // the longest debounce plus the render
+    const shown = await app.page.waitForFunction(() => ((document.querySelector('#list .row-title')?.textContent || '') === 'Results for: harbo' ? performance.now() - window.__burstAt : false), null, { timeout: 15000, polling: 20 }).then((hnd) => hnd.jsonValue()).catch(() => -1);
+    await sleep(1800); // the idle work behind the answer
     const busy = (await taskMs(app)) - b0;
     const results = await app.page.evaluate(() => document.querySelectorAll('#list .ch').length);
     await app.clearSearch().catch(() => {});
     await sleep(1500);
-    return { lat: [Date.now() - t0], busy, results };
+    return { lat: [shown], busy, results };
   },
   /** With a live channel playing, step through the channels (CH+): every step plays the next one and draws the list behind the player. */
   async zap(app) {
@@ -171,7 +173,7 @@ const SCENARIOS = {
     const ms = await app.page.evaluate(() => {
       listTail.flush(Infinity);
       const perCard = () => { const cards = [], rects = []; const nodes = document.querySelectorAll('#list .ch.card'); for (let i = 0; i < nodes.length; i++) { const r = visibleRect(nodes[i]); if (r) { cards.push(nodes[i]); rects.push(r); } } return cards.length; };
-      const rectFirst = () => { const cards = [], rects = []; const list = document.getElementById('list'); if (!isElVisible(list)) return 0; const nodes = list.querySelectorAll('.ch.card'); for (let i = 0; i < nodes.length; i++) { const r = nodes[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) { cards.push(nodes[i]); rects.push(r); } } return cards.length; };
+      const rectFirst = () => { const cards = [], rects = []; const list = document.getElementById('list'); if (list.closest('[hidden]') || !list.checkVisibility({ checkVisibilityCSS: true })) return 0; const nodes = list.querySelectorAll('.ch.card'); for (let i = 0; i < nodes.length; i++) { const r = nodes[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) { cards.push(nodes[i]); rects.push(r); } } return cards.length; };
       const time = (fn) => { const t0 = performance.now(); for (let i = 0; i < 20; i++) fn(); return (performance.now() - t0) / 20; };
       const out = { a: [], b: [], n: perCard() };
       if (rectFirst() !== out.n) throw new Error('the two scans disagree');

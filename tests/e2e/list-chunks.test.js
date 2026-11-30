@@ -94,6 +94,28 @@ suite('list-chunks', { size: 'default' }, ({ t, profile }) => {
     await app.listSettled();
   });
 
+  t('the category chips keep their nodes while a search changes their counts and marks', async (app) => {
+    await app.listSettled();
+    const before = await app.evaluate(() => { window.__chip = document.querySelector('#groups .g'); return [...document.querySelectorAll('#groups .g')].map((b) => b.querySelector('span').textContent); });
+    await app.search('midnight');
+    const during = await app.evaluate(() => ({
+      same: window.__chip === document.querySelector('#groups .g'),
+      counts: [...document.querySelectorAll('#groups .g')].map((b) => b.querySelector('span').textContent),
+      zero: document.querySelectorAll('#groups .g.zero').length,
+      on: document.querySelectorAll('#groups .g.on').length
+    }));
+    assert.equal(during.same, true, 'the first chip is the same node');
+    assert.notDeepEqual(during.counts, before, 'the counts follow the query');
+    assert.ok(during.zero > 0, 'categories without a match are dimmed');
+    assert.equal(during.on, 1, 'one chip is on');
+    await app.clearSearch();
+    await app.listSettled();
+    const after = await app.evaluate(() => ({ same: window.__chip === document.querySelector('#groups .g'), counts: [...document.querySelectorAll('#groups .g')].map((b) => b.querySelector('span').textContent), zero: document.querySelectorAll('#groups .g.zero').length }));
+    assert.deepEqual(after.counts, before, 'and come back');
+    assert.equal(after.zero, 0);
+    assert.equal(after.same, true);
+  });
+
   t('scrolling near the end of what is written writes the next part without waiting for an idle slot', async (app) => {
     await freeze(app);
     await openCategory(app, (await biggest(app)).name);

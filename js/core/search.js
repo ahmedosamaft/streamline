@@ -49,6 +49,34 @@
   };
   const isAsciiSeparator = c => c < 128 && !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122));
 
+  const PACE = { base: 140, step: 110, max: 450, renderFactor: 2, fastMs: 300 };
+  /**
+   * How long to wait after a key before the list is searched and drawn again. The first key of a burst waits `base` ms; while keys keep
+   * following each other (less than `fastMs` apart) the wait grows by `step` per key, three steps at most, so a typed word is one or two
+   * renders and not one per letter, and inside a burst it is never shorter than `renderFactor` times what the last render cost, so a slow
+   * device is not asked to draw again before it has finished drawing; `max` caps it. A lone key (a viewer on the on-screen keyboard) keeps
+   * the short wait whatever the last render cost. The gap between two keys does not count the time the renders in between blocked the
+   * page (a key typed while it was drawing is handled late, not typed late). `options` is read at every call (a measurement can change it).
+   *   const pace = typingPace(options); setTimeout(search, pace.key(performance.now())); ... pace.rendered(msTheRenderTook);
+   */
+  function typingPace(options) {
+    const o = options || {};
+    const num = k => (Number.isFinite(o[k]) ? o[k] : PACE[k]);
+    let lastAt = -Infinity, streak = 0, renderMs = 0, blocked = 0;
+    return {
+      /** A key was typed at `now` (ms): the wait before searching for what is typed so far. */
+      key(now) {
+        streak = now - lastAt - blocked < num('fastMs') ? streak + 1 : 0;
+        lastAt = now;
+        blocked = 0;
+        const grown = num('base') + Math.min(streak, 3) * num('step');
+        return Math.min(num('max'), streak > 0 ? Math.max(grown, num('renderFactor') * renderMs) : grown);
+      },
+      /** The last search render took `ms`. */
+      rendered(ms) { renderMs = Number.isFinite(ms) && ms > 0 ? ms : 0; blocked += renderMs; }
+    };
+  }
+
   /** Folds a title and returns its search form (see Text.fold). */
   function createEngine(options) {
     const o = options || {};
@@ -559,7 +587,7 @@
 
   const engine = createEngine();
   return {
-    TIER, createEngine, parseQuery: engine.parseQuery, index: engine.index, refresh: engine.refresh, warm: engine.warm,
+    TIER, createEngine, typingPace, parseQuery: engine.parseQuery, index: engine.index, refresh: engine.refresh, warm: engine.warm,
     search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo, dropVocabulary: engine.dropVocabulary,
     dropIndexes: engine.dropIndexes, stats: engine.stats, onError: engine.onError
   };

@@ -12,7 +12,7 @@ let catalog={live:[],vod:[],series:[]},xtSession=null;
 const savedCatalog={source:null,savedAt:0,partial:[],incomplete:false};
 let catalogGroupIndex=Core.Catalog.buildGroupIndex(catalog);
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
-const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the indexed search answers in a few ms
+const SEARCH_DEBOUNCE={base:140,step:110,max:450,renderFactor:2,fastMs:300}; // typing pause before the list re-renders: Core.Search.typingPace (short for the first key, longer while keys keep coming)
 const watchState=Core.Library.loadWatchState(store);
 watchState.issues.forEach(i=>reportData('WARN',i.message,i.details)); // reaches the app log through onDataIssue (below) once it exists
 Core.Storage.RETIRED_KEYS.forEach(k=>store.remove(k)); // written by older builds, never read by anything
@@ -458,10 +458,33 @@ function setHtml(el,html){
   return true;
 }
 const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+/**
+ * The category chips of a section: [{attr, label, count, on, zero}]. When the chips are the same buttons as the ones on screen (the same
+ * names in the same order) only their counts and marks change - a keystroke or a favourite does not rewrite and restyle twenty buttons;
+ * anything else is an ordinary write. Returns false when nothing changed at all.
+ */
+const chipsOnScreen={html:'',sig:''};
+function paintChips(chips){
+  const el=$('#groups');
+  const html=chips.map(c=>UI.chip(c.attr,c.label,c.count,{on:c.on,zero:c.zero})).join('');
+  if(lastHtml.get(el)===html)return false;
+  const sig=chips.map(c=>c.attr).join('|');
+  if(lastHtml.get(el)===chipsOnScreen.html&&sig===chipsOnScreen.sig&&el.children.length===chips.length){
+    chips.forEach((c,i)=>{
+      const btn=el.children[i],num=btn.lastElementChild;
+      btn.classList.toggle('on',Boolean(c.on));
+      btn.classList.toggle('zero',Boolean(c.zero));
+      if(num&&num.textContent!==String(c.count))num.textContent=String(c.count);
+    });
+    lastHtml.set(el,html);
+  }else setHtml(el,html);
+  chipsOnScreen.html=html;chipsOnScreen.sig=sig;
+  return true;
+}
 // Progressive list painting (js/list-chunks.js): a long list writes its first cards at once and the rest follows in idle chunks of about 12 ms, up to
 // LIST_HEAD.fill heads and on demand beyond (a scroll, the D-pad, revealCard), so a tab or category switch costs a few screens of DOM, not 500
 // cards. Every card string is still built up front (identical-write check, shownItems indexes): only the DOM is deferred.
-const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40,fill:3};
+const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40,fill:3,typing:1000};
 const listTail=ListChunks.create({budgetMs:12});
 let listScrolled=false; // from the scroll event: reading scrollTop on every render would force a layout of whatever was just changed
 {
@@ -485,7 +508,7 @@ function paintList(html,rows=false){
  * the list cancels what is left. `last[i]` is the highest card index part i holds (revealCard needs it). A list that is scrolled and stays the same
  * view is written whole: a shorter one would clamp its scroll offset. False when the list already shows exactly this.
  */
-function paintChunked({pre='',parts,post='',host='',head,last,until,rows=true,chunk=0,minChunk=0}){
+function paintChunked({pre='',parts,post='',host='',head,last,until,after=0,rows=true,chunk=0,minChunk=0}){
   const list=$('#list');
   list.classList.toggle('rows-mode',rows);
   const key=pre+parts.join('')+post;
@@ -496,7 +519,7 @@ function paintChunked({pre='',parts,post='',host='',head,last,until,rows=true,ch
   lastHtml.set(list,key);
   if(n>=parts.length){list.innerHTML=key;listTail.cancel();return true}
   list.innerHTML=pre+parts.slice(0,n).join('')+post;
-  listTail.start(host?list.querySelector(host):list,parts.slice(n),{last:last.slice(n),from:last[n-1]+1,until,chunk,minChunk});
+  listTail.start(host?list.querySelector(host):list,parts.slice(n),{last:last.slice(n),from:last[n-1]+1,until,after,chunk,minChunk});
   return true;
 }
 /** Makes sure the card of item `id` (else card index `idx`) and `ahead` cards after it are in the DOM: a long list is written in chunks. */
@@ -709,7 +732,7 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint='
       pre:`${heroHtml}<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div>${hint}<div class="card-grid">`,
       parts:cardHtml,
       post:`</div></section>${filtered.length>cap?`<div class="morenote">Showing first ${cap} of ${filtered.length.toLocaleString()} items — ${hasQ?'type more letters':'use search or categories'} to narrow down.</div>`:''}`,
-      host:'.card-grid',head:headCards,last:cardHtml.map((_,i)=>first+i),until:first+LIST_HEAD.fill*headCards-1,chunk:12
+      host:'.card-grid',head:headCards,last:cardHtml.map((_,i)=>first+i),until:first+LIST_HEAD.fill*headCards-1,after:hasQ?LIST_HEAD.typing:0,chunk:12 // search results: the rest waits for a quiet moment, the next key replaces the list
     });
   }
   if(heroPicks.length){drawHero();startHeroRotation()}
@@ -920,10 +943,10 @@ function render(){
     if(isContinue(it))qCont++;
   }
   const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
-  setHtml($('#groups'),groupItems.map(([g,total])=>{
+  paintChips(groupItems.map(([g,total])=>{
     const n=chipCount(g,total);
-    return UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===effGrp,zero:hasQ&&!n});
-  }).join(''));
+    return{attr:`data-g="${esc(g)}"`,label:g,count:n,on:g===effGrp,zero:hasQ&&!n};
+  }));
 
   // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
   const filtered=hasQ?secMatched.filter(it=>{
@@ -2650,6 +2673,7 @@ function isolated(...steps){
   window.addEventListener('pagehide',flushProgress);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flushProgress()});
 }
+const typingPace=Core.Search.typingPace(SEARCH_DEBOUNCE);
 $('#q').oninput=()=>{
   clearTimeout(qTimer);
   qTimer=setTimeout(()=>{ // latest keystroke wins: the timer restarts on every input and render() reads the current text
@@ -2657,9 +2681,11 @@ $('#q').oninput=()=>{
       if(sec==='history')sec='vod';
       groupBySec[sec]='All';
     }
+    const t0=performance.now();
     render();
+    typingPace.rendered(performance.now()-t0);
     $('#list').scrollTop=0;
-  },SEARCH_DEBOUNCE_MS);
+  },typingPace.key(performance.now()));
 };
 $('#fs').onclick=toggleFullscreen;
 $('#fsPlayBtn').onclick=e=>{e.stopPropagation();toggleFsPlayAndBar()};
