@@ -1,6 +1,6 @@
 # Streamline architecture
 
-How the code is put together (version 1.2.0), verified against the integration tree after the overnight quality sprint (`58ec1a1`), plus the Android hardening of `sprint/android` where marked. Entry point for agents: [AGENTS.md](../AGENTS.md). Deep dives: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md), [TESTING.md](TESTING.md), [ANDROID.md](ANDROID.md), [PERFORMANCE.md](PERFORMANCE.md), [VIBE-CODING.md](VIBE-CODING.md), [BUILD-RELEASE.md](BUILD-RELEASE.md).
+How the code is put together (version 1.2.0), verified against the integration tree after the overnight quality sprint (`d1f44d0`), plus the Android hardening of `sprint/android` and the server flags of `sprint/player` where marked. Entry point for agents: [AGENTS.md](../AGENTS.md). Deep dives: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md), [TESTING.md](TESTING.md), [ANDROID.md](ANDROID.md), [PERFORMANCE.md](PERFORMANCE.md), [VIBE-CODING.md](VIBE-CODING.md), [BUILD-RELEASE.md](BUILD-RELEASE.md).
 
 Line numbers are approximate and drift; search for the function names instead.
 
