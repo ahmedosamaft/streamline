@@ -62,7 +62,8 @@ describe('safety net', () => {
   test('a throwing subtitle step does not stop the other playback updates', async () => {
     await app.evaluate(() => { play(catalog.vod[1]); });
     await app.waitPlaying({ minTime: 0.5 });
-    await app.evaluate(() => { subState.enabled = true; subState.cues = [null]; ensureSubTicker(); }); // malformed cue data
+    // malformed cue data: a list that throws when it is read (the subtitle code itself no longer chokes on null entries)
+    await app.evaluate(() => { subState.enabled = true; subState.cues = new Proxy([{ start: 0, end: 99, text: 'x' }], { get(list, key) { if (key === 'length') throw new TypeError('malformed cue list'); return list[key]; } }); ensureSubTicker(); });
     await app.waitFor(() => cur && Number(document.getElementById('v').currentTime) > 3.2, null, { timeout: 15000 });
     await app.sleep(300);
     const progress = await app.evaluate(() => watchProg[cur.id]);
@@ -133,7 +134,7 @@ describe('boot recovery', () => {
     }
   });
 
-  test('a startup crash shows a recovery card (Reload / Clear cached catalog) instead of a dead screen', async () => {
+  test('a startup crash shows a recovery card (Reload / Clear cached catalog / Reset settings) instead of a dead screen', async () => {
     const app = await h.openApp({ profile: 'desktop', stack, browser });
     try {
       await app.page.route('**/js/app.js', (route) => route.fulfill({ contentType: 'application/javascript', body: 'throw new Error("boot failure");' }));
@@ -144,7 +145,7 @@ describe('boot recovery', () => {
         loaderHidden: document.getElementById('appLoadingScreen').hidden,
         focused: document.activeElement.textContent
       }));
-      assert.deepEqual(card.buttons, ['Reload', 'Clear cached catalog']);
+      assert.deepEqual(card.buttons, ['Reload', 'Clear cached catalog', 'Reset settings']);
       assert.equal(card.loaderHidden, true);
       assert.equal(card.focused, 'Reload');
       await app.press('Right');

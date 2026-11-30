@@ -4,7 +4,10 @@
 
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
+const Storage = require('../../js/core/storage.js');
 const h = require('../helpers/harness');
+const R = require('../helpers/robust');
 const { createMockServer, CREDENTIALS } = require('../mock/xtream-server');
 
 describe('core data layer', () => {
@@ -457,6 +460,188 @@ describe('core data layer', () => {
     });
   }
 
+  // ---- a provider list that fails must not replace the cached catalog ----
+  for (const profile of h.profiles(['desktop'])) {
+    describe(`[${profile}] a provider list that fails does not replace the cached catalog`, () => {
+      const logs = (app) => app.evaluate(() => uiLogs.map((l) => ({ level: l.level, message: l.message, details: l.details || '' })));
+      const saved = (app) => app.evaluate(async () => {
+        const c = await idbCache.get('catalogV3');
+        return c ? { live: c.live.length, vod: c.vod.length, series: c.series.length, savedAt: c.savedAt, partial: c.partial || null, liveGroups: c.live.slice(0, 15).map((x) => x.group) } : null;
+      });
+      const fastBootVod = (app) => app.evaluate(() => { const f = JSON.parse(localStorage.getItem('fastBootV1') || 'null'); return f && f.vod ? f.vod.length : 0; });
+      const HOURS = 3600 * 1000;
+
+      /**
+       * A cache that is 5 h old and shorter than the provider's lists (so a refresh that works shows), then a reload with the given
+       * faults on the provider. Resolves when the other lists have arrived and been saved.
+       */
+      async function refreshWith(app, rules) {
+        await app.waitPersisted();
+        const cached = await app.evaluate(async () => {
+          const c = await idbCache.get('catalogV3');
+          c.savedAt = Date.now() - 5 * 3600 * 1000;
+          c.live = c.live.slice(0, 15); c.vod = c.vod.slice(0, 10); c.series = c.series.slice(0, 5);
+          await idbCache.set('catalogV3', c);
+          return { savedAt: c.savedAt, live: c.live.map((x) => x.id), liveGroups: c.live.map((x) => x.group) };
+        });
+        stack.setFaults(rules);
+        await app.reload();
+        await app.page.waitForFunction((n) => catalog.vod.length === n, stack.counts.vod, { timeout: 30000 });
+        await app.page.waitForFunction(async (n) => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.vod.length === n); }, stack.counts.vod, { timeout: 30000 });
+        return cached;
+      }
+
+      const BROKEN = [
+        ['HTTP 503', { kind: 'status', status: 503 }],
+        ['an HTML page with status 200', { kind: 'body', body: '<html><body><h1>Access blocked by firewall</h1></body></html>' }],
+        ['malformed JSON', { kind: 'malformed' }],
+        ['a bare false', { kind: 'body', contentType: 'application/json', body: 'false' }]
+      ];
+      for (const [label, rule] of BROKEN) {
+        test(`[${profile}] get_live_streams answers ${label}: the saved channels stay, the other lists update, nothing wrong is saved as fresh`, async () => {
+          const app = await h.openApp({ profile, stack, browser });
+          try {
+            const cached = await refreshWith(app, [{ target: 'get_live_streams', ...rule }]);
+            const now = await app.evaluate(() => ({ live: catalog.live.map((x) => x.id), vod: catalog.vod.length, series: catalog.series.length, tab: document.querySelector('#cnt-live').textContent.trim() }));
+            assert.deepEqual(now.live, cached.live, 'the saved channels are still listed');
+            assert.equal(now.tab, String(cached.live.length));
+            assert.deepEqual([now.vod, now.series], [stack.counts.vod, stack.counts.series], 'the lists that worked were updated');
+
+            const s = await saved(app);
+            assert.deepEqual([s.live, s.vod, s.series], [cached.live.length, stack.counts.vod, stack.counts.series], 'the cache has the saved channels, not an empty list');
+            assert.deepEqual(s.partial, ['live'], 'and says what it lacks');
+            assert.equal(s.savedAt, cached.savedAt, 'it keeps the old time, so it does not count as fresh');
+            assert.ok(await fastBootVod(app) > 0, 'the fast-start snapshot still has movies');
+
+            const warn = (await logs(app)).find((l) => l.level === 'WARN' && /Could not refresh Live TV/.test(l.message));
+            assert.ok(warn, 'one WARN names the section');
+            assert.match(warn.message, /saved Live TV stays as it was/);
+            assert.match(warn.details, /get_live_streams: /);
+            assert.equal((await logs(app)).filter((l) => /Could not refresh/.test(l.message)).length, 1, 'only one line');
+            app.assertNoErrors();
+          } finally {
+            stack.resetFaults();
+            await app.close();
+          }
+        });
+      }
+
+      test(`[${profile}] the next start asks again for what failed, and the cache is complete and fresh afterwards`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          const cached = await refreshWith(app, [{ target: 'get_live_streams', kind: 'status', status: 503 }]);
+          assert.deepEqual((await saved(app)).partial, ['live']);
+          stack.resetFaults();
+          await stack.resetStats();
+          await app.reload();
+          await app.page.waitForFunction((n) => catalog.live.length === n, stack.counts.live, { timeout: 30000 });
+          await app.page.waitForFunction(async (n) => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.live.length === n && !c.partial); }, stack.counts.live, { timeout: 30000 });
+          const s = await saved(app);
+          assert.deepEqual([s.live, s.vod, s.series, s.partial], [stack.counts.live, stack.counts.vod, stack.counts.series, null]);
+          assert.ok(Date.now() - s.savedAt < 60 * 1000, `the complete catalog is stamped now (${Math.round((Date.now() - s.savedAt) / HOURS)} h old)`);
+          assert.ok((await logs(app)).some((l) => /lacks Live TV from the last refresh/.test(l.message)), 'the start-up said why it refreshed');
+          assert.ok(cached.live.length < stack.counts.live);
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] a healthy provider with no channels is believed: the list becomes empty and the cache is complete`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await refreshWith(app, [{ target: 'get_live_streams', kind: 'empty' }]);
+          assert.equal(await app.evaluate(() => catalog.live.length), 0);
+          const s = await saved(app);
+          assert.deepEqual([s.live, s.partial], [0, null]);
+          assert.ok(Date.now() - s.savedAt < 60 * 1000, 'saved as fresh');
+          assert.ok(!(await logs(app)).some((l) => /Could not refresh/.test(l.message)));
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] get_live_categories fails: the new channels arrive, the saved ones keep their group, the cache stays complete`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          const cached = await refreshWith(app, [{ target: 'get_live_categories', kind: 'status', status: 500 }]);
+          await app.page.waitForFunction((n) => catalog.live.length === n, stack.counts.live, { timeout: 30000 });
+          const groups = await app.evaluate((ids) => ids.map((id) => (catalog.live.find((x) => x.id === id) || {}).group), cached.live);
+          assert.deepEqual(groups, cached.liveGroups, 'groups of the saved channels survive');
+          assert.ok(new Set(cached.liveGroups).size > 1, 'precondition: the cache had real groups');
+          const s = await saved(app);
+          assert.equal(s.live, stack.counts.live);
+          assert.equal(s.partial, null);
+          assert.ok(Date.now() - s.savedAt < 60 * 1000);
+          assert.ok((await logs(app)).some((l) => l.level === 'WARN' && /group names of Live TV could not be read/.test(l.message)));
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] a manual sync while the channel list fails keeps the channels too, and the next sync completes the cache`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          const before = await app.evaluate(() => catalog.live.map((x) => x.id));
+          stack.setFaults([{ target: 'get_live_streams', kind: 'status', status: 500 }]);
+          await app.evaluate(async () => { tab = 'xt'; await loadPlaylist(); });
+          assert.deepEqual(await app.evaluate(() => catalog.live.map((x) => x.id)), before, 'the channels are still there after the sync');
+          const s = await saved(app);
+          assert.deepEqual([s.live, s.partial], [before.length, ['live']]);
+          assert.ok(await app.evaluate(() => document.querySelector('#dlg').open === false), 'the dialog closed as usual');
+          stack.resetFaults();
+          await app.evaluate(async () => { tab = 'xt'; await loadPlaylist(); });
+          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && !c.partial); }, null, { timeout: 15000 });
+          assert.ok(Date.now() - (await saved(app)).savedAt < 60 * 1000);
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] rows that are null, numbers or strings are skipped and counted; the good rows are listed`, async () => {
+        const real = await (await fetch(`${stack.mockUrl}/player_api.php?username=${CREDENTIALS.username}&password=${CREDENTIALS.password}&action=get_vod_streams`)).json();
+        stack.setFaults([{ target: 'get_vod_streams', kind: 'body', contentType: 'application/json', body: JSON.stringify([real[0], null, 5, 'x', real[1], {}, { stream_id: null }]) }]);
+        const app = await h.openApp({ profile, stack, browser, ready: 'none' });
+        try {
+          const view = await R.finished(app);
+          await R.assertRecoverable(app, view);
+          assert.equal(R.count(view, 'vod'), 2);
+          assert.ok(R.count(view, 'live') > 0 && R.count(view, 'series') > 0, 'the other lists were not lost');
+          const warn = (await logs(app)).find((l) => /get_vod_streams: 5 unusable rows skipped/.test(l.message));
+          assert.ok(warn, 'the log counts the skipped rows');
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] first run without a cache: a failed list stays empty but is not remembered as fresh, and the next start fetches it`, async () => {
+        stack.setFaults([{ target: 'get_live_streams', kind: 'status', status: 500 }]);
+        const app = await h.openApp({ profile, stack, browser, ready: 'none' });
+        try {
+          const view = await R.finished(app);
+          assert.ok(R.count(view, 'vod') > 0 && R.count(view, 'live') === 0, JSON.stringify(view.counts));
+          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.vod.length > 0 && c.partial); }, null, { timeout: 15000 });
+          const s = await saved(app);
+          assert.deepEqual([s.live, s.partial, s.savedAt], [0, ['live'], 0], 'incomplete, and of unknown age: never "now"');
+          stack.resetFaults();
+          await app.reload({ ready: false });
+          await app.page.waitForFunction((n) => catalog.live.length === n, stack.counts.live, { timeout: 30000 });
+          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.live.length > 0 && !c.partial); }, null, { timeout: 15000 });
+          assert.ok(Date.now() - (await saved(app)).savedAt < 60 * 1000);
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+    });
+  }
+
   for (const profile of h.profiles(['desktop'])) {
     describe(`[${profile}] storage trouble`, () => {
       test(`[${profile}] corrupt saved state does not stop the app from starting`, async () => {
@@ -635,6 +820,188 @@ describe('core data layer', () => {
           assert.ok(await waitForCalls(app) > 0, 'the full catalog is requested');
           await app.waitReady();
           assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod));
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
+  for (const profile of h.profiles(['desktop'])) {
+    describe(`[${profile}] credentials never reach the log`, () => {
+      const USER = 'USERNAME777';
+      const PASS = 'PASSWORD888';
+      const TOKEN = 'TOKEN999zz';
+      const logLines = (app) => app.evaluate(() => uiLogs.map((l) => `[${l.level}] ${l.message}${l.details ? ` | ${l.details}` : ''}`));
+      const leaks = (lines, words) => lines.filter((l) => words.some((w) => l.includes(w)));
+
+      /** An M3U provider that is not Xtream: links shaped /USER/PASS/ID, and a 404 page that echoes the path, like many panels do. */
+      async function startPlainProvider() {
+        const server = http.createServer((req, res) => {
+          const base = `http://127.0.0.1:${server.address().port}`;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          if (req.url.startsWith('/get.php')) {
+            res.setHeader('Content-Type', 'audio/x-mpegurl');
+            res.end(['#EXTM3U',
+              '#EXTINF:-1 tvg-id="a" group-title="News",Chan One', `${base}/${USER}/${PASS}/4242.ts`,
+              '#EXTINF:-1 group-title="News",Chan Two', `${base}/live/${USER}/${PASS}/4243.m3u8?token=${TOKEN}`, ''].join('\n'));
+            return;
+          }
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'text/plain');
+          res.end(`Cannot GET ${req.url}`);
+        });
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        return {
+          base: `http://127.0.0.1:${server.address().port}`,
+          close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); })
+        };
+      }
+
+      test(`[${profile}] a pasted playlist link and the /USER/PASS/ID stream links of its channels are logged without the login`, async () => {
+        const provider = await startPlainProvider();
+        const app = await h.openApp({ profile, stack, browser, login: 'none', ready: 'none' });
+        try {
+          await app.evaluate(async (link) => {
+            switchDlgTab('url');
+            document.querySelector('#url').value = link;
+            await loadPlaylist();
+          }, `${provider.base}/get.php?username=${USER}&password=${PASS}&type=m3u_plus&output=ts`);
+          assert.equal(await app.evaluate(() => catalog.live.length), 2, 'the playlist was loaded');
+          for (const name of ['Chan One', 'Chan Two']) {
+            await app.evaluate((n) => { play(catalog.live.find((c) => c.name === n)); }, name);
+            await app.waitFor((n) => uiLogs.some((l) => l.message === `Could not play "${n}"`), name, { timeout: 40000 });
+          }
+          const lines = await logLines(app);
+          assert.deepEqual(leaks(lines, [USER, PASS, TOKEN]), [], 'no part of the login is in the log');
+          const log = lines.join('\n');
+          assert.match(log, /Fetching M3U playlist link \| http:\/\/127\.0\.0\.1:\d+\/get\.php\?username=\*\*\*&password=\*\*\*&type=m3u_plus&output=ts/, 'the link stays readable around the masks');
+          assert.match(log, /Playing "Chan One" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/\*\*\*\/\*\*\*\/4242\.ts/, 'host, port, id and extension stay');
+          assert.match(log, /Playing "Chan Two" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/live\/\*\*\*\/\*\*\*\/4243\.m3u8\?token=\*\*\*/);
+          // What the Logs dialog shows is what the Copy button copies: check the rendered box as well.
+          const shown = await app.evaluate(async () => { await openLogs(); return document.querySelector('#logBox').innerText; });
+          assert.ok(!shown.includes(USER) && !shown.includes(PASS) && !shown.includes(TOKEN), 'the Logs dialog does not show it either');
+          assert.ok(shown.includes('get.php'), 'and it is not empty');
+        } finally {
+          await app.close();
+          await provider.close();
+        }
+      });
+
+      test(`[${profile}] an Xtream login, its API calls and its stream links are logged without the login`, async () => {
+        const app = await h.openApp({ profile, stack, browser, login: 'ui' });
+        try {
+          await app.search('Midnight Harbor');
+          await app.tap(app.card('Midnight Harbor'));
+          await app.waitPlaying({ minTime: 1 });
+          await app.closePlayerUi();
+          const lines = await logLines(app);
+          const log = lines.join('\n');
+          assert.doesNotMatch(log, /(?:username|password)=demo\b/i, 'the Xtream API calls are masked');
+          assert.doesNotMatch(log, /\/demo\/demo\//, 'so are the stream links');
+          assert.match(log, /Authenticating with Xtream Player API \| http:\/\/127\.0\.0\.1:\d+\/player_api\.php\?username=\*\*\*&password=\*\*\*/);
+          assert.match(log, /Playing "Midnight Harbor[^"]*" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/movie\/\*\*\*\/\*\*\*\/\d+\.\w+/);
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
+  // Every saved setting the start-up reads, damaged in every way a foreign or corrupted value can be. The first version of
+  // this bug: a non-string subColor made applySubAppearance() throw before the app could say it was ready.
+  const SETTINGS = Object.keys(Storage.KEYS).filter((key) => Storage.KEYS[key].setting);
+  const damage = (raw) => Object.fromEntries(SETTINGS.map((key) => [key, raw]));
+  const KINDS = [
+    ['a number', damage('-1')],
+    ['a boolean', damage('true')],
+    ['an array', damage('[1,2,3,"x",null]')],
+    ['an object', damage('{"a":{"b":[null]},"toString":1}')],
+    ['a string that is no valid value', damage('"not-a-valid-value"')],
+    ['30,000 levels of nesting', damage(`${'['.repeat(30000)}${']'.repeat(30000)}`)],
+    ['values out of range or malicious', {
+      vol: '7', subSize: '1000000000', subBgAlpha: '-3', subColor: '"red;}body{display:none"', subBgColor: '"#12"', proxyUrl: '"javascript:alert(1)"',
+      tvMode: '"yes"', hideFooter: '1', theme: '"nope"', fx: '"turbo"', uaChoice: '"\\u0000"', workingUA: '5', subLang: '[]', subLangPref: '{}'
+    }]
+  ];
+
+  for (const profile of h.profiles()) {
+    describe(`[${profile}] saved settings of the wrong type or range`, () => {
+      for (const [label, entries] of KINDS) {
+        test(`[${profile}] every saved setting holding ${label}: the app starts with the defaults and says what it ignored`, async () => {
+          assert.deepEqual(Object.keys(entries).sort(), [...SETTINGS].sort(), 'every setting of the registry is damaged');
+          const app = await h.openApp({ profile, stack, browser, initScripts: [{ fn: R.INIT.lsRaw, arg: { entries } }] });
+          try {
+            const state = await app.evaluate(() => ({
+              fatal: Boolean(document.querySelector('.sl-fatal')),
+              cards: document.querySelectorAll('#list .ch').length,
+              sub: { color: subState.color, bg: subState.bgColor, size: subState.size, alpha: subState.bgAlpha },
+              fg: document.documentElement.style.getPropertyValue('--sub-fg'),
+              cueStyle: (document.getElementById('subCueStyle') || {}).textContent || '',
+              volume: document.querySelector('#v').volume,
+              theme: document.documentElement.dataset.theme,
+              themes: Theme.list.map((t) => t.key),
+              proxied: buildProxyUrl('http://h/x'),
+              login: [document.querySelector('#xs').value, document.querySelector('#xu').value, document.querySelector('#xp').value]
+            }));
+            assert.equal(state.fatal, false, 'no boot-failure card');
+            assert.ok(state.cards > 0, 'the catalog is listed');
+            assert.deepEqual(state.sub, { color: '#ffffff', bg: '#000000', size: 24, alpha: 0.75 }, 'subtitle appearance falls back to the defaults');
+            assert.equal(state.fg, '#ffffff');
+            assert.ok(!/display:\s*none|body\s*\{/.test(state.cueStyle), `no CSS from a saved value reaches the cue style: ${state.cueStyle}`);
+            assert.equal(state.volume, 1, 'volume falls back to full');
+            assert.ok(state.themes.includes(state.theme), `a known theme is applied (${state.theme})`);
+            assert.ok(!/javascript:/i.test(state.proxied), 'a saved proxy that is no URL is not used');
+            assert.deepEqual(state.login[2], stack.creds.password, 'the saved login is untouched');
+            const lines = await R.appLogs(app);
+            for (const key of ['subColor', 'subBgColor', 'subSize', 'subBgAlpha', 'vol']) {
+              assert.ok(lines.some((l) => l.level === 'WARN' && l.message.includes(`The saved setting "${key}"`) && /ignored/.test(l.message)), `the log says "${key}" was ignored`);
+            }
+            app.assertNoErrors();
+          } finally {
+            await app.close();
+          }
+        });
+      }
+    });
+  }
+
+  for (const profile of h.profiles(['desktop'])) {
+    describe(`[${profile}] the boot-failure card: Reset settings`, () => {
+      test(`[${profile}] arrows cycle the three buttons; Reset settings clears the preferences and keeps the login, favourites and history`, async () => {
+        const seed = { subColor: '#112233', subSize: 40, vol: 0.3, theme: 'noir', hideFooter: true, fav: ['vod:1'], watchHistory: [{ id: 'vod:1', name: 'Keep me', kind: 'vod' }] };
+        const app = await h.openApp({ profile, stack, browser, storage: seed });
+        try {
+          await app.page.route('**/js/app.js', (route) => route.fulfill({ contentType: 'application/javascript', body: 'throw new Error("boot failure");' }));
+          await app.page.reload({ waitUntil: 'domcontentloaded' });
+          await app.waitFor(() => document.querySelector('.sl-fatal'), null, { timeout: 10000 });
+          const focused = () => app.evaluate(() => document.activeElement.textContent);
+          assert.deepEqual(await app.evaluate(() => [...document.querySelectorAll('.sl-fatal button')].map((b) => b.textContent)), ['Reload', 'Clear cached catalog', 'Reset settings']);
+          assert.equal(await focused(), 'Reload');
+          await app.press('Right');
+          assert.equal(await focused(), 'Clear cached catalog');
+          await app.press('Right');
+          assert.equal(await focused(), 'Reset settings');
+          await app.press('Right');
+          assert.equal(await focused(), 'Reload', 'the focus wraps around');
+          await app.press('Left');
+          assert.equal(await focused(), 'Reset settings', 'and goes back');
+          await app.page.unroute('**/js/app.js');
+          await app.page.evaluate(() => document.querySelector('.sl-fatal button:last-child').click());
+          await app.page.waitForLoadState('domcontentloaded');
+          await app.waitReady();
+          const stored = await app.evaluate(() => Object.fromEntries(['subColor', 'subSize', 'vol', 'theme', 'hideFooter', 'xtMeta', 'fav', 'watchHistory'].map((k) => [k, localStorage.getItem(k)])));
+          assert.notEqual(stored.subColor, '"#112233"', 'the saved subtitle colour is gone (the default is saved again at start-up)');
+          assert.notEqual(stored.subSize, '40');
+          assert.notEqual(stored.vol, '0.3');
+          assert.notEqual(stored.theme, '"noir"');
+          assert.notEqual(stored.hideFooter, 'true');
+          assert.ok(JSON.parse(stored.xtMeta).s, 'the login stays');
+          assert.deepEqual(JSON.parse(stored.fav), ['vod:1'], 'favourites stay');
+          assert.ok(JSON.parse(stored.watchHistory).some((x) => x.name === 'Keep me'), 'history stays');
+          assert.equal(await app.evaluate(() => subState.color), '#ffffff', 'the app runs with the defaults');
+          assert.ok((await app.cardCount()) > 0, 'and shows the catalog');
         } finally {
           await app.close();
         }

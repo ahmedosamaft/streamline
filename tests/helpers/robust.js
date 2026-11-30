@@ -11,13 +11,18 @@ const { sleep } = require('./util');
 const FAILURE_WORDS = /fail|could not|couldn.t|can.t|cannot|error|unavailable|timed out|refus|offline|denied|blocked|invalid|interrupted|too long|not json|unusable/i;
 
 /** Console errors the playback libraries (mpegts.js, hls.js) print themselves when a stream request fails: expected whenever a test breaks streams. */
-const PLAYER_NOISE = [/\[(IOController|TransmuxingController|MSEController|MPEG-TS|FLVDemuxer)\]/i, /Loader error/i, /HttpStatusCode/i, /hls\.js/i, /MediaError|media element error/i];
+const PLAYER_NOISE = [/\[(IOController|TransmuxingController|MSEController|MPEG-TS|FLVDemuxer)\]/i, /Loader error/i, /HttpStatusCode/i, /hls\.js/i, /MediaError|media element error/i, /Unsupported media type|Non MPEG-TS/i];
 
 /** The app's own log: [{ level, message, details }]. */
 const appLogs = (app) => app.evaluate(() => uiLogs.map((e) => ({ level: e.level, message: e.message, details: e.details || '' })));
 
-/** The number shown next to a tab (0 when empty or unreadable). */
-const count = (view, section) => Number(String(view.counts[section] || '').replace(/[^\d]/g, '')) || 0;
+/** The number shown next to a tab (0 when empty or unreadable): "200", "2,000" or an abbreviation such as "32k". */
+const count = (view, section) => {
+  const m = /([\d.,]+)\s*([km])?/i.exec(String(view.counts[section] || ''));
+  if (!m) return 0;
+  const n = Number(m[1].replace(/,/g, '')) || 0;
+  return Math.round(n * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1));
+};
 
 /**
  * Waits until the app has settled into something: the loading screen is gone and there is a catalog, an open dialog,

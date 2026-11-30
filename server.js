@@ -1,6 +1,35 @@
+/* Streamline LAN server: the web app's static files plus a User-Agent/CORS proxy for IPTV providers.
+ *
+ *   node server.js                    http://localhost:8787, also reachable from the LAN (HOST=127.0.0.1 keeps it local)
+ *
+ * Environment
+ *   PORT                  port to listen on (default 8787, 0 = any free port)
+ *   HOST                  address to bind (default 0.0.0.0)
+ *   PROXY_TIMEOUT_MS      upstream timeout (default 25000)
+ *   PROXY_MAX_BYTES       cap for buffered upstream bodies (default 80 MB)
+ *
+ * Static files: only what the web app loads (index.html, the icons, js/, styles/ and the two playback libraries); never the
+ * Android project, build output, server and tooling scripts, package files, node_modules in general or dotfiles.
+ *
+ * /proxy relays requests for anyone who can reach this port, so by default it refuses
+ *   - targets on this machine: loopback (127/8, ::1), link-local (169.254/16, which is where cloud metadata lives, fe80::/10),
+ *     unspecified, multicast and reserved addresses, and this server's own port. The address a name resolves to is checked when
+ *     the connection is made (no DNS-rebinding window) and again on every redirect. LAN targets (10/8, 172.16/12, 192.168/16...)
+ *     stay allowed: plenty of people run their IPTV server at home.
+ *   - browsers on other sites: a request with Sec-Fetch-Site: cross-site, or with an Origin that is not this server's host,
+ *     answers 403, and no CORS headers are sent (same-origin pages need none, and curl-like clients send neither header).
+ *   - Host headers that are not this machine (an IP address, localhost, a single-label or .local/.lan/.home/.internal name):
+ *     that is what a DNS-rebinding page looks like.
+ *   PROXY_ALLOW_LOOPBACK=1    allow targets on 127.0.0.0/8 and ::1 (tests with a mock provider on this machine, or an IPTV
+ *                             service running on this PC). Link-local and this server's own port stay refused.
+ *   PROXY_ALLOW_CROSS_SITE=1  accept cross-site callers and send Access-Control-Allow-Origin: * again. The app's "TV Companion
+ *                             Proxy" setting needs it: a webOS TV or Android app calls this server from file:// or https://localhost.
+ *   PROXY_ALLOWED_HOSTS=a,b   more Host names accepted on /proxy (a DNS name of this machine that is not .local/.lan...). */
+const dns = require('dns');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
@@ -17,6 +46,10 @@ const MAX_BUFFERED_BYTES = Number(process.env.PROXY_MAX_BYTES) || 80 * 1024 * 10
 const MAX_DECODED_BYTES = MAX_BUFFERED_BYTES * 4;
 const MAX_REDIRECTS = 5;
 const relaxedTlsHosts = new Set();
+const flag = value => /^(1|true|yes|on)$/i.test(String(value || '').trim());
+const ALLOW_LOOPBACK = flag(process.env.PROXY_ALLOW_LOOPBACK);
+const ALLOW_CROSS_SITE = flag(process.env.PROXY_ALLOW_CROSS_SITE);
+const EXTRA_HOSTS = new Set(String(process.env.PROXY_ALLOWED_HOSTS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -36,16 +69,25 @@ const MIME_TYPES = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.json', '.css', '.map', '.svg', '.txt']);
 
-// The LAN browser build serves the web app only: never the Android project, build output, tooling or dotfiles.
-const BLOCKED_TOP_DIRS = new Set(['android', 'dist', 'www']);
-const BLOCKED_ROOT_FILES = new Set(['server.js', 'main.js', 'preload.js', 'package.json', 'package-lock.json', 'capacitor.config.json', 'build-android.js', 'build-lg-tv.js']);
-const SERVED_LIBS = ['node_modules/hls.js/dist/', 'node_modules/mpegts.js/dist/'];
-const VENDOR_ALIASES = {
-  '/vendor/hls.min.js': '/node_modules/hls.js/dist/hls.min.js',
-  '/vendor/mpegts.js': '/node_modules/mpegts.js/dist/mpegts.js'
-};
+// What the LAN browser build serves, as an allow-list compared on lower-cased names (Windows and macOS file systems ignore case,
+// so a block-list keyed on "server.js" also let "Server.js" through). The right-hand sides are the real file names.
+const ROOT_FILES = new Map([['index.html', 'index.html'], ['icon.ico', 'icon.ico'], ['icon.png', 'icon.png'], ['largeicon.png', 'largeIcon.png']]);
+const SERVED_LIBS = new Set(['node_modules/hls.js/dist/hls.min.js', 'node_modules/mpegts.js/dist/mpegts.js']);
+const ALIASES = new Map([
+  ['favicon.ico', 'icon.ico'],
+  ['vendor/hls.min.js', 'node_modules/hls.js/dist/hls.min.js'],
+  ['vendor/mpegts.js', 'node_modules/mpegts.js/dist/mpegts.js']
+]);
+const ASSET_DIRS = new Map([
+  ['js', new Set(['.js', '.map'])],
+  ['styles', new Set(['.css', '.map', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.ico', '.woff2'])]
+]);
+const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/; // no dot-files, spaces, colons (NTFS streams, drive letters), "~1" short names, % or non-ASCII
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 
+// CORS headers only when cross-site callers are explicitly allowed: same-origin pages need none.
 function setCors(res) {
+  if (!ALLOW_CROSS_SITE) return;
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
@@ -87,24 +129,30 @@ async function gzipFile(file, st) {
   return packed;
 }
 
-/** Maps a decoded URL path to a file inside ROOT, or null when it must not be served. */
+/** Maps a decoded URL path to a file inside ROOT, or null when it must not be served (anything that is not on the allow-list above). */
 function resolveStaticPath(pathname) {
-  if (pathname.includes('\0')) return null;
-  let rel = pathname === '/' ? '/index.html' : pathname;
-  rel = VENDOR_ALIASES[rel] || rel;
-  const parts = rel.split(/[\\/]+/).filter(Boolean);
-  if (!parts.length || parts.some(p => p.startsWith('.') || p.includes(':'))) return null; // dotfiles, drive letters, NTFS streams
-  if (BLOCKED_TOP_DIRS.has(parts[0]) || (parts.length === 1 && BLOCKED_ROOT_FILES.has(parts[0]))) return null;
-  const normalized = parts.join('/');
-  if (parts[0] === 'node_modules' && !SERVED_LIBS.some(prefix => normalized.startsWith(prefix))) return null;
-  const abs = path.resolve(ROOT, ...parts);
-  const inside = path.relative(ROOT, abs);
-  if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return null;
-  return abs;
+  if (typeof pathname !== 'string' || pathname.charAt(0) !== '/') return null;
+  if (pathname.length > 1 && pathname.endsWith('/')) return null; // a directory
+  const parts = pathname === '/' ? ['index.html'] : pathname.slice(1).split('/');
+  if (parts.length > 6) return null;
+  for (const part of parts) {
+    // trailing dots are dropped by Windows ("server.js." opens server.js); device names open devices even with an extension
+    if (!SAFE_SEGMENT.test(part) || part.endsWith('.') || WINDOWS_DEVICE.test(part)) return null;
+  }
+  const lower = parts.map(part => part.toLowerCase());
+  const key = ALIASES.get(lower.join('/')) || lower.join('/');
+  const keyParts = key.split('/');
+  if (keyParts.length === 1 && ROOT_FILES.has(key)) return path.join(ROOT, ROOT_FILES.get(key));
+  if (SERVED_LIBS.has(key)) return path.join(ROOT, ...keyParts);
+  const extensions = ASSET_DIRS.get(keyParts[0]);
+  if (extensions && keyParts.length >= 2 && key === lower.join('/') && extensions.has(path.extname(lower[lower.length - 1]))) {
+    return path.join(ROOT, keyParts[0], ...parts.slice(1)); // the directory name comes from the list, the rest as requested (safe characters only)
+  }
+  return null;
 }
 
-function cacheControlFor(pathname, ext) {
-  if (pathname.startsWith('/node_modules/') || pathname.startsWith('/vendor/')) return 'public, max-age=86400';
+function cacheControlFor(file, ext) {
+  if (file.startsWith(path.join(ROOT, 'node_modules') + path.sep)) return 'public, max-age=86400';
   if (ext === '.ico' || ext === '.png' || ext === '.svg') return 'public, max-age=3600';
   return 'no-cache'; // always revalidate (cheap 304 thanks to the ETag), so edits show up on the TV straight away
 }
@@ -136,7 +184,7 @@ async function serveStatic(req, res, pathname) {
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
     'ETag': etag,
     'Last-Modified': st.mtime.toUTCString(),
-    'Cache-Control': cacheControlFor(pathname, ext),
+    'Cache-Control': cacheControlFor(file, ext),
     'X-Content-Type-Options': 'nosniff'
   };
   const compressible = COMPRESSIBLE.has(ext) && st.size >= 1024;
@@ -238,14 +286,154 @@ const TLS_ERROR_CODES = new Set([
   'ERR_TLS_CERT_ALTNAME_INVALID'
 ]);
 
+/* ---------- what the proxy may reach, and who may use it ---------- */
+
+// Never reachable through the proxy: unspecified and "this network" (0.0.0.0/8, ::), link-local (169.254/16 holds the cloud
+// metadata service, fe80::/10), multicast, reserved and broadcast, and the metadata addresses outside of 169.254/16.
+const ALWAYS_REFUSED = new net.BlockList();
+ALWAYS_REFUSED.addSubnet('0.0.0.0', 8, 'ipv4');
+ALWAYS_REFUSED.addSubnet('169.254.0.0', 16, 'ipv4');
+ALWAYS_REFUSED.addSubnet('224.0.0.0', 4, 'ipv4');
+ALWAYS_REFUSED.addSubnet('240.0.0.0', 4, 'ipv4');
+ALWAYS_REFUSED.addAddress('100.100.100.200', 'ipv4'); // Alibaba Cloud metadata
+ALWAYS_REFUSED.addAddress('168.63.129.16', 'ipv4'); // Azure host endpoint
+ALWAYS_REFUSED.addAddress('::', 'ipv6');
+ALWAYS_REFUSED.addSubnet('fe80::', 10, 'ipv6');
+ALWAYS_REFUSED.addSubnet('ff00::', 8, 'ipv6');
+ALWAYS_REFUSED.addSubnet('fd00:ec2::', 32, 'ipv6'); // AWS metadata over IPv6
+// Refused unless PROXY_ALLOW_LOOPBACK=1.
+const LOOPBACK = new net.BlockList();
+LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK.addAddress('::1', 'ipv6');
+
+/** 16 bytes of an IPv6 address (zone, brackets and a dotted IPv4 tail accepted), or null when the text is not one. */
+function ipv6Bytes(text) {
+  let s = String(text).trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  const dotted = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (dotted) {
+    const o = dotted.slice(1, 5).map(Number);
+    if (o.some(n => n > 255)) return null;
+    s = `${s.slice(0, dotted.index)}${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const groups = part => (part ? part.split(':') : []);
+  const head = groups(halves[0]);
+  const tail = halves.length === 2 ? groups(halves[1]) : [];
+  if (halves.length === 1 ? head.length !== 8 : head.length + tail.length > 7) return null;
+  const all = halves.length === 1 ? head : [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail];
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 8; i++) {
+    if (!/^[0-9a-f]{1,4}$/.test(all[i])) return null;
+    const value = parseInt(all[i], 16);
+    bytes[i * 2] = value >> 8;
+    bytes[i * 2 + 1] = value & 255;
+  }
+  return bytes;
+}
+
+/** The IPv4 address an IPv6 address carries (mapped ::ffff:a.b.c.d, compatible ::a.b.c.d, NAT64 64:ff9b::/96, 6to4 2002::/16), else null. */
+function embeddedIPv4(bytes) {
+  const zero = (from, to) => bytes.subarray(from, to).every(b => b === 0);
+  const v4 = at => `${bytes[at]}.${bytes[at + 1]}.${bytes[at + 2]}.${bytes[at + 3]}`;
+  if (zero(0, 10) && bytes[10] === 0xff && bytes[11] === 0xff) return v4(12);
+  if (zero(0, 12) && !zero(12, 16) && !(zero(12, 15) && bytes[15] === 1)) return v4(12); // ::1 is the IPv6 loopback, not 0.0.0.1
+  if (bytes[0] === 0x00 && bytes[1] === 0x64 && bytes[2] === 0xff && bytes[3] === 0x9b && zero(4, 12)) return v4(12);
+  if (bytes[0] === 0x20 && bytes[1] === 0x02) return v4(2);
+  return null;
+}
+
+/** This machine's own addresses: where a "LAN" target is really this server. */
+function ownAddresses() {
+  const own = new Set(['127.0.0.1', '::1']);
+  for (const list of Object.values(os.networkInterfaces())) for (const iface of list || []) own.add(String(iface.address).toLowerCase());
+  return own;
+}
+
+/**
+ * Why the proxy must not connect to this address, or null when it may. Private LAN addresses (10/8, 172.16/12, 192.168/16, fc00::/7,
+ * 100.64/10) are fine. `port` is the target port and `selfPort` the port this server listens on: a proxy that fetches itself is a loop.
+ */
+function targetBlockReason(address, { port = 0, selfPort = 0, own = null, allowLoopback = ALLOW_LOOPBACK } = {}) {
+  const text = String(address == null ? '' : address).trim().replace(/^\[|\]$/g, '').split('%')[0].toLowerCase();
+  const family = net.isIP(text);
+  if (!family) return 'not an IP address';
+  const candidates = [text];
+  if (family === 6) {
+    const bytes = ipv6Bytes(text);
+    if (!bytes) return 'not an IP address';
+    const carried = embeddedIPv4(bytes);
+    if (carried) candidates.push(carried);
+  }
+  const kindOf = ip => (net.isIP(ip) === 4 ? 'ipv4' : 'ipv6');
+  if (candidates.some(ip => ALWAYS_REFUSED.check(ip, kindOf(ip)))) return 'a link-local, unspecified, multicast or cloud-metadata address';
+  const loopback = candidates.some(ip => LOOPBACK.check(ip, kindOf(ip)));
+  const mine = loopback || (own || ownAddresses()).has(text) || candidates.some(ip => (own || ownAddresses()).has(ip));
+  if (port && port === selfPort && mine) return 'this server itself';
+  if (loopback && !allowLoopback) return 'a loopback address (PROXY_ALLOW_LOOPBACK=1 allows it)';
+  return null;
+}
+
+/**
+ * A dns.lookup that refuses names resolving to a refused address. The connection uses the very address that was checked, so a
+ * name that flips between a public and an internal address (DNS rebinding) cannot slip between the check and the connect.
+ */
+function guardedLookup(context, resolve = dns.lookup) {
+  return (hostname, options, callback) => {
+    if (typeof options === 'function') { callback = options; options = {}; }
+    if (typeof options === 'number') options = { family: options };
+    resolve(hostname, options || {}, (err, address, family) => {
+      if (err) return callback(err);
+      const all = Array.isArray(address) ? address.map(entry => entry.address) : [address];
+      for (const candidate of all) {
+        const reason = targetBlockReason(candidate, context);
+        if (reason) return callback(Object.assign(new Error(`${hostname} resolves to ${candidate}, ${reason}`), { code: 'E_BLOCKED_TARGET' }));
+      }
+      callback(null, address, family);
+    });
+  };
+}
+
+/** Why a browser request must not be served (cross-site use could read what the proxy reaches), or null. */
+function crossSiteReason(req) {
+  if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') return 'the request comes from another site';
+  const origin = req.headers.origin;
+  if (origin === undefined) return null;
+  let host = '';
+  try { host = new URL(String(origin)).host.toLowerCase(); } catch { /* "null" or junk */ }
+  return host && host === String(req.headers.host || '').toLowerCase() ? null : `the request comes from another origin (${String(origin).slice(0, 60)})`;
+}
+
+// Names that only exist on a LAN: a page on the public internet cannot own them.
+const LOCAL_NAME_SUFFIXES = ['.localhost', '.local', '.lan', '.home', '.home.arpa', '.internal', '.localdomain'];
+/** True for the Host values a LAN user types: an IP address, localhost, this machine's name, a single-label or local-looking name, or a configured one. */
+function hostAllowed(hostHeader) {
+  if (hostHeader === undefined) return true; // HTTP/1.0 clients without a Host header are not browsers
+  let name;
+  try { name = new URL(`http://${hostHeader}`).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return false; }
+  if (!name) return false;
+  if (net.isIP(name) || name === 'localhost' || !name.includes('.')) return true;
+  if (LOCAL_NAME_SUFFIXES.some(suffix => name.endsWith(suffix))) return true;
+  return name === os.hostname().toLowerCase() || EXTRA_HOSTS.has(name);
+}
+
 function proxyErrorStatus(err) {
   const code = err && err.code;
+  if (code === 'E_BLOCKED_TARGET') return 403;
   if (code === 'E_TIMEOUT' || code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') return 504;
   if (code === 'E_TOO_LARGE') return 413;
   return 502;
 }
 
+// Proxied bodies are not documents of this site: never let a browser render or sniff them as one.
+const PROXIED_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox' };
+
 function handleProxy(req, res, reqUrlObj) {
+  if (!ALLOW_CROSS_SITE) {
+    const reason = crossSiteReason(req);
+    if (reason) return sendText(res, 403, `Proxy refused: ${reason}. Pages served by this server need no cross-site access; the TV Companion Proxy app needs PROXY_ALLOW_CROSS_SITE=1.`);
+  }
+  if (!hostAllowed(req.headers.host)) return sendText(res, 403, 'Proxy refused: this Host name is not one of this machine (DNS rebinding?). PROXY_ALLOWED_HOSTS=<name> allows it.');
   const job = { upstream: null };
   // A viewer who leaves (channel zap, closed tab) must not keep the upstream connection alive.
   res.once('close', () => {
@@ -268,6 +456,13 @@ function fetchUpstream(job, req, res, rawTarget, ua, redirectsLeft, allowInsecur
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return sendText(res, 400, 'Only http and https targets are supported');
 
   const isHttps = parsed.protocol === 'https:';
+  // Every hop, redirects included, is checked: an address typed into the URL here, a name when the connection is made (guardedLookup).
+  const policy = { port: Number(parsed.port) || (isHttps ? 443 : 80), selfPort: req.socket.localPort, own: ownAddresses() };
+  const literal = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(literal)) {
+    const reason = targetBlockReason(literal, policy);
+    if (reason) return sendText(res, 403, `Proxy refused: ${parsed.hostname} is ${reason}`);
+  }
   const headers = {
     'User-Agent': ua,
     'Accept': '*/*',
@@ -281,6 +476,7 @@ function fetchUpstream(job, req, res, rawTarget, ua, redirectsLeft, allowInsecur
     upstream = (isHttps ? https : http).request(parsed, {
       method: 'GET',
       headers,
+      lookup: guardedLookup(policy),
       rejectUnauthorized: !(allowInsecureTls || relaxedTlsHosts.has(parsed.hostname))
     }, (upRes) => onUpstreamResponse(job, req, res, parsed, ua, redirectsLeft, allowInsecureTls, upstream, upRes));
   } catch (err) {
@@ -322,7 +518,7 @@ function onUpstreamResponse(job, req, res, parsed, ua, redirectsLeft, allowInsec
 
   setCors(res);
   if (isDirectMedia && !isHlsManifest) {
-    const outHeaders = { 'Content-Type': upRes.headers['content-type'] || 'application/octet-stream' };
+    const outHeaders = { ...PROXIED_HEADERS, 'Content-Type': upRes.headers['content-type'] || 'application/octet-stream' };
     if (upRes.headers['content-length']) outHeaders['Content-Length'] = upRes.headers['content-length'];
     if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
     if (upRes.headers['accept-ranges']) outHeaders['Accept-Ranges'] = upRes.headers['accept-ranges'];
@@ -339,6 +535,7 @@ function onUpstreamResponse(job, req, res, parsed, ua, redirectsLeft, allowInsec
         decoded = Buffer.from(rewriteHlsManifest(decoded.toString('utf8'), parsed.href, ua), 'utf8');
       }
       res.writeHead(status, {
+        ...PROXIED_HEADERS,
         'Content-Type': upRes.headers['content-type'] || 'text/plain; charset=utf-8',
         'Content-Length': decoded.length
       });
@@ -364,7 +561,13 @@ function handleRequest(req, res) {
 
   let reqUrlObj, pathname;
   try {
-    reqUrlObj = new URL(req.url || '/', 'http://localhost');
+    // Only origin-form targets ("/path?query"): "//host/path" and "http://host/path" would be re-read by the URL parser as another
+    // host. Encoded slashes and backslashes (%2f, %5c, \) have no business in the paths this server answers either: a request that
+    // spells one is trying to mean something else to the next layer than to this one.
+    const target = req.url || '/';
+    const rawPath = target.split(/[?#]/)[0];
+    if (!rawPath.startsWith('/') || rawPath.startsWith('//') || /%2f|%5c|\\|[\u0000-\u001f\u007f]/i.test(rawPath)) return sendText(res, 400, 'Bad request URL');
+    reqUrlObj = new URL(target, 'http://localhost');
     pathname = decodeURIComponent(reqUrlObj.pathname);
   } catch {
     return sendText(res, 400, 'Bad request URL');
@@ -416,7 +619,9 @@ if (require.main === module) {
     console.log(`Streamline Smart TV Server & Proxy listening on:`);
     console.log(`  Local:   http://localhost:${port}`);
     for (const u of listLanUrls(port)) console.log(`  LAN TV:  ${u}`);
+    console.log(`  Proxy:   ${ALLOW_LOOPBACK ? 'loopback targets allowed' : 'loopback and link-local targets refused'}; ${ALLOW_CROSS_SITE ? 'cross-site callers allowed' : 'cross-site callers refused'} (env PROXY_ALLOW_LOOPBACK, PROXY_ALLOW_CROSS_SITE)`);
+    if (!ALLOW_CROSS_SITE) console.log('           The app\'s "TV Companion Proxy" setting (webOS/Android app calling this server) needs PROXY_ALLOW_CROSS_SITE=1.');
   });
 }
 
-module.exports = { createServer, resolveStaticPath, rewriteHlsManifest, isHlsPlaylist };
+module.exports = { createServer, resolveStaticPath, rewriteHlsManifest, isHlsPlaylist, targetBlockReason, guardedLookup, crossSiteReason, hostAllowed, ipv6Bytes, embeddedIPv4 };

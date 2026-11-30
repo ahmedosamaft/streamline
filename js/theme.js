@@ -24,7 +24,7 @@
   const byKey=key=>LIST.find(t=>t.key===key)||null;
   /** Current key for a stored/legacy/unknown value, or null when it matches nothing. */
   const resolve=key=>{
-    const k=String(key??'');
+    const k=typeof key==='string'?key:''; // String() of a stored array/object is pointless, and of a deeply nested one it overflows the stack
     return byKey(k)?k:(Object.prototype.hasOwnProperty.call(LEGACY,k)?LEGACY[k]:null);
   };
 

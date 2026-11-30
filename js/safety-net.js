@@ -1,7 +1,7 @@
 /* SafetyNet: the last line of defence against a dead or blank screen.
  *  - window "error" / "unhandledrejection" are logged (the app forwards them into its log buffer through
  *    subscribe()) and shown as a small non-blocking toast; one failing feature never takes the rest down.
- *  - Boot guard: if the app script dies before markReady(), a card offers Reload / Clear cached catalog instead of
+ *  - Boot guard: if the app script dies before markReady(), a card offers Reload / Clear cached catalog / Reset settings instead of
  *    leaving the loading screen up forever.
  *  - Connectivity: offline banner + "net:offline"/"net:online" events (Events bus) so features can retry by themselves.
  * Loaded first (before the app) from <head>; it only needs the DOM lazily. */
@@ -9,6 +9,8 @@
   'use strict';
   const doc=global.document;
   const CACHE_KEYS=['fastBootV1','cacheV2','cache'];   // saved catalog snapshots only: logins, favourites and history stay
+  // Preferences only; the registry (Core.Storage.KEYS, `setting: true`) names the same keys and a unit test keeps the lists equal.
+  const SETTING_KEYS=['proxyUrl','uaChoice','workingUA','tvMode','hideFooter','vol','subSize','subColor','subBgColor','subBgAlpha','subLang','subLangPref','theme','fx'];
   const CACHE_DB='streamline_cache_db';
   const BOOT_WATCHDOG_MS=25000;
   const BENIGN=/ResizeObserver loop|^Script error\.?$|The play\(\) request was interrupted|The operation was aborted|AbortError/i;
@@ -20,9 +22,14 @@
   let ready=false,fatalShown=false,watchdog=0;
   const toastTimes=[];
 
-  const redact=s=>String(s==null?'':s)
+  // The shared redactor (js/core/redact.js, loaded just before this file); the two rules are what is left if it ever fails to load.
+  const redactBasic=s=>String(s==null?'':s)
     .replace(/([?&](?:password|pass|pwd|token)=)[^&#\s"']*/gi,'$1***')
     .replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi,'$1***$2');
+  const redact=s=>{
+    try{const R=global.StreamlineCore&&global.StreamlineCore.Redact;if(R)return R.text(s)}catch{}
+    return redactBasic(s);
+  };
 
   function describe(err){
     if(err&&typeof err==='object'&&('message' in err||'stack' in err))return{name:err.name||'Error',message:String(err.message||''),stack:String(err.stack||'')};
@@ -93,6 +100,11 @@ body.tv-mode .sl-fatal{font-size:28px}`;
     try{global.indexedDB?.deleteDatabase(CACHE_DB)}catch{}
     setTimeout(()=>global.location.reload(),150);
   }
+  /** Back to the defaults: the saved preferences go, the logins, favourites, history and progress stay. */
+  function resetSettingsAndReload(){
+    try{SETTING_KEYS.forEach(k=>global.localStorage.removeItem(k))}catch{}
+    setTimeout(()=>global.location.reload(),150);
+  }
 
   function showFatal(reason){
     if(fatalShown||!doc.body)return;
@@ -107,20 +119,25 @@ body.tv-mode .sl-fatal{font-size:28px}`;
     const title=doc.createElement('h2');
     title.textContent='Streamline hit a problem while starting';
     const msg=doc.createElement('p');
-    msg.textContent=`${reason?`${reason} `:''}Your playlists, favourites and history are safe. Reload the app, or clear the cached catalog if it keeps happening.`;
+    msg.textContent=`${reason?`${reason} `:''}Your playlists, favourites and history are safe. Reload the app, or clear the cached catalog or reset the settings if it keeps happening.`;
     const reload=doc.createElement('button');
     reload.type='button';reload.textContent='Reload';
     reload.onclick=()=>global.location.reload();
     const clear=doc.createElement('button');
     clear.type='button';clear.textContent='Clear cached catalog';
     clear.onclick=clearCachesAndReload;
-    box.append(title,msg,reload,clear);
+    const reset=doc.createElement('button');
+    reset.type='button';reset.textContent='Reset settings';
+    reset.onclick=resetSettingsAndReload;
+    box.append(title,msg,reload,clear,reset);
     card.appendChild(box);
-    // The app's own remote handling is not running here: arrows move between the two buttons, Enter activates.
+    // The app's own remote handling is not running here: arrows move between the buttons, Enter activates.
+    const buttons=[reload,clear,reset];
     card.addEventListener('keydown',e=>{
       if(!/^Arrow/.test(e.key))return;
       e.preventDefault();
-      (doc.activeElement===reload?clear:reload).focus();
+      const step=/Left|Up/.test(e.key)?-1:1;
+      buttons[(buttons.indexOf(doc.activeElement)+step+buttons.length)%buttons.length].focus();
     });
     doc.body.appendChild(card);
     reload.focus();
@@ -212,7 +229,8 @@ body.tv-mode .sl-fatal{font-size:28px}`;
       clearTimeout(watchdog);
     },
     recent:()=>buffer.slice(),
-    clearCachesAndReload
+    clearCachesAndReload,
+    resetSettingsAndReload
   };
   global.SafetyNet=SafetyNet;
 
