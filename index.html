@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Streamline IPTV</title>
 <link rel="icon" type="image/x-icon" href="icon.ico">
-<script src="node_modules/hls.js/dist/hls.min.js"></script>
-<script src="node_modules/mpegts.js/dist/mpegts.js"></script>
+<script id="playback-libs" type="application/json">{"hls":"node_modules/hls.js/dist/hls.min.js","mpegts":"node_modules/mpegts.js/dist/mpegts.js"}</script>
+<script src="js/safety-net.js"></script>
+<script src="js/lib-loader.js"></script>
 <link rel="stylesheet" href="styles/app.css">
 <link rel="stylesheet" href="styles/mobile.css">
 <link rel="stylesheet" href="styles/tokens.css">
@@ -304,6 +305,13 @@
 <script src="js/native-bridge.js"></script>
 <script src="js/dialogs.js"></script>
 <script src="js/navigation.js"></script>
+<script src="js/core/text.js"></script>
+<script src="js/core/lru.js"></script>
+<script src="js/core/storage.js"></script>
+<script src="js/core/m3u.js"></script>
+<script src="js/core/catalog.js"></script>
+<script src="js/core/library.js"></script>
+<script src="js/core/search.js"></script>
 <script src="js/app.js"></script>
 <script src="js/mobile.js"></script>
 <script src="js/mobile-player.js"></script>

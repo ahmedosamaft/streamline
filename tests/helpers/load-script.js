@@ -32,7 +32,7 @@ function createWindow(overrides = {}) {
   const win = {
     navigator: { userAgent: 'node-test' },
     location: { search: '', protocol: 'http:', href: 'http://localhost/', pathname: '/' },
-    document: { getElementById: () => null, createElement: () => ({}) },
+    document: { getElementById: () => null, createElement: () => ({}), addEventListener() {}, removeEventListener() {} },
     localStorage: memoryStorage(),
     sessionStorage: memoryStorage(),
     console: { error: (...a) => logs.error.push(a), warn: (...a) => logs.warn.push(a), log: (...a) => logs.log.push(a) },
