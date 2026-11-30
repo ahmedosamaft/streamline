@@ -353,7 +353,7 @@ body.search-kbd-open aside{grid-column:2!important}
 .vk-btn:hover{background:var(--hover)}
 .vk-btn.chip{flex:none;height:var(--ctl-h)!important;min-height:var(--ctl-h);padding:0 var(--sp-4);font-size:18px!important;background:var(--surf-2)}
 .vk-btn.act{background:var(--hover);font-size:20px!important}
-.vk-btn.pri{background:var(--grad);color:var(--acct);border-color:transparent;font-size:21px!important}
+.vk-btn.pri{background:var(--grad) border-box;color:var(--acct);border-color:transparent;font-size:21px!important}
 #vkbdDlg .vk-btn[data-vk-act="done"],#vkbdDlg #vkDoneTopBtn{background:#43D17A;border-color:#43D17A;color:#06210F}
 #vkbdDlg .vk-btn[data-vk-act="bksp"]{background:#FF5C6C;border-color:#FF5C6C;color:#fff}
 #vkbdDlg .vk-btn[data-vk-char=" "]{background:#FCC419;border-color:#FCC419;color:#2B2000}
@@ -400,7 +400,7 @@ body .sl-offline{background:var(--surf-2);color:var(--text);border:1px solid var
 body .sl-fatal{background:var(--bg);color:var(--text);font-family:var(--font)}
 body .sl-fatal p{color:var(--mute)}
 body .sl-fatal button{background:var(--surf-2);color:var(--text);border-radius:var(--r-pill)}
-body .sl-fatal button:focus{background:var(--grad);color:var(--acct);border-color:transparent}
+body .sl-fatal button:focus{background:var(--grad) border-box;color:var(--acct);border-color:transparent}
 
 /* ---------- TV: 10-foot layout, overscan-safe margins, unmistakable focus ---------- */
 body.tv-mode{grid-template-rows:0 minmax(0,1fr) 64px}
