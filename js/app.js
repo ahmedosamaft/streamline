@@ -601,8 +601,10 @@ function heroInner(it,i,n){
       ${n>1?`<button type="button" class="hero-dots" data-hero="swap" aria-label="Featured picks: Left and Right to switch">${dots}</button>`:''}
     </div>${poster}${n>1?`<button type="button" class="hero-nav prev" data-hero-nav="-1" aria-label="Previous pick">${UI.ico('back')}</button><button type="button" class="hero-nav next" data-hero-nav="1" aria-label="Next pick">${UI.ico('next')}</button>`:''}`;
 }
-// The backdrop is the poster squeezed into a 32x48 canvas and stretched by CSS: the browser's own smoothing gives the soft
+// The backdrop is the poster squeezed into a 3x2 canvas and stretched by CSS: the browser's own smoothing gives the soft
 // ambient colour wash a blur filter would, for the price of one tiny texture (cheap enough for the TV).
+// It is decoration: decoding the poster for it waits for an idle slot (at most HERO_BG_WAIT_MS) so it never sits in front of the first screen.
+const HERO_BG_WAIT_MS=1000;
 function paintHeroBackdrop(el){
   const cv=el.querySelector('canvas.hero-bg'),img=el.querySelector('.hero-poster');
   if(!cv||!img)return;
@@ -611,7 +613,8 @@ function paintHeroBackdrop(el){
     // recognisable shapes (the lower edge of a poster carries bright titles and logos that would smear across the hero).
     try{const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.filter='saturate(1.4)';g.drawImage(img,0,0,img.naturalWidth,img.naturalHeight*.5,0,0,cv.width,cv.height)}catch{}
   };
-  if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true});
+  const idle=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(paint,{timeout:HERO_BG_WAIT_MS});else setTimeout(paint,60)};
+  if(img.complete&&img.naturalWidth)idle();else img.addEventListener('load',idle,{once:true});
 }
 function drawHero(animate=false){
   const el=$('#heroBanner');

@@ -107,6 +107,16 @@ suite('browse', {}, ({ t, profile }) => {
     assert.equal(await app.isPlayerOpen(), true);
   });
 
+  t('the hero backdrop is painted from the poster once the page is idle (the flat TV profile has none)', async (app) => {
+    // Posters come from another origin, so the canvas is tainted and its pixels unreadable: the filter paint() sets is the sign it ran.
+    const painted = () => {
+      const cv = document.querySelector('#heroBanner canvas.hero-bg');
+      return cv ? cv.getContext('2d').filter === 'saturate(1.4)' : null;
+    };
+    if (profile === 'tv') { assert.equal(await app.evaluate(painted), null, 'no backdrop canvas on the TV'); return; }
+    await app.page.waitForFunction(painted, null, { timeout: 8000 });
+  });
+
   t('titles hide the release year', async (app) => {
     await app.search('Quiet Mountain');
     const titles = await app.cardTitles();
