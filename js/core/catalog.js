@@ -132,8 +132,23 @@
       series: cat.series.map(s => (s.seriesId ? { id: s.id, seriesId: s.seriesId, name: s.name, logo: s.logo, group: s.group, genre: s.genre, rating: s.rating, year: s.year } : { ...s }))
     };
   }
-  /** What the full disk caches (IndexedDB / Electron / localStorage fallback) receive. */
-  function persistPayload(cat, xs, now = Date.now()) { return { ...serialize(cat, xs), savedAt: now }; }
+  // The three catalog sections, in the order a refresh reports them.
+  const SECTIONS = ['live', 'vod', 'series'];
+  /**
+   * What the full disk caches (IndexedDB / Electron / localStorage fallback) receive. A catalog that is missing sections
+   * (meta.partial, e.g. ['live'], from mergeSections) is stamped with the OLD time (meta.savedAt, 0 when there was none),
+   * never `now`: it must not count as fresh, so the next start asks the provider again for what is missing.
+   */
+  function persistPayload(cat, xs, now = Date.now(), meta) {
+    const partial = meta && Array.isArray(meta.partial) ? meta.partial.filter(s => SECTIONS.includes(s)) : [];
+    if (!partial.length) return { ...serialize(cat, xs), savedAt: now };
+    return { ...serialize(cat, xs), savedAt: Number(meta.savedAt) || 0, partial };
+  }
+  /** The sections a cached payload says it is missing (see persistPayload); [] for anything else. */
+  function partialOf(payload) {
+    const p = payload && payload.partial;
+    return Array.isArray(p) ? p.filter(s => SECTIONS.includes(s)) : [];
+  }
 
   const IMDB_GROUP = /top\s*100\s*imdb|افضل\s*100\s*فيلم/i;
   const AR2026_GROUP = /(?:2026.*(?:arabic|عربي))|(?:(?:arabic|عربي).*2026)/i;
@@ -285,6 +300,146 @@
     return { live: dedupe(live), vod: dedupe(vod), series };
   }
 
+  // ---- Provider lists (Xtream player_api) -> catalog sections ------------------------------------------------------
+  // A refresh must tell a provider that has nothing to list (a healthy empty answer: accepted) from one that failed to
+  // answer (HTTP error, an HTML page, truncated JSON, a bare false: the section keeps what the cache had), and one junk
+  // row must not take the whole list down.
+  const SECTION_LABEL = { live: 'Live TV', vod: 'Movies', series: 'Series' };
+  const str = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const hasId = v => (typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v));
+  const textOnly = v => (typeof v === 'string' ? v : '');
+  const ratingText = v => { const n = Number(v); return v && Number.isFinite(n) && n > 0 ? String(n.toFixed(1)).replace(/\.0$/, '') : ''; };
+  const XTREAM = {
+    vod: {
+      action: 'get_vod_streams', catAction: 'get_vod_categories', idKey: 'stream_id', fallbackGroup: 'Movies',
+      map(s, groups) {
+        const ext = (str(s.container_extension) || 'mp4').replace(/^\./, '');
+        const name = (str(s.name) || str(s.title) || `Movie ${s.stream_id}`).trim();
+        const yrMatch = name.match(/\b(19\d{2}|20\d{2})\b/);
+        const year = typeof s.year === 'string' || typeof s.year === 'number' ? s.year : '';
+        return {
+          id: `vod:${s.stream_id}`, sId: s.stream_id, name, logo: textOnly(s.stream_icon), group: groups.get(String(s.category_id)) || 'Movies', ext,
+          file: `${name}.${ext} ${s.stream_id}.${ext}`, rating: ratingText(s.rating), year: year || (yrMatch ? yrMatch[1] : '')
+        };
+      }
+    },
+    live: {
+      action: 'get_live_streams', catAction: 'get_live_categories', idKey: 'stream_id', fallbackGroup: 'Live TV',
+      map(s, groups) {
+        return { id: `live:${s.stream_id}`, sId: s.stream_id, name: (str(s.name) || `Channel ${s.stream_id}`).trim(), logo: textOnly(s.stream_icon), group: groups.get(String(s.category_id)) || 'Live TV' };
+      }
+    },
+    series: {
+      action: 'get_series', catAction: 'get_series_categories', idKey: 'series_id', fallbackGroup: 'Series',
+      map(s, groups) {
+        const name = (str(s.name) || str(s.title) || `Series ${s.series_id}`).trim();
+        const yr = (str(s.releaseDate) || str(s.year)).slice(0, 4);
+        return {
+          id: `series:${s.series_id}`, seriesId: s.series_id, name, logo: textOnly(s.cover) || textOnly(s.stream_icon), group: groups.get(String(s.category_id)) || 'Series',
+          genre: textOnly(s.genre), rating: ratingText(s.rating), year: /^\d{4}$/.test(yr) ? yr : '', file: name
+        };
+      }
+    }
+  };
+
+  /**
+   * One provider answer -> list rows. answer = { ok, value, why }: ok = the request succeeded, value = the parsed JSON
+   * (undefined or null when the body was not JSON), why = what to say when it failed.
+   * state 'ok': rows may be empty (a healthy provider with nothing to list); 'failed': an HTTP error, a body that is not
+   * JSON, or JSON that is not a list (false, a number, an error message). PHP arrays with gaps arrive as objects keyed by id.
+   */
+  function readAnswer(answer) {
+    const a = answer || {};
+    if (!a.ok) return { state: 'failed', rows: [], why: a.why || 'no answer' };
+    const v = a.value;
+    if (Array.isArray(v)) return { state: 'ok', rows: v, why: '' };
+    if (v === undefined || v === null) return { state: 'failed', rows: [], why: 'not JSON' };
+    if (typeof v === 'object') {
+      const values = Object.keys(v).map(k => v[k]);
+      if (!values.length) return { state: 'ok', rows: [], why: '' };
+      if (values.some(isItem)) return { state: 'ok', rows: values, why: '' };
+    }
+    return { state: 'failed', rows: [], why: 'unexpected answer' };
+  }
+
+  /**
+   * The streams + categories answers of one section -> its items.
+   * @param {'live'|'vod'|'series'} kind
+   * @param {{ok:boolean,value:any,why:string}} streams  answer of get_live_streams / get_vod_streams / get_series
+   * @param {{ok:boolean,value:any,why:string}} cats     answer of the matching ..._categories request
+   * @returns {{items:object[],failed:string,degraded:string,skipped:number,skippedCats:number}}
+   *   failed: why the list cannot be trusted ('' when it is fine, an empty list included); degraded: why the group names are
+   *   missing (the items are fine, their groups fall back to the default); skipped / skippedCats: junk rows left out.
+   */
+  function xtreamSection(kind, streams, cats) {
+    const spec = XTREAM[kind];
+    const groups = new Map();
+    let skippedCats = 0;
+    const catList = readAnswer(cats);
+    for (const c of catList.rows) {
+      const name = isItem(c) && hasId(c.category_id) ? str(c.category_name) : '';
+      if (name) groups.set(String(c.category_id), name); else skippedCats++;
+    }
+    const list = readAnswer(streams);
+    const items = [];
+    let skipped = 0;
+    for (const row of list.rows) {
+      if (isItem(row) && hasId(row[spec.idKey])) items.push(spec.map(row, groups)); else skipped++;
+    }
+    let failed = list.state === 'failed' ? list.why : '';
+    if (!failed && list.rows.length && !items.length) failed = 'no usable rows';
+    return { items, failed, degraded: catList.state === 'failed' ? catList.why : '', skipped, skippedCats };
+  }
+
+  /** "get_live_streams: HTTP 503" for log lines (with `categories`: the request for the group names). */
+  function describeFailure(kind, why, categories) { return `${categories ? XTREAM[kind].catAction : XTREAM[kind].action}: ${why}`; }
+
+  /** Same server and the same user: what was cached for one belongs to the other (the password may have changed). */
+  function sameAccount(a, b) {
+    const host = s => String(s).trim().replace(/\/+$/, '').toLowerCase();
+    return Boolean(a && b && typeof a.base === 'string' && a.base && typeof b.base === 'string' && host(a.base) === host(b.base) && typeof a.user === 'string' && a.user !== '' && a.user === b.user);
+  }
+
+  /** New items whose category could not be read keep the group the same item had before (matched by id). Does not touch its input. */
+  function inheritGroups(items, prevItems, fallback) {
+    const before = new Map();
+    for (const p of prevItems || []) if (p && p.id && p.group && p.group !== fallback) before.set(p.id, p.group);
+    return before.size ? items.map(it => (it.group === fallback && before.has(it.id) ? { ...it, group: before.get(it.id) } : it)) : items;
+  }
+
+  /**
+   * What a refresh may replace. A section whose list the provider did not deliver (failed: { live: 'HTTP 503' }) keeps what
+   * the catalog had - for the same account only - and is reported in `missing` so the caller marks the cache incomplete;
+   * a healthy empty answer is accepted as it is. A section whose categories could not be read (degraded) takes the new
+   * items and keeps the old group names by id.
+   * @param {{live?:object[],vod?:object[],series?:object[]}|null} prev what the app has now (serialised: urls are rebuilt with the new login)
+   * @param {{live?:object[],vod?:object[],series?:object[]}} next what the provider delivered (a failed section arrives empty)
+   * @param {Record<string,string>} [failed]
+   * @param {{sameAccount?:boolean,degraded?:Record<string,string>}} [opts]
+   * @returns {{catalog:{live:object[],vod:object[],series:object[]},kept:string[],missing:string[]}}
+   *   kept: sections taken from prev; missing: every failed section (kept, or left empty because nothing was saved)
+   */
+  function mergeSections(prev, next, failed, opts) {
+    const o = opts || {}, same = o.sameAccount !== false;
+    const has = (m, k) => Boolean(m) && Object.prototype.hasOwnProperty.call(m, k) && Boolean(m[k]);
+    const catalog = {}, kept = [], missing = [];
+    for (const s of SECTIONS) {
+      const fresh = (next && Array.isArray(next[s])) ? next[s] : [];
+      const old = prev && Array.isArray(prev[s]) ? prev[s] : [];
+      if (has(failed, s)) {
+        missing.push(s);
+        if (same && old.length) { catalog[s] = old; kept.push(s); } else catalog[s] = fresh;
+      } else catalog[s] = same && has(o.degraded, s) ? inheritGroups(fresh, old, XTREAM[s].fallbackGroup) : fresh;
+    }
+    return { catalog, kept, missing };
+  }
+
+  /** "Live TV", "Live TV and Series", "Live TV, Movies and Series" for log lines and toasts. */
+  function sectionLabels(list) {
+    const names = list.map(s => SECTION_LABEL[s] || s);
+    return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  }
+
   // ---- Xtream series info -> episodes ----------------------------------------------------------------------------
   const toArray = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
   const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -355,7 +510,8 @@
   }
 
   return {
-    hydrate, damageText, serialize, persistPayload, fastBootSnapshot, findPreferredVodGroup, buildGroupIndex, dedupe,
-    parseEpisodeName, classifyEntry, fromM3U, seriesEpisodes, SERIES_PIN_RES, SERIES_PIN_EXCLUDE
+    hydrate, damageText, serialize, persistPayload, partialOf, fastBootSnapshot, findPreferredVodGroup, buildGroupIndex, dedupe,
+    parseEpisodeName, classifyEntry, fromM3U, seriesEpisodes, SERIES_PIN_RES, SERIES_PIN_EXCLUDE,
+    SECTIONS, SECTION_LABEL, readAnswer, xtreamSection, describeFailure, sameAccount, mergeSections, sectionLabels
   };
 });

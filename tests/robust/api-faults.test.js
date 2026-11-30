@@ -89,8 +89,7 @@ suite('api-faults', { size: 'small' }, ({ t, profile }) => {
   t('a list that failed is not remembered as an empty section: after the provider recovers it comes back', {
     profiles: ['mobile'],
     open: BOOT,
-    faults: [{ target: 'get_live_streams', kind: 'status', status: 500 }],
-    test: { todo: 'a catalog saved while the live list failed is served from the cache for hours; nothing re-fetches the missing list (core: persistCatalog / refreshCatalogInBackground)' }
+    faults: [{ target: 'get_live_streams', kind: 'status', status: 500 }]
   }, async (app, ctx) => {
     const first = await R.finished(app);
     assert.ok(R.count(first, 'vod') > 0 && R.count(first, 'live') === 0, `precondition: movies loaded, live failed: ${JSON.stringify(first.counts)}`);
@@ -179,8 +178,7 @@ suite('api-faults', { size: 'small' }, ({ t, profile }) => {
     faults: async (stack) => {
       const real = await realItems(stack, 'get_vod_streams');
       return [{ target: 'get_vod_streams', ...body([real[0], null, real[1], null]) }];
-    },
-    test: { todo: 'loadViaXtream maps provider rows without a null check ("Cannot read properties of null"): one null row fails the whole refresh, live and series included (js/app.js loadViaXtream; core Catalog.hydrate already skips bad saved rows)' }
+    }
   }, async (app) => {
     const view = await R.finished(app);
     await R.assertRecoverable(app, view);
