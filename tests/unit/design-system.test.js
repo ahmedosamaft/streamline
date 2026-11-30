@@ -125,6 +125,25 @@ describe('UI kit text helpers', () => {
     for (const empty of ['', '   ', '...', null, undefined]) assert.equal(UI.initials(empty), '?', JSON.stringify(empty));
   });
 
+  test('initials: provider country tags and leading flags/emoji are not part of the monogram, Arabic stays whole', () => {
+    const cases = [
+      ['AR| قناة الجزيرة', 'قج'], ['|AR| MBC 1', 'MBC'], ['EG | مسلسلات مصرية', 'مم'], ['UK: BBC One', 'BBC'], ['US - CNN International', 'CNN'],
+      ['AR|الجزيرة', 'ج'], ['★ AR| ★ الجزيرة', 'ج'],           // a tag without a space, a tag behind a symbol; a single Arabic word without its article
+      ['🇪🇬 Nile TV', 'NT'], ['Nile 📺 TV', 'NT'], ['📺 Sports 1', 'S1'], ['⚽ beIN Sports', 'BS'], // flags and emoji never become letters
+      ['الْجَزِيرَة', 'ج'],                                      // diacritics after the article do not leave a floating mark
+      ['MBC-1', 'MBC'], ['HBO-2', 'HBO'], ['24/7 Cinema', '24'], // a hyphen inside a name is not a tag
+      ['AR|', '?'], ['🇪🇬', '?'], ['|||', '?'],
+      ['The Last Horizon', 'LH'], ['ظل القمر', 'ظق']             // unchanged
+    ];
+    for (const [name, want] of cases) {
+      const got = UI.initials(name);
+      assert.equal(got, want, JSON.stringify(name));
+      assert.ok(!/[\u{1F1E6}-\u{1F1FF}]|\p{Extended_Pictographic}|\p{M}/u.test(got[0] || '') && !/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]/u.test(got), `${JSON.stringify(name)} -> ${got}: no symbol glyph and no mark first`);
+    }
+    // two channels of one country get different monograms (the tag used to turn both into "AR")
+    assert.notEqual(UI.initials('AR| قناة الجزيرة'), UI.initials('AR| MBC 1'));
+  });
+
   test('esc neutralises markup and tolerates null', () => {
     assert.equal(UI.esc('<img src=x onerror="a()">&\''), '&lt;img src=x onerror=&quot;a()&quot;&gt;&amp;&#39;');
     assert.equal(UI.esc(null), '');

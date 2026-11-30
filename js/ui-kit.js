@@ -27,16 +27,29 @@
   };
 
   const STOP=new Set(['the','a','an','of','and','in','on','to','for','with']);
-  const AR_ARTICLE=/^(?:\u0627\u0644|\u0671\u0644)(?=\S)/; // "ال" prefix
-  /** One or two characters that stand for a title on a poster placeholder ("The Last Horizon" -> "LH", "ظل القمر" -> "ظق"). */
+  const AR_ARTICLE=/^(?:\u0627\u0644|\u0671\u0644)[\u064B-\u065F\u0670]*(?=\S)/; // "ال" prefix (with its diacritics)
+  const LEAD_SYMBOLS=/^[^\p{L}\p{N}]+/u;                      // flags, emoji, bullets and brackets before the first letter or digit
+  const COUNTRY_TAG=/^[A-Z]{2,3}(?:\s*[|:]\s*|\s+[-–—]\s+)/;  // provider tags: "AR| ", "|AR| ", "UK: ", "US - " ("MBC-1" is a name, not a tag)
+  const WORD_BREAK=/[\s\-–—|·:,،.()[\]{}_/\\"'“”]+/;
+  /** One or two characters that stand for a title on a poster placeholder ("The Last Horizon" -> "LH", "ظل القمر" -> "ظق").
+   *  Provider tags and symbols are not part of the name: "AR| قناة الجزيرة" -> "قج", "🇪🇬 Nile TV" -> "NT" (flags and emoji
+   *  render as boxes on a TV, and a tag would give every channel of a country the same monogram). Only letters, digits and
+   *  their marks are used, so a joined Arabic word is never cut apart. */
   const initials=name=>{
-    const words=String(name||'').split(/[\s\-–—|·:,،.()[\]{}_/\\"'“”]+/).filter(Boolean);
+    let text=String(name||'');
+    for(let i=0;i<3;i++){
+      const next=text.replace(LEAD_SYMBOLS,'').replace(COUNTRY_TAG,'');
+      if(next===text)break;
+      text=next;
+    }
+    const words=text.split(WORD_BREAK)
+      .map(w=>w.replace(/[^\p{L}\p{N}\p{M}]/gu,'').replace(AR_ARTICLE,'').replace(/^\p{M}+/u,''))
+      .filter(w=>/[\p{L}\p{N}]/u.test(w));
     if(!words.length)return '?';
     const first=words[0];
     if(words.length===1||(/^[A-Z0-9]{2,4}$/.test(first)&&words.length<=3))return first.length<=4?first:Array.from(first)[0];
     const keep=words.filter(w=>!STOP.has(w.toLowerCase()));
-    const pool=(keep.length>=2?keep:words).map(w=>w.replace(AR_ARTICLE,''));
-    return pool.slice(0,2).map(w=>Array.from(w)[0]||'').join('').toUpperCase()||'?';
+    return (keep.length>=2?keep:words).slice(0,2).map(w=>Array.from(w)[0]||'').join('').toUpperCase()||'?';
   };
 
   /* ---------- badges ---------- */
