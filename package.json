@@ -43,7 +43,11 @@
       "styles/**/*",
       "js/**/*",
       "icon.ico",
-      "package.json"
+      "package.json",
+      "!node_modules/!(hls.js|mpegts.js)/**",
+      "!node_modules/{hls.js,mpegts.js}/!(dist|LICENSE|package.json)",
+      "!node_modules/hls.js/dist/!(hls.min.js)",
+      "!node_modules/mpegts.js/dist/!(mpegts.js)"
     ],
     "win": {
       "icon": "icon.ico",
