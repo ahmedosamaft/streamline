@@ -191,4 +191,28 @@ describe('Electron main process', { skip: available ? false : 'Electron is not i
     const logs = await inWindow('window.streamline.getLogs().then((l) => l.entries.map((e) => e.message))');
     assert.ok(logs.some((m) => /Reloading the window \(unresponsive/.test(m)));
   });
+
+  test('catalog saves in flight together are written one after the other: all succeed and the last one is the file', async () => {
+    // A first load saves twice a few milliseconds apart (the movies as soon as they arrive, the whole catalog when the rest is in);
+    // here six saves arrive in one go, so every one of them would write the same temp file at the same time
+    const payload = (n) => ({
+      savedAt: Date.now(),
+      source: 'xtream',
+      partial: n < 5 ? ['live', 'series'] : [],
+      live: [],
+      vod: Array.from({ length: 1000 + n * 250 }, (_, i) => ({ id: `vod:${i}`, sId: i, name: `save ${n} ${i}`, logo: '', group: 'G', ext: 'mp4' })),
+      series: [],
+      xtSession: null
+    });
+    await inWindow('window.streamline.clearLogs()');
+    const all = JSON.stringify([0, 1, 2, 3, 4, 5].map(payload));
+    const results = await inWindow(`(() => { const all = ${all}; return Promise.all(all.map((p) => window.streamline.saveCatalog(p))); })()`);
+    assert.deepEqual(results, [true, true, true, true, true, true], 'a save used to fail renaming a temp file another save had already moved');
+    const saved = JSON.parse(fs.readFileSync(path.join(userData, 'catalog-cache.json'), 'utf8'));
+    assert.equal(saved.vod.length, 2250);
+    assert.equal(saved.vod[0].name, 'save 5 0');
+    assert.deepEqual(saved.partial, []);
+    const logs = await inWindow('window.streamline.getLogs().then((l) => l.entries.map((e) => e.message))');
+    assert.ok(!logs.some((m) => /Failed to save catalog cache/.test(m)), 'no save was reported as failed');
+  });
 });
