@@ -918,6 +918,79 @@ describe('core data layer', () => {
     });
   }
 
+  // ---- the NEW badge reads the provider's added time: it has to get from the lists to the cards ----
+  for (const profile of h.profiles(['desktop'])) {
+    describe(`[${profile}] the NEW badge`, () => {
+      test(`[${profile}] movies use added, series use added or last_modified, and they survive the caches`, async () => {
+        const list = async (action) => (await fetch(`${stack.mockUrl}/player_api.php?username=${CREDENTIALS.username}&password=${CREDENTIALS.password}&action=${action}`)).json();
+        const vodRows = await list('get_vod_streams');
+        const seriesRows = await list('get_series');
+        const now = Math.floor(Date.now() / 1000), DAY = 86400;
+        // movies: a few days old (text, as the provider sends it), 40 days old (a number), no time at all
+        vodRows[0].added = String(now - 3 * DAY);
+        vodRows[1].added = now - 40 * DAY;
+        delete vodRows[2].added;
+        // series: only last_modified (recent), only last_modified (old), both (added is recent, last_modified old)
+        seriesRows[0].last_modified = String(now - 5 * DAY);
+        delete seriesRows[0].added;
+        seriesRows[1].last_modified = String(now - 90 * DAY);
+        delete seriesRows[1].added;
+        seriesRows[2].last_modified = String(now - 90 * DAY);
+        seriesRows[2].added = String(now - DAY);
+        stack.setFaults([
+          { target: 'get_vod_streams', kind: 'body', contentType: 'application/json', body: JSON.stringify(vodRows) },
+          { target: 'get_series', kind: 'body', contentType: 'application/json', body: JSON.stringify(seriesRows) }
+        ]);
+        const ids = { vod: vodRows.slice(0, 3).map((r) => `vod:${r.stream_id}`), series: seriesRows.slice(0, 3).map((r) => `series:${r.series_id}`) };
+        const expected = {
+          vod: [{ added: now - 3 * DAY, badge: true }, { added: now - 40 * DAY, badge: false }, { added: 0, badge: false }],
+          series: [{ added: now - 5 * DAY, badge: true }, { added: now - 90 * DAY, badge: false }, { added: now - DAY, badge: true }]
+        };
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          // what the cards are built from: the item's added time and the markup buildCard makes of it
+          const cards = () => app.evaluate((want) => {
+            const was = sec, out = {};
+            for (const kind of ['vod', 'series']) {
+              sec = kind;
+              out[kind] = want[kind].map((id) => { const it = catalog[kind].find((x) => x.id === id); return { added: it.added || 0, badge: /class="bdg new"/.test(buildCard(it, 0)) }; });
+            }
+            sec = was;
+            return out;
+          }, ids);
+          assert.deepEqual(await cards(), expected, 'from the provider');
+          await fullCatalogSaved(app);
+          const saved = await app.evaluate(async (want) => {
+            const c = await idbCache.get('catalogV3');
+            const fast = JSON.parse(localStorage.getItem('fastBootV1')).vod;
+            return { vod: want.vod.map((id) => c.vod.find((x) => x.id === id).added), series: want.series.map((id) => c.series.find((x) => x.id === id).added), fast: fast.length > 0 && fast.every((m) => m.added === undefined || m.added > 1e9) && fast.some((m) => m.added > 1e9) };
+          }, ids);
+          assert.deepEqual(saved, { vod: [now - 3 * DAY, now - 40 * DAY, undefined], series: [now - 5 * DAY, now - 90 * DAY, now - DAY], fast: true }, 'IndexedDB and the fast-start snapshot keep it, and only where there is one');
+
+          // the same from the caches alone, and on the real cards
+          await app.blockApi(true);
+          try {
+            await app.reload();
+            assert.deepEqual(await cards(), expected, 'from the caches');
+            const onScreen = async (title, id) => {
+              await app.search(title);
+              return app.evaluate((x) => { const c = document.querySelector(`#list .ch[data-item-id="${x}"]`); return c ? c.querySelector('.bdg.new') !== null : null; }, id);
+            };
+            assert.equal(await onScreen(vodRows[0].name, ids.vod[0]), true, 'the recent movie shows NEW');
+            assert.equal(await onScreen(vodRows[1].name, ids.vod[1]), false, 'the old one does not');
+            await app.clearSearch();
+          } finally {
+            await app.blockApi(false);
+          }
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+    });
+  }
+
   for (const profile of h.profiles(['desktop'])) {
     describe(`[${profile}] storage trouble`, () => {
       test(`[${profile}] corrupt saved state does not stop the app from starting`, async () => {

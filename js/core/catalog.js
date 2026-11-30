@@ -9,6 +9,13 @@
 
   const { norm, urlBaseName } = Text;
   const isItem = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+  /** A provider timestamp (seconds since 1970, as a number or numeric text; milliseconds are scaled down) -> whole seconds, 0 when there is none or it is nonsense. */
+  const epochSeconds = v => {
+    const n = typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? Number(v) : 0;
+    return Number.isFinite(n) && n > 0 ? Math.floor(n > 1e11 ? n / 1000 : n) : 0;
+  };
+  /** Sets the item's `added` (when the provider listed one): items without it keep their old shape, so caches and payloads do not grow. */
+  const withAdded = (item, v) => { const t = epochSeconds(v); if (t > 0) item.added = t; return item; };
 
   // ---- Hydrate: raw Xtream/M3U/cached payload -> items with playable urls ----------------------------------------
   /**
@@ -63,7 +70,7 @@
       const altExt = ext === 'mp4' ? 'mkv' : 'mp4';
       const url = m.url || (xs && m.sId ? `${base}/movie/${eu}/${ep}/${m.sId}.${ext}` : '');
       const altUrl = m.altUrl !== undefined ? m.altUrl : (xs && m.sId ? `${base}/movie/${eu}/${ep}/${m.sId}.${altExt}` : '');
-      vod.push({
+      vod.push(withAdded({
         id: m.id || (m.sId ? `vod:${m.sId}` : url || `vod:${idx}`),
         sId: m.sId,
         kind: 'vod',
@@ -77,7 +84,7 @@
         year: m.year || '',
         url,
         altUrl
-      });
+      }, m.added));
     }
     const series = [];
     for (let idx = 0; idx < seriesIn.length; idx++) {
@@ -89,7 +96,7 @@
         damage.episodes += s.episodes.length - good.length;
         episodes = good.map(e => ({ ...e, isVod: true, seriesName: s.name }));
       }
-      series.push({
+      series.push(withAdded({
         id: s.id || (s.seriesId ? `series:${s.seriesId}` : `m3u-series:${idx}`),
         seriesId: s.seriesId,
         kind: 'series',
@@ -101,7 +108,7 @@
         year: s.year || '',
         file: s.file || s.name || '',
         episodes
-      });
+      }, s.added));
     }
     const out = { live, vod, series, xtSession: xs };
     if (damage.live || damage.vod || damage.series || damage.episodes || damage.sections.length) {
@@ -122,14 +129,14 @@
   }
 
   // ---- Serialise for the disk caches -----------------------------------------------------------------------------
-  /** Xtream items shrink to their ids (urls are rebuilt by hydrate); M3U items are stored whole. */
+  /** Xtream items shrink to their ids (urls are rebuilt by hydrate); M3U items are stored whole. `added` (movies, series) is kept when there is one. */
   function serialize(cat, xs) {
     if (!xs) return { live: cat.live, vod: cat.vod, series: cat.series, xtSession: null };
     return {
       xtSession: xs,
       live: cat.live.map(c => (c.sId ? { id: c.id, sId: c.sId, name: c.name, logo: c.logo, group: c.group } : c)),
-      vod: cat.vod.map(m => (m.sId ? { id: m.id, sId: m.sId, name: m.name, logo: m.logo, group: m.group, ext: m.ext, file: m.file, rating: m.rating, year: m.year } : m)),
-      series: cat.series.map(s => (s.seriesId ? { id: s.id, seriesId: s.seriesId, name: s.name, logo: s.logo, group: s.group, genre: s.genre, rating: s.rating, year: s.year } : { ...s }))
+      vod: cat.vod.map(m => (m.sId ? withAdded({ id: m.id, sId: m.sId, name: m.name, logo: m.logo, group: m.group, ext: m.ext, file: m.file, rating: m.rating, year: m.year }, m.added) : m)),
+      series: cat.series.map(s => (s.seriesId ? withAdded({ id: s.id, seriesId: s.seriesId, name: s.name, logo: s.logo, group: s.group, genre: s.genre, rating: s.rating, year: s.year }, s.added) : { ...s }))
     };
   }
   // The three catalog sections, in the order a refresh reports them.
@@ -320,10 +327,10 @@
         const name = (str(s.name) || str(s.title) || `Movie ${s.stream_id}`).trim();
         const yrMatch = name.match(/\b(19\d{2}|20\d{2})\b/);
         const year = typeof s.year === 'string' || typeof s.year === 'number' ? s.year : '';
-        return {
+        return withAdded({
           id: `vod:${s.stream_id}`, sId: s.stream_id, name, logo: textOnly(s.stream_icon), group: groups.get(String(s.category_id)) || 'Movies', ext,
           file: `${name}.${ext} ${s.stream_id}.${ext}`, rating: ratingText(s.rating), year: year || (yrMatch ? yrMatch[1] : '')
-        };
+        }, s.added);
       }
     },
     live: {
@@ -337,10 +344,11 @@
       map(s, groups) {
         const name = (str(s.name) || str(s.title) || `Series ${s.series_id}`).trim();
         const yr = (str(s.releaseDate) || str(s.year)).slice(0, 4);
-        return {
+        // get_series lists `last_modified` (when it last got something new), not `added`; a panel that sends `added` wins.
+        return withAdded({
           id: `series:${s.series_id}`, seriesId: s.series_id, name, logo: textOnly(s.cover) || textOnly(s.stream_icon), group: groups.get(String(s.category_id)) || 'Series',
           genre: textOnly(s.genre), rating: ratingText(s.rating), year: /^\d{4}$/.test(yr) ? yr : '', file: name
-        };
+        }, epochSeconds(s.added) || epochSeconds(s.last_modified));
       }
     }
   };
