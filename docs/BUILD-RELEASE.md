@@ -1,6 +1,6 @@
 # Build, run and release
 
-Prerequisites, commands and outputs for every target, deploying to a real LG TV, versioning and tags, and troubleshooting. Windows PowerShell throughout. For how the pieces fit together see [ARCHITECTURE.md](ARCHITECTURE.md) section 11; rules for agents are in [AGENTS.md](../AGENTS.md).
+Prerequisites, commands and outputs for every target, deploying to a real LG TV, versioning and tags, CI and troubleshooting. Windows PowerShell throughout. For how the pieces fit together see [ARCHITECTURE.md](ARCHITECTURE.md) section 11; Android details are in [ANDROID.md](ANDROID.md); tests are in [TESTING.md](TESTING.md); rules for agents are in [AGENTS.md](../AGENTS.md).
 
 **Always use the `.cmd` shims** (`npm.cmd`, `npx.cmd`, `ares-*.cmd`): `npm.ps1` is blocked by the PowerShell execution policy. Windows PowerShell 5.1 has no `&&`; chain with `;` and `if ($?) { ... }`. Builds are heavy, run one at a time.
 
@@ -50,13 +50,28 @@ $sdkmanager = "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat"
 
 ```powershell
 npm.cmd install
-npm.cmd run tv-server              # node server.js: static files, /ping, /proxy; PORT env var, default 8787
+npm.cmd run tv-server              # node server.js: allow-listed static files, /ping, hardened /proxy; PORT env var, default 8787 (0 = a free port)
 npm.cmd start                      # Electron against the working tree (no build step)
 ```
 
-Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODING.md](VIBE-CODING.md) for the profile setup). The server logs its LAN URLs; open one in an LG TV's web browser, or enter it in **+ Playlist > TV Companion Proxy** inside the webOS app when the provider needs a custom User-Agent or blocks cross-origin requests. Another port: `$env:PORT = 8799; node server.js`.
+Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODING.md](VIBE-CODING.md) for the profile setup). The server logs its LAN URLs and the active proxy policy; open one in an LG TV's web browser, or enter it in **+ Playlist > TV Companion Proxy** inside the webOS app when the provider needs a custom User-Agent or blocks cross-origin requests. Another port: `$env:PORT = 8799; node server.js`.
 
-`server.js` listens on `0.0.0.0` with CORS `*`, and `/proxy` fetches whatever URL it is asked for: run it only on a network you trust.
+`server.js` listens on `0.0.0.0` by default (`HOST` changes it). Its `/proxy` is guarded: it always refuses link-local, multicast, reserved and cloud-metadata targets and the server itself, re-checks every redirect and the resolved address, answers 403 to cross-site browsers and unknown Host names, accepts only GET/HEAD/OPTIONS and sends no CORS headers by default. Environment variables (set them in the same PowerShell session):
+
+| Variable | Effect |
+|---|---|
+| `PORT` | listen port (default 8787; `0` picks a free one) |
+| `HOST` | bind address (default `0.0.0.0`) |
+| `PROXY_ALLOW_LOOPBACK=1` | allow targets on `127.0.0.0/8` and `::1` (a mock provider on this PC, or an IPTV server on the same machine) |
+| `PROXY_ALLOW_CROSS_SITE=1` | accept cross-site callers and send `Access-Control-Allow-Origin: *`: **needed by the "TV Companion Proxy" setting of the webOS and Android apps**, which call the server from `file://` or `http://localhost` |
+| `PROXY_ALLOWED_HOSTS=a,b` | more Host names accepted on `/proxy` (a DNS name of this PC that is not `.local`/`.lan`/`.home`/`.internal`) |
+| `PROXY_TIMEOUT_MS`, `PROXY_MAX_BYTES` | upstream timeout (25000) and buffered-response cap (80 MB) |
+
+```powershell
+$env:PROXY_ALLOW_CROSS_SITE = '1'; npm.cmd run tv-server     # the TV Companion Proxy flow
+```
+
+Command-line flags (`--allow-loopback`, `--allow-cross-site`, `--allowed-hosts`) and an `npm run tv-server:companion` script are planned and not in the tree yet; use the environment variables. Even guarded, run the server only on a network you trust.
 
 ## 3. LG webOS TV
 
@@ -66,7 +81,7 @@ Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODIN
 npm.cmd run build:lg
 ```
 
-`build-lg-tv.js` stages the bundle (`scripts/stage-web.js`) into `dist\lg-webos\` together with `appinfo.json` and the icons, then packages it into `dist\com.streamline.iptv_<version>_all.ipk`. Read the last line of its output: `(ares-package)` or `(built-in)`. It tries `ares-package.cmd` first and **silently** falls back to the built-in Node packager if that fails. Two side effects to know: `ares-package` **minifies and merges** the sources unless told not to, and `build-lg-tv.js` **rewrites `icon.png` (80x80) and `largeIcon.png` (130x130) in the repo root** from `icon.ico` (`scripts/build-brand.js` renders the same files from the SVG masters), so check `git status` afterwards and `git restore icon.png largeIcon.png` unless you meant to change them.
+`build-lg-tv.js` stages the bundle (`scripts/stage-web.js`) into `dist\lg-webos\` together with `appinfo.json` and the icons, then packages it into `dist\com.streamline.iptv_<version>_all.ipk`. Read the last line of its output: `(ares-package)` or `(built-in)`. It tries `ares-package.cmd` first and falls back to the built-in Node packager if that fails (set `$env:STREAMLINE_PACKAGER = 'ares'` to fail instead, `'builtin'` to never call `ares-package`; `$env:STREAMLINE_DIST_DIR` moves the output away from `.\dist`, which the tests use). Things to know: `ares-package` **minifies and merges** the sources unless told not to, and the build **keeps the committed brand icons** `icon.png` (80x80) and `largeIcon.png` (130x130) (`scripts/build-brand.js` renders them from `assets/brand/*.svg`); it rebuilds them from `icon.ico` only when one is missing, so `git status` should stay clean. `node tests\e2e\run.js --file package-tv` builds the package with both packagers, unpacks it in pure Node and boots it from `file://`.
 
 For a debuggable package (readable stack traces in the Web Inspector) and to inspect an `.ipk`:
 
@@ -127,7 +142,7 @@ Gradle runs with `org.gradle.jvmargs=-Xmx1536m` (`android/gradle.properties`); `
 & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Only debug-signed APKs are produced: there is no release keystore (the `release` build type has no signing config). If one is set up, keep the keystore and its passwords outside the repo.
+Only debug-signed APKs are produced by `assembleDebug`, and there is no release keystore in the repo. **(sprint/android)** The `release` build type is shrunk with R8 and resource shrinking (`minifyEnabled true`, `shrinkResources true`, keep rules for the two own plugins) and is unsigned; `node tests\android\release.js [--install] [--inspectable]` builds it, signs it with the **debug** key for a local test and reports the size (details in [ANDROID.md](ANDROID.md#release-build-r8-sprintandroid)). A published APK needs its own keystore, kept outside the repo.
 
 ### Emulator and device
 
@@ -143,7 +158,7 @@ Start-Process "$env:ANDROID_HOME\emulator\emulator.exe" -ArgumentList '-avd','Me
 & $adb emu kill                                                              # stop it
 ```
 
-On a phone: enable USB debugging and run `adb devices` then the same `install -r`; or copy the APK to the phone and allow **Install unknown apps** for your file manager. From Android Studio: `npm.cmd run android:open` (`npx cap open android`), pick the device, **Run**. The emulator reaches the PC's loopback at `10.0.2.2` (for example the preview server at `http://10.0.2.2:8787`). Remote DevTools and the full checklist: [VIBE-CODING.md](VIBE-CODING.md) and the android-device-check prompt.
+On a phone: enable USB debugging and run `adb devices` then the same `install -r`; or copy the APK to the phone and allow **Install unknown apps** for your file manager. From Android Studio: `npm.cmd run android:open` (`npx cap open android`), pick the device, **Run**. The emulator reaches the PC's loopback at `10.0.2.2` (for example the preview server at `http://10.0.2.2:8787`); `adb reverse tcp:9333 tcp:9333` makes the device's `localhost:9333` reach this PC (the mock provider). Remote DevTools, the device scenarios (`node tests\android\run.js list`) and the full checklist: [ANDROID.md](ANDROID.md) and the android-device-check prompt.
 
 ## 5. Windows (Electron)
 
@@ -166,7 +181,7 @@ The version is **1.2.0** and lives in:
 
 README.md quotes file names with the version; update them when you bump.
 
-**Tag convention.** One tag `vX.Y.Z` per version. While a version is being iterated, **the tag is force-moved to the newest commit of that version** after every commit, not a new tag per commit. The maintainers used `git tag -f -a v1.2.0 -m "Streamline v1.2.0"` (`v1.1.0` is annotated that way; `v1.0.0` and the current `v1.2.0` are lightweight; either works, keep one style). State at the time of writing (`git tag -l`, `git log --decorate`): `v1.0.0` at `70a3f5f` (also `origin/master`), `v1.1.0` at `427a576`, `v1.2.0` at `4e6e3a2` (the in-app mini player commit); later commits (test tooling, brand) are not under it yet, and the local `origin/master` ref is still `70a3f5f` (`v1.0.0`), i.e. nothing since has been pushed.
+**Tag convention.** One tag `vX.Y.Z` per version. While a version is being iterated, **the tag is force-moved to the newest commit of that version** after every commit, not a new tag per commit. The maintainers used `git tag -f -a v1.2.0 -m "Streamline v1.2.0"` (`v1.1.0` is annotated that way; `v1.0.0` and the current `v1.2.0` are lightweight; either works, keep one style). State at the time of writing (`git tag -l`, `git log --decorate`): `v1.0.0` at `70a3f5f` (also `origin/master`), `v1.1.0` at `427a576`, `v1.2.0` at `4e6e3a2` (the in-app mini player commit); later commits (brand, test tooling, the overnight quality sprint) are not under it yet, and the local `origin/master` ref is still `70a3f5f` (`v1.0.0`), i.e. nothing since has been pushed.
 
 ```powershell
 git log --oneline --decorate -n 15      # where is the tag?
@@ -185,9 +200,13 @@ Agents do not move tags and never push unless the task says so. Release checklis
 | `Cannot overwrite variable PID` | `$pid` is read-only; name your variable `$appPid` |
 | `ares-install ERR! Connection timed out` | TV in standby or off the network, IP changed (`ares-setup-device.cmd --search`), Key Server off, Developer Mode session expired (see section 3) |
 | `ares-install`: authentication or key error | fetch the key again: `ares-novacom.cmd --device tv --getkey` with the current passphrase |
-| LG app starts blank | open `ares-inspect`; compare with a `--no-minify` or built-in package; check the Chromium 120 limit (no newer JS/CSS features) |
+| LG app starts blank | open `ares-inspect`; compare with a `--no-minify` or built-in package; check the Chromium 120 limit (no newer JS/CSS features); the `playback-libs` paths must point at `vendor/` in the staged `index.html` |
 | `build-lg-tv.js` says `(built-in)` | `ares-package` failed or is missing (`ares-package.cmd --version`); the output is valid but unminified |
-| `git status` shows `icon.png`, `largeIcon.png` modified after a TV build | `build-lg-tv.js` regenerates them from `icon.ico`; `git restore icon.png largeIcon.png` |
+| `git status` shows `icon.png` / `largeIcon.png` modified | something regenerated them: `scripts/build-brand.js` on purpose, or an old checkout of `build-lg-tv.js` (the current one only rebuilds a missing icon from `icon.ico`); `git restore icon.png largeIcon.png` unless the brand changed |
+| `stage-web: index.html no longer references node_modules/...` | the `playback-libs` JSON block in `index.html` and `LIBRARIES` in `scripts/stage-web.js` drifted apart; they must name the same two paths |
+| `/proxy` answers 403 `Proxy refused: ...` | the guard refused the caller or the target; the message says which: `PROXY_ALLOW_CROSS_SITE=1` (TV Companion Proxy), `PROXY_ALLOW_LOOPBACK=1` (a provider on this PC), `PROXY_ALLOWED_HOSTS=<name>` (unusual Host name) |
+| `npm test` runs nothing or fails on the glob | `node --test "tests/unit/**/*.test.js"` needs Node 22 or newer |
+| e2e or perf cannot start the browser | install Google Chrome: the harness launches `channel: 'chrome'` |
 | `JAVA_HOME is not set` or `Unsupported class file major version` | wrong or missing JDK: use JDK 21 and set `JAVA_HOME` in the same session |
 | `SDK location not found` | set `ANDROID_HOME`, or create `android\local.properties` (`sdk.dir=...`) |
 | `Failed to install the following Android SDK packages` / licence errors | install Platform 36 and build-tools 36.0.0 with `sdkmanager`, accept the licences |
@@ -204,4 +223,6 @@ Agents do not move tags and never push unless the task says so. Release checklis
 | Login works in the app but streams answer HTML/503, or a second client breaks the first | the IPTV account allows one simultaneous connection: close other players |
 | Port 8787 already in use | another `server.js` is running (`Get-NetTCPConnection -LocalPort 8787`), or set `$env:PORT` |
 
-> **Planned / in-flight:** the player work hardens `server.js` (PORT=0 for a free port, gzip/ETag/cache headers, proxy timeouts and size caps) and edits `scripts/stage-web.js`; the Android work may change Gradle or the manifest. Refresh sections 2, 3 and 4 after merging.
+## 8. CI
+
+`.github/workflows/ci.yml` runs on pushes to `master`/`main` and on pull requests (Node 22, `ELECTRON_SKIP_BINARY_DOWNLOAD=1`): **unit** (`npm ci`, `npm test`, `node build-android.js --no-sync`, `node build-lg-tv.js` with the built-in packager) and **e2e** (`npm run test:e2e` on the runner's Chrome; `tests/reports/` is uploaded when it fails). Gradle, Electron packaging, the robust and perf suites and the device scenarios are not in CI; run them locally before a release ([TESTING.md](TESTING.md), [ANDROID.md](ANDROID.md)).
