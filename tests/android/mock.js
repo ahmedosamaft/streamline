@@ -23,8 +23,19 @@ const faults = async (rules, port = MOCK.port) => {
   return (await response.json()).rules;
 };
 
-/** The server address of the playlist the app holds ('' when there is none). Never log it: it may be a real provider's. */
-const savedServer = (page) => page.eval("(() => { try { return String(JSON.parse(localStorage.getItem('xtMeta')).s || ''); } catch { return ''; } })()");
+/** The server address of the playlist the app holds: '' when there is none, once the page has loaded the app (a page that
+ *  is still about:blank or booting is waited for). Never log it: it may be a real provider's. */
+async function savedServer(page, { timeoutMs = 15000 } = {}) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const found = await page
+      .eval("(() => { if (location.hostname !== 'localhost' || !document.body) return null; try { return String(JSON.parse(localStorage.getItem('xtMeta')).s || ''); } catch { return ''; } })()")
+      .catch(() => null);
+    if (found !== null) return found;
+    if (Date.now() > until) return '';
+    await dev.sleep(250);
+  }
+}
 
 /** A scenario that plays titles must never drive a real account: refuse any playlist that is not a loopback address. */
 async function assertMock(page) {
