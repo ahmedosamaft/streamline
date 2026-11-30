@@ -1,13 +1,105 @@
 package com.streamline.iptv;
 
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.Log;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
+import android.widget.Toast;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.PluginHandle;
+import com.getcapacitor.WebViewListener;
+import java.util.ArrayDeque;
 
+/** The app's single activity: Capacitor's BridgeActivity plus what keeps it alive and presentable on a real phone.
+ *
+ *  - Launch: the brand splash covers the WebView until the page has painted (LaunchSplash), and the window and WebView
+ *    start in the colour the page used last time (Backdrop).
+ *  - A WebView renderer that crashes or is killed for memory must not take the app with it: the activity is recreated
+ *    (a fresh WebView boots from the cached catalog), unless it keeps happening, which ends the app quietly instead
+ *    of looping. */
 public class MainActivity extends BridgeActivity {
+
+    private static final String TAG = "Streamline";
+    private static final int MAX_RENDERER_LOSSES = 3;
+    private static final long RENDERER_LOSS_WINDOW_MS = 60_000;
+
+    /** When the renderer was lost recently. Static on purpose: recreate() keeps the process, and so must the count. */
+    private static final ArrayDeque<Long> rendererLosses = new ArrayDeque<>();
+
+    private LaunchSplash launchSplash;
+    private boolean visible;
+    private boolean recreateWhenVisible;
+
+    private final WebViewListener renderGuard = new WebViewListener() {
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            recoverFromRendererLoss(detail.didCrash());
+            return true; // handled: the app process carries on
+        }
+
+        @Override
+        public void onReceivedError(WebView view) {
+            onFirstPaint(); // nothing will paint: do not hold the splash
+        }
+    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PlaybackPlugin.class);
+        registerPlugin(ShellPlugin.class);
+        bridgeBuilder.addWebViewListener(renderGuard);
         super.onCreate(savedInstanceState);
+        if (getBridge() == null) return; // no WebView on this device: BridgeActivity shows its own message
+        launchSplash = new LaunchSplash(this);
+        Backdrop.apply(this, getBridge().getWebView(), Backdrop.saved(this));
+    }
+
+    /** The page painted its first frame (or cannot): the launch splash can go. */
+    void onFirstPaint() {
+        if (launchSplash != null) launchSplash.dismiss();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        visible = true;
+        if (recreateWhenVisible) {
+            recreateWhenVisible = false;
+            getWindow().getDecorView().post(this::recreate);
+        }
+    }
+
+    @Override
+    public void onStop() {
+        visible = false;
+        super.onStop();
+    }
+
+    private void recoverFromRendererLoss(boolean crashed) {
+        Log.w(TAG, "WebView renderer " + (crashed ? "crashed" : "was killed") + "; recovering");
+        endPlaybackSession();
+
+        long now = SystemClock.elapsedRealtime();
+        while (!rendererLosses.isEmpty() && now - rendererLosses.peekFirst() > RENDERER_LOSS_WINDOW_MS) rendererLosses.pollFirst();
+        rendererLosses.addLast(now);
+
+        if (rendererLosses.size() > MAX_RENDERER_LOSSES) {
+            rendererLosses.clear();
+            Toast.makeText(getApplicationContext(), R.string.recovery_failed, Toast.LENGTH_LONG).show();
+            finishAndRemoveTask();
+        } else if (isInPictureInPictureMode()) {
+            finishAndRemoveTask(); // a whole app does not belong in the floating window; the next launch starts clean
+        } else if (visible) {
+            recreate();
+        } else {
+            recreateWhenVisible = true; // rebuilding the WebView while out of sight would only compete for memory
+        }
+    }
+
+    /** The player lived in the dead renderer: its notification, media session and picture-in-picture have to go too. */
+    private void endPlaybackSession() {
+        PluginHandle handle = getBridge() == null ? null : getBridge().getPlugin("Playback");
+        if (handle != null && handle.getInstance() instanceof PlaybackPlugin) ((PlaybackPlugin) handle.getInstance()).endSession();
     }
 }
