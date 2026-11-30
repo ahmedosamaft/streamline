@@ -20,6 +20,116 @@ describe('core data layer', () => {
     if (stack) await stack.stop();
   });
 
+  /**
+   * Runs inside the page. Seeds favourites (by id and, like old saves, by url), resume positions and last-watched series, then
+   * renders every section x category x query and compares what render() produced with the old scan-based logic re-implemented
+   * here verbatim (the code render() had before it used Core.Library.sectionView). Returns the mismatches.
+   */
+  function renderDifferential({ queries }) {
+    const mismatches = [];
+    const sections = ['vod', 'series', 'live'];
+    for (const s of sections) {
+      const pool = catalog[s];
+      for (let i = 0; i < Math.min(40, pool.length); i += 1) fav.add(i % 3 === 0 && pool[i * 7 % pool.length].url ? pool[i * 7 % pool.length].url : pool[i * 7 % pool.length].id);
+    }
+    catalog.vod.forEach((m, i) => { if (i % 9 === 0) watchProg[m.id] = { pos: i % 18 === 0 ? 3 : 200 + i, dur: 6000, pct: 4, completed: i % 27 === 0 }; });
+    catalog.vod.forEach((m, i) => { if (i % 41 === 5 && m.url) watchProg[m.url] = { pos: 90, dur: 6000, pct: 2, completed: false }; });
+    catalog.series.forEach((x, i) => { if (i % 4 === 1) seriesLast[x.id] = { epId: `e${i}`, name: 'S01E01', pos: 30, pct: 2 }; });
+
+    const legacy = (s, effGrp, matched) => {
+      const poolAll = catalog[s] || [];
+      const isContinue = (it) => {
+        if (s === 'vod') { const p = getProg(it); return Boolean(p && !p.completed && p.pos >= 5); }
+        return s === 'series' && Boolean(seriesLast[it.id]);
+      };
+      const continueCount = s === 'vod' ? poolAll.filter((m) => { const p = getProg(m); return p && !p.completed && p.pos >= 5; }).length
+        : (s === 'series' ? poolAll.filter((x) => Boolean(seriesLast[x.id])).length : 0);
+      const filtered = matched.filter((it) => {
+        if (effGrp === 'All') return true;
+        if (effGrp === 'Favorites') return isFav(it);
+        if (effGrp === 'Continue') return isContinue(it);
+        return it.group === effGrp;
+      });
+      return { continueCount, favCount: poolAll.filter(isFav).length, filtered, inProgress: poolAll.filter(isContinue), favs: poolAll.filter(isFav) };
+    };
+    const text = (el) => (el ? el.textContent.trim() : null);
+    const rowCount = (title) => {
+      const row = [...document.querySelectorAll('#list .row-sec')].find((r) => text(r.querySelector('.row-title')) === title);
+      return row ? text(row.querySelector('.row-count')) : null;
+    };
+    let cases = 0, capped = 0;
+    for (const s of sections) {
+      const groups = ['All', 'Favorites', 'Continue', ...(catalogGroupIndex[s].pinned || []).map((x) => x[0]), ...(catalogGroupIndex[s].sorted || []).slice(0, 4).map((x) => x[0])];
+      for (const q of queries) {
+        for (const g of groups) {
+          sec = s; groupBySec[s] = g; $('#q').value = q; render();
+          cases++;
+          const eff = groupBySec[s], qp = parseQuery(q), hasQ = qp.tokens.length > 0;
+          const matched = hasQ ? filterAndRankItems(catalog[s], qp, s === 'series') : catalog[s];
+          const L = legacy(s, eff, matched);
+          const tag = `${s}/${eff}/${JSON.stringify(q)}`;
+          const bad = (what, got, want) => mismatches.push({ tag, what, got, want });
+          const chips = Object.fromEntries([...document.querySelectorAll('#groups .g')].map((b) => [b.dataset.g, text(b.querySelector('span'))]));
+          if (!hasQ) {
+            if (chips.All !== String(catalog[s].length)) bad('All chip', chips.All, String(catalog[s].length));
+            if (chips.Favorites !== String(L.favCount)) bad('Favorites chip', chips.Favorites, String(L.favCount));
+            if (L.continueCount > 0 ? chips.Continue !== String(L.continueCount) : 'Continue' in chips) bad('Continue chip', chips.Continue, L.continueCount);
+          }
+          if (eff !== 'All' || hasQ) { // grid: the first 500 of the filtered list, in the same order
+            if (L.filtered.length > 500) capped++;
+            const grid = [...document.querySelectorAll('#list .card-grid .ch')].map((e) => e.dataset.itemId);
+            const want = L.filtered.slice(0, 500).map((x) => x.id);
+            if (grid.length !== want.length || grid.some((id, i) => id !== want[i])) bad('grid', { n: grid.length, first: grid.slice(0, 3) }, { n: want.length, first: want.slice(0, 3) });
+            const total = text(document.querySelector('#list .card-grid')?.previousElementSibling?.querySelector('.row-count'));
+            if (L.filtered.length && total !== L.filtered.length.toLocaleString()) bad('grid count', total, L.filtered.length.toLocaleString());
+            if (L.filtered.length > 500 && !/Showing first 500 of/.test(text(document.querySelector('#list .morenote')) || '')) bad('500 note', text(document.querySelector('#list .morenote')), `of ${L.filtered.length}`);
+          } else { // rows: the Continue Watching and My Favorites rows count the whole section
+            const wantCont = L.inProgress.length ? L.inProgress.length.toLocaleString() : null, wantFav = L.favs.length ? L.favs.length.toLocaleString() : null;
+            if (rowCount('Continue Watching') !== wantCont) bad('Continue Watching row', rowCount('Continue Watching'), wantCont);
+            if (rowCount('My Favorites') !== wantFav) bad('My Favorites row', rowCount('My Favorites'), wantFav);
+          }
+        }
+      }
+    }
+    return { cases, capped, mismatches: mismatches.slice(0, 10), mismatchCount: mismatches.length };
+  }
+
+  for (const profile of h.profiles()) {
+    describe(`[${profile}] render() equals the scan-based logic it replaced`, () => {
+      test(`[${profile}] chips, lists, counts and the 500 cap match for every section, category and query`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          const result = await app.evaluate(renderDifferential, { queries: ['', 'a', 'harbor', 'zzzzqqqq'] });
+          assert.ok(result.cases >= 3 * 4 * 5, `${result.cases} cases`);
+          assert.deepEqual(result.mismatches, [], `${result.mismatchCount} of ${result.cases} cases differ`);
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
+  for (const profile of h.profiles(['desktop'])) {
+    test(`[${profile}] render() equals the scan-based logic on a 3,000-title catalog, including lists beyond the 500 cap`, async () => {
+      const big = await h.startStack({ size: 'default' });
+      try {
+        const app = await h.openApp({ profile, stack: big, browser });
+        try {
+          const result = await app.evaluate(renderDifferential, { queries: ['', 'a', 'the', 'harbor'] });
+          assert.ok(result.cases >= 3 * 4 * 5, `${result.cases} cases`);
+          assert.ok(result.capped >= 3, `${result.capped} cases listed more than 500 titles`);
+          assert.deepEqual(result.mismatches, [], `${result.mismatchCount} of ${result.cases} cases differ`);
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      } finally {
+        await big.stop();
+      }
+    });
+  }
+
   for (const profile of h.profiles()) {
     describe(`[${profile}]`, () => {
       let app;

@@ -548,11 +548,10 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
   const rowHtml=(title,arr,total,showGroup=false)=>arr.length?`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3>${total?`<span class="row-count">${total.toLocaleString()}</span>`:''}</div><div class="row-strip">${cardsOf(arr,showGroup)}</div></section>`:'';
 
   if(effGrp==='All'&&!hasQ&&!isSearchKbd){
-    const inProgress=sec==='vod'
-      ?filtered.filter(it=>{const p=getProg(it);return p&&!p.completed&&p.pos>=5})
-      :(sec==='series'?filtered.filter(it=>seriesLast[it.id]):[]);
+    const view=Core.Library.sectionView(filtered); // here `filtered` is the whole catalog array of the section, so these are the cached lookups of render()
+    const inProgress=view.continueItems(sec,watchProg,seriesLast);
     parts.push(rowHtml('Continue Watching',inProgress.slice(0,CARD_ROW_LIMIT),inProgress.length,true));
-    const favs=filtered.filter(isFav);
+    const favs=view.favoriteItems(fav);
     parts.push(rowHtml('My Favorites',favs.slice(0,CARD_ROW_LIMIT),favs.length,true));
     const pinned=(secIdx.pinned||[]).map(x=>x[0]);
     const bySize=Object.keys(gs).filter(k=>!pinned.includes(k)).sort((a,b)=>gs[b]-gs[a]);
@@ -745,20 +744,20 @@ function render(){
   $('#seriesNav').hidden=true;
   $('#seriesNav').innerHTML='';
   const poolAll=catalog[sec]||[];
+  const view=Core.Library.sectionView(poolAll); // cached per catalog array: favourites, continue watching and categories without rescanning every title on each render
   const curGroup=groupBySec[sec]||'All';
   const secIdx=catalogGroupIndex[sec]||{gs:{},pinned:[],sorted:[]};
   const gs=secIdx.gs;
   const validSpecial=['All','Favorites','Continue'];
   if(!validSpecial.includes(curGroup)&&!gs[curGroup])groupBySec[sec]='All';
   const activeGrp=groupBySec[sec];
-  const continueCount=sec==='vod'?poolAll.filter(m=>{const p=getProg(m);return p&&!p.completed&&p.pos>=5}).length
-    :(sec==='series'?poolAll.filter(s=>Boolean(seriesLast[s.id])).length:0);
+  const continueCount=view.continueCount(sec,watchProg,seriesLast);
   const pinnedGroups=secIdx.pinned||[];
   const groupItems=[
     ...pinnedGroups,
     ['All',poolAll.length],
     ...(continueCount>0?[['Continue',continueCount]]:[]),
-    ['Favorites',poolAll.filter(isFav).length],
+    ['Favorites',view.favoriteCount(fav)],
     ...(secIdx.sorted||[])
   ];
   if(activeGrp==='Continue'&&!continueCount)groupBySec[sec]=pinnedGroups[0]?.[0]||'All';
@@ -783,12 +782,13 @@ function render(){
     return `<button class="g ${g===effGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`;
   }).join('');
 
-  const filtered=secMatched.filter(it=>{
+  // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
+  const filtered=hasQ?secMatched.filter(it=>{
     if(effGrp==='All')return true;
     if(effGrp==='Favorites')return isFav(it);
     if(effGrp==='Continue')return isContinue(it);
     return it.group===effGrp;
-  });
+  }):effGrp==='All'?secMatched:effGrp==='Favorites'?view.favoriteItems(fav):effGrp==='Continue'?view.continueItems(sec,watchProg,seriesLast):view.byGroup(effGrp);
   shownItems=filtered.slice(0,500);
 
   if(!shownItems.length){
