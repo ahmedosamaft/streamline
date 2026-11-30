@@ -144,6 +144,12 @@ Titles mix scripts ("Ocean 2 - الجزء الثاني"). The rules:
 
 A missing, slow or broken poster never leaves a flat grey box or shifts the layout. `renderThumb` always renders the `.thumb` box with a hashed gradient (`hu0..hu23`) and a monogram (`data-ini`, drawn by `.nop::before`) plus a small kind icon (`data-k` = `live`, `series`, `ep`, default movie); `<img>` sits on top and fades in. `UI.watchImages` removes a failed image and adds `.nop`. Pseudo-elements exist only on `.nop` thumbs, so a loaded picture never resolves them (a unit test pins this), and no per-thumbnail custom property or inline style is used.
 
+## Brand assets
+
+The mark is seven rounded horizontal bars that grow to a tip ("streamlines"). Masters are SVG files in `assets/brand/`: `icon.svg` (app icon), `icon-small.svg` (used for sizes up to 64 px), `mark.svg` and `mark-mono.svg` (the mark alone, for adaptive/themed Android icons and the splash). Inside the app the same shape is the `brand-mark` symbol in `index.html` and `UI.streams()` (animated bars for loading and empty states); the brand gradient is `--g1`..`--g3` / `--grad`.
+
+`node scripts/build-brand.js` (needs the `playwright-core` devDependency and Google Chrome) renders every raster the platforms need: `icon.png` (80 px) and `largeIcon.png` (130 px) for the LG TV, `icon.ico` (16 to 256 px) for Windows and the browser tab, `assets/brand/icon-1024.png` as a preview, and for Android the launcher icons (`mipmap-*/ic_launcher`, `_round`, `_foreground`, `_monochrome` at five densities) and the splash mark (`drawable-nodpi/ic_splash_mark.png`). The XML side (adaptive icon, `brand_colors.xml`, `styles.xml`, `splash.xml`) is hand-written under `android/app/src/main/res`. Run the script only when the brand changes and commit the renders; the LG build keeps the committed icons and only rebuilds one from `icon.ico` when it is missing.
+
 ## Screenshot review
 
 Use the harness helper, not ad-hoc browsers: it launches real Chrome with faithful mobile, TV and desktop profiles against the mock provider (never a real account), seeds the login, waits for images in view, and saves PNGs under `tests\reports\shots\<label>\<profile>-<name>.png`.

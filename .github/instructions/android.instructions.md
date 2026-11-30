@@ -32,7 +32,7 @@ Generated and tracked but **never hand-edited**: `android/capacitor.settings.gra
 10. Picture-in-picture rejects aspect ratios beyond about 2.39:1: `PictureInPicture` clamps to 2.38 (`MAX_ASPECT`). Keep the clamp; guard calls against a finishing or destroyed activity.
 11. `minSdk 24`, `compileSdk`/`targetSdk 36`, Java 21. Guard newer APIs with `Build.VERSION.SDK_INT`.
 12. Versions: `versionName` and `versionCode` in `android/app/build.gradle` change together with `package.json` and `appinfo.json` (see BUILD-RELEASE).
-13. **Release build (sprint/android):** R8 minify + shrinkResources; Capacitor ships consumer rules, the app keeps `PlaybackPlugin` and `ShellPlugin`. A new plugin class needs a keep rule in `proguard-rules.pro`; verify on the shrunk build (`node tests\android\release.js --install --inspectable`, then `node tests\android\run.js plugins`).
+13. **Release build (sprint/android):** R8 minify + shrinkResources; Capacitor ships consumer rules, the app keeps `PlaybackPlugin` and `ShellPlugin`. A new plugin class needs a keep rule in `proguard-rules.pro`; verify on the shrunk build (`node tests\android\release.js --install --inspectable` builds the real R8 release with WebView debugging on, then `node tests\android\run.js plugins`).
 14. **Backups are off (sprint/android):** `allowBackup=false`, `fullBackupContent=false`, `data_extraction_rules.xml` excludes every domain, because the WebView storage holds the playlist login. Do not turn it back on.
 15. Never commit a keystore, `local.properties` or signing passwords. Only debug-signed APKs are built; `release.js` signs with the debug key for local tests only.
 

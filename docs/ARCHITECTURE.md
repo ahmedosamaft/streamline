@@ -512,13 +512,13 @@ scripts/build-brand.js: assets/brand/*.svg -> icon.png, largeIcon.png, icon.ico,
 
 ### `server.js` (LAN browser build and test server)
 
-A zero-dependency Node server. Static files come from an **allow-list**: `index.html`, the three icons, `js/` and `styles/` assets, and the two libraries (`vendor/...` aliases); path segments are checked (no dot files, no Windows device names, case-insensitive matching). Responses are gzipped (32 MB cache), carry ETags, `no-cache` for app files and `max-age=86400` for libraries. `/ping` answers `ok`. `/proxy?url=...&ua=...` forwards GET/HEAD/OPTIONS with Range passthrough, rewrites HLS manifests (only real playlists), aborts the upstream request when the viewer leaves, relaxes TLS per host after certificate errors, and is guarded:
+A zero-dependency Node server. Static files come from an **allow-list**: `index.html`, the three icons, `js/` and `styles/` assets, and the two libraries (`vendor/...` aliases); path segments are checked (no dot files, no Windows device names, case-insensitive matching). Responses are gzipped (32 MB cache), carry ETags, `no-cache` for app files (a cheap 304 revalidation, so edits show up on the TV at once), `max-age=3600` for icons and `max-age=86400` for the libraries. `/ping` answers `ok`. `/proxy?url=...&ua=...` forwards GET/HEAD/OPTIONS with Range passthrough, rewrites HLS manifests (only real playlists), aborts the upstream request when the viewer leaves, relaxes TLS per host after certificate errors, and is guarded:
 
 | Rule | Behaviour |
 |---|---|
 | targets | link-local, unspecified, multicast, reserved, cloud-metadata addresses and the server itself are always refused; loopback is refused unless `PROXY_ALLOW_LOOPBACK=1`; the DNS answer is checked again at connect time (`guardedLookup`, anti DNS rebinding) and every redirect is re-checked |
 | callers | cross-site browser requests (`Sec-Fetch-Site: cross-site` or a foreign `Origin`) get 403 and no CORS headers, unless `PROXY_ALLOW_CROSS_SITE=1` (needed by the "TV Companion Proxy" setting of the webOS and Android apps, which call the server from `file://` or `http://localhost`) |
-| Host header | must be an IP, `localhost`, a single-label name, `.local`/`.lan`/`.home`/`.internal`, the machine's own hostname, or listed in `PROXY_ALLOWED_HOSTS` (DNS-rebinding guard) |
+| Host header | must be an IP, `localhost`, a single-label name, a name ending in `.localhost`, `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain`, the machine's own hostname, or listed in `PROXY_ALLOWED_HOSTS` (DNS-rebinding guard) |
 | responses | `nosniff` and `Content-Security-Policy: sandbox` on proxied bodies |
 | other env | `PORT` (8787 default, `0` = pick a free port), `HOST` (`0.0.0.0`), `PROXY_TIMEOUT_MS` (25000), `PROXY_MAX_BYTES` (80 MB) |
 
@@ -535,7 +535,7 @@ Everything persisted is registered in `Core.Storage.KEYS` (the unit test `core-k
 | `catalogV3` | IndexedDB | full catalog `{live, vod, series, xtSession, savedAt, partial?}` | rebuildable |
 | `seriesEps:*`, `subSearch:*`, `subCm:*`, `subCues:*` | IndexedDB | episodes of a series, online subtitle lookups, parsed cues | rebuildable; dropped first when space runs out |
 | `watchHistory`, `watchProg`, `seriesLast`, `fav` | localStorage | history (max 250), progress, last episode per series, favourite ids | |
-| `theme`, `fx`, `tvMode`, `hideFooter`, `vol` | localStorage | theme key, `'auto'|'full'|'lite'`, booleans, volume | `tvMode` is not written on mobile |
+| `theme`, `fx`, `tvMode`, `hideFooter`, `vol` | localStorage | theme key, `'auto'` / `'full'` / `'lite'`, booleans, volume | `tvMode` is not written on mobile |
 | `proxyUrl`, `uaChoice`, `workingUA` | localStorage | proxy URL, User-Agent choice, the UA that last worked | |
 | `subSize`, `subColor`, `subBgColor`, `subBgAlpha`, `subLang`, `subLangPref` | localStorage | subtitle look and language | |
 | `lastSec`, `last`, `src` | localStorage | retired: written by old builds, never read | removed at start-up (`RETIRED_KEYS`) |

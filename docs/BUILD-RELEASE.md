@@ -64,7 +64,7 @@ Open `http://localhost:8787/?mobile=1`, `?tv=1` or `?desktop=1` (see [VIBE-CODIN
 | `HOST` | bind address (default `0.0.0.0`) |
 | `PROXY_ALLOW_LOOPBACK=1` | allow targets on `127.0.0.0/8` and `::1` (a mock provider on this PC, or an IPTV server on the same machine) |
 | `PROXY_ALLOW_CROSS_SITE=1` | accept cross-site callers and send `Access-Control-Allow-Origin: *`: **needed by the "TV Companion Proxy" setting of the webOS and Android apps**, which call the server from `file://` or `http://localhost` |
-| `PROXY_ALLOWED_HOSTS=a,b` | more Host names accepted on `/proxy` (a DNS name of this PC that is not `.local`/`.lan`/`.home`/`.internal`) |
+| `PROXY_ALLOWED_HOSTS=a,b` | more Host names accepted on `/proxy` (a DNS name of this PC that does not end in `.localhost`, `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain`) |
 | `PROXY_TIMEOUT_MS`, `PROXY_MAX_BYTES` | upstream timeout (25000) and buffered-response cap (80 MB) |
 
 ```powershell

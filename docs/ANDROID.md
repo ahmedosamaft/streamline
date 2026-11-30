@@ -21,7 +21,7 @@ Android: MainActivity (BridgeActivity) -> WebView; PlaybackService (foreground s
 | Path | What |
 |---|---|
 | `android/app/src/main/java/com/streamline/iptv/` | the Java classes below |
-| `android/app/src/main/AndroidManifest.xml` | activity (`singleTask`, PiP, `adjustResize`, many `configChanges`), `PlaybackService`, `FileProvider`, permissions `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`; `usesCleartextTraffic` |
+| `android/app/src/main/AndroidManifest.xml` | activity (`singleTask`, PiP, `adjustResize`; `configChanges` for orientation, size, density, font scale, locale and more, plus `mcc` and `mnc` **(sprint/android)** so a SIM or operator change does not restart a playing title), `PlaybackService`, `FileProvider`, permissions `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`; `usesCleartextTraffic` |
 | `android/app/src/main/res/` | `values/styles.xml` (launch and activity themes), `values/brand_colors.xml`, `values/dimens.xml` and `values-v31/dimens.xml` (splash mark size), `drawable/splash.xml`, `drawable-nodpi/ic_splash_mark.png`, adaptive and themed launcher icons under `mipmap-*`, media-button vectors, `xml/file_paths.xml` |
 | `android/app/build.gradle`, `android/variables.gradle` | `applicationId com.streamline.iptv`, `versionName 1.2.0`, `versionCode 2`, `minSdk 24`, `compileSdk`/`targetSdk 36`; AGP 8.13.0; Java 21 |
 | `capacitor.config.json` (repo root) | `webDir www`, `server.androidScheme http`, `cleartext true`, `allowMixedContent true`, `CapacitorHttp` on, `StatusBar` and `SystemBars` defaults, `backgroundColor #0B0C14` |
@@ -120,7 +120,7 @@ Web changes need `node build-android.js` and a rebuilt APK; Java, manifest or Gr
 node tests\android\release.js [--install] [--inspectable] [--out=dir]
 ```
 
-builds the shrunk APK, signs it with the **debug** key (installable over a debug build; never publish it) and reports its size; `--inspectable` builds the same code with `android:debuggable` (`-PreleaseDebuggable=true`) so the scenarios can drive the WebView over DevTools (a real release build keeps the WebView closed). A published APK needs its own key outside the repo. After any change to plugin classes run `node tests\android\run.js plugins` on the shrunk build: it proves that every plugin still answers.
+builds the shrunk APK, signs it with the **debug** key (installable over a debug build; never publish it) and reports its size; `--inspectable` builds the very same R8 release (optimisation and renaming included) with `webContentsDebuggingEnabled` switched on in the generated Capacitor config (a `debuggable` build would not do: R8 skips optimisation and renaming for those), so the scenarios can drive the WebView over DevTools, and puts the generated config back afterwards; a real release keeps the WebView closed. A published APK needs its own key outside the repo. After any change to plugin classes run `node tests\android\run.js plugins` on the shrunk build: it proves that every plugin still answers.
 
 ### Backups are off **(sprint/android)**
 
@@ -146,7 +146,7 @@ node tests\android\run.js crash --only=A,B,D
 | `memory` | meminfo through boot, scrolling the grid, playing a title, closing the player |
 | `huge` | a 58,000-item catalog: first-load peak memory and time, then cached cold starts |
 | `http` | huge JSON through Capacitor's `fetch` vs the WebView `fetch` vs XHR: time and peak memory, plus the no-CORS case |
-| `crash` | sections A to J: renderer crash while browsing, playing, hidden, the loop guard, process death, "don't keep activities", rotation spam, font/theme/density/size changes, docked mini player, PiP over Home |
+| `crash` | sections A to K: renderer crash while browsing, playing, hidden, the loop guard, process death, "don't keep activities", rotation spam, font/theme/density/size changes, docked mini player, PiP over Home, split-screen (half-height window, divider dragged while playing: no reload, no recreate) |
 | `service` | media notification, foreground service and media session: permission denied, media keys, end of title, task removal, refused start |
 | `matrix` **(sprint/android)** | screens, densities, font scales, orientations, themes, navigation modes, cutouts: screenshots and a layout probe |
 | `cycles` **(sprint/android)** | 30 title / home / PiP open-close cycles: meminfo and Activities/WebViews counts must stay flat |
