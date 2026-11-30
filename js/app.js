@@ -485,7 +485,14 @@ function paintChips(chips){
 // LIST_HEAD.fill heads and on demand beyond (a scroll, the D-pad, revealCard), so a tab or category switch costs a few screens of DOM, not 500
 // cards. Every card string is still built up front (identical-write check, shownItems indexes): only the DOM is deferred.
 const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40,fill:3,typing:1000};
+const PLAY_IN_PLACE={on:true}; // false: the open title's class is part of the list markup again (a switch for measurements)
 const listTail=ListChunks.create({budgetMs:12});
+/** Gives the class "on" to the rows of the open title, and takes it from the others, without writing the list again. */
+function markPlaying(rows){
+  const list=$('#list');
+  for(const el of list.querySelectorAll('.ch.on'))if(!rows.includes(Number(el.dataset.idx)))el.classList.remove('on');
+  for(const i of rows)list.querySelector(`.ch[data-idx="${i}"]`)?.classList.add('on');
+}
 let listScrolled=false; // from the scroll event: reading scrollTop on every render would force a layout of whatever was just changed
 {
   const list=$('#list');
@@ -997,7 +1004,7 @@ function render(){
   const restItems=filtered.slice(0,500);
   shownItems=restItems;
 
-  let onIdx=-1;
+  const onRows=[]; // the rows of the open title
   const rowParts=restItems.map((it,idx)=>{
     const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
     let leadTag='';
@@ -1012,15 +1019,17 @@ function render(){
     if(sec==='vod'&&it.ext)metaParts.push(it.ext.toUpperCase());
     if(sec==='series'&&Array.isArray(it.episodes))metaParts.push(`${it.episodes.length} eps`);
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
-    if(isOn&&onIdx<0)onIdx=idx;
-    return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+    if(isOn)onRows.push(idx);
+    // In place, the open title's class is not part of the markup: zapping from one title to the next leaves the list as it is (markPlaying)
+    return `<div class="ch ${isPoster?'poster':''} ${isOn&&!PLAY_IN_PLACE.on?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
       <div class="tx" dir="${UI.dir(dispName(it))}"><b>${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   });
   const last=rowParts.map((_,i)=>i);
   if(filtered.length>500){rowParts.push(`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`);last.push(restItems.length)}
-  paintChunked({pre:UI.correctedHint(secMatched),parts:rowParts,head:Math.max(LIST_HEAD.rows,onIdx+1),last,until:LIST_HEAD.fill*LIST_HEAD.rows-1,rows:false,chunk:12}); // the open title's row is always written
+  paintChunked({pre:UI.correctedHint(secMatched),parts:rowParts,head:Math.max(LIST_HEAD.rows,(onRows[onRows.length-1]??-1)+1),last,until:LIST_HEAD.fill*LIST_HEAD.rows-1,rows:false,chunk:12}); // the open title's rows are always written
+  if(PLAY_IN_PLACE.on)markPlaying(onRows);
   restoreTvFocusDescriptor(prevFocusDesc);
 }
 

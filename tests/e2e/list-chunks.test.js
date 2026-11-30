@@ -4,6 +4,7 @@
 
 const assert = require('node:assert/strict');
 const { suite } = require('../helpers/suite');
+const R = require('../helpers/robust');
 
 /** Idle callbacks are queued instead of run (freeze) until thaw() hands them to the real requestIdleCallback. */
 const freeze = (app) => app.evaluate(() => {
@@ -161,6 +162,54 @@ suite('list-chunks', { size: 'default' }, ({ t, profile }) => {
     await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'live');
     assert.equal(await app.evaluate(() => document.getElementById('list').scrollTop), 0);
     await app.listSettled();
+  });
+
+  t('zapping to the next channel leaves the list as it is and only moves the playing mark', { allow: R.PLAYER_NOISE }, async (app) => {
+    await app.section('live');
+    await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'live');
+    await app.listSettled();
+    await app.evaluate(() => { play(shownItems.find((x) => x.url)); });
+    await app.page.waitForFunction(() => document.querySelector('#list .ch.on'));
+    await app.listSettled();
+    const before = await app.evaluate(() => {
+      window.__row = document.querySelector('#list .ch');
+      return { rows: document.querySelectorAll('#list .ch').length, on: [...document.querySelectorAll('#list .ch.on')].map((e) => e.dataset.itemId) };
+    });
+    assert.equal(before.on.length, 1, 'the open channel is marked');
+    await app.evaluate(() => step(1));
+    const after = await app.evaluate(() => ({
+      same: window.__row === document.querySelector('#list .ch'),
+      rows: document.querySelectorAll('#list .ch').length,
+      on: [...document.querySelectorAll('#list .ch.on')].map((e) => e.dataset.itemId),
+      cur: cur.id
+    }));
+    assert.equal(after.same, true, 'the first row is the same node: the list was not written again');
+    assert.equal(after.rows, before.rows);
+    assert.deepEqual(after.on, [after.cur], 'the mark moved to the channel that plays now');
+    assert.notEqual(after.cur, before.on[0]);
+    await app.evaluate(() => step(-1));
+    assert.deepEqual(await app.evaluate(() => [...document.querySelectorAll('#list .ch.on')].map((e) => e.dataset.itemId)), before.on, 'and back');
+    await app.closePlayerUi();
+  });
+
+  t('what changes the rows still writes the list beside the player: a favourite appears on its row', { allow: R.PLAYER_NOISE }, async (app) => {
+    await app.section('live');
+    await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'live');
+    await app.listSettled();
+    await app.evaluate(() => { play(shownItems.find((x) => x.url)); });
+    await app.page.waitForFunction(() => document.querySelector('#list .ch.on'));
+    await app.listSettled();
+    await app.evaluate(() => { window.__row = document.querySelector('#list .ch'); });
+    const out = await app.evaluate(() => {
+      toggleFav(cur);
+      render();
+      const on = document.querySelector('#list .ch.on');
+      return { redrawn: window.__row !== document.querySelector('#list .ch'), hearted: Boolean(on && on.querySelector('.star.on')), marked: document.querySelectorAll('#list .ch.on').length };
+    });
+    assert.equal(out.redrawn, true, 'a changed row is a changed markup: the list is written');
+    assert.equal(out.hearted, true, 'the heart is on the open channel');
+    assert.equal(out.marked, 1, 'and it is still the only marked row');
+    await app.closePlayerUi();
   });
 
   t('the list beside the player writes the playing row at once and finishes the rest', async (app) => {
