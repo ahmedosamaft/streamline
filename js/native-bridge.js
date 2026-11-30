@@ -15,6 +15,9 @@
     exitApp(){},
     setImmersive(){},
     setStatusBarBackdrop(){},
+    setWindowBackdrop(){},
+    /** Android reports memory pressure (onTrimMemory): listener({level:'moderate'|'low'|'critical',background,trim}). */
+    onMemoryPressure(){},
     /** Playback outside the app window: native media session (notification, lock screen) and picture-in-picture. */
     playback:{
       supportsPip(){return Promise.resolve(false)},
@@ -39,6 +42,18 @@
     };
     const isLight=([r,g,b])=>(0.299*r+0.587*g+0.114*b)/255>.5;
     const hexOf=rgb=>'#'+rgb.map(c=>Math.round(c).toString(16).padStart(2,'0')).join('');
+    /** The page painted its first content: the native shell can take its launch splash away. */
+    const announceFirstPaint=()=>{
+      const ready=()=>attempt(()=>plugins.Shell.ready());
+      try{
+        new PerformanceObserver((list,observer)=>{
+          if(!list.getEntries().some(entry=>entry.name==='first-contentful-paint'))return;
+          observer.disconnect();
+          ready();
+        }).observe({type:'paint',buffered:true});
+      }catch{ready()}
+    };
+    announceFirstPaint();
     return{
       lockLandscape(on){
         const so=plugins.ScreenOrientation;
@@ -65,6 +80,12 @@
         attempt(()=>plugins.StatusBar.setStyle({style}));
         attempt(()=>plugins.StatusBar.setBackgroundColor({color:hexOf(rgb)}));
       },
+      /** Tells the native window and WebView which colour the page paints behind itself (any CSS colour), so they never
+       *  show another one (before the first frame, while resizing). With `remember` the next launch starts in that colour. */
+      setWindowBackdrop(color,{remember=false}={}){
+        attempt(()=>plugins.Shell.setBackdrop({color:hexOf(rgbOf(color)),remember}));
+      },
+      onMemoryPressure(listener){attempt(()=>plugins.Shell.addListener('memory',listener))},
       playback:{
         supportsPip(){
           return Promise.resolve().then(()=>plugins.Playback.isPipSupported()).then(r=>Boolean(r?.supported)).catch(()=>false);
@@ -81,5 +102,9 @@
     };
   };
 
-  global.NativeBridge=Platform.isNativeApp?capacitorAdapter():webAdapter;
+  const adapter=Platform.isNativeApp?capacitorAdapter():webAdapter;
+  global.NativeBridge=adapter;
+  // The OS asking for memory back becomes a plain app event: subscribers (caches, image lists) drop what they can rebuild.
+  // Events.on('memory:low',({level,background})=>...) with level 'moderate' < 'low' < 'critical'.
+  adapter.onMemoryPressure(info=>Events.emit('memory:low',info));
 })(window);

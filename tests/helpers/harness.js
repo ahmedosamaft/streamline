@@ -175,6 +175,8 @@ async function openApp(opts = {}) {
     if (opts.lag) await context.addInitScript(lagSampler);
     // Extra page-side setup that must run before any app script (break a browser API, fill storage...): fn or { fn, arg }.
     for (const script of [].concat(opts.initScripts || [])) await (typeof script === 'function' ? context.addInitScript(script) : context.addInitScript(script.fn, script.arg));
+    // Keeps fuzzing away from the real internet (subtitle lookups, update checks): only this machine is reachable.
+    if (opts.isolate) await context.route((url) => /^https?:$/.test(url.protocol) && !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname), (route) => route.abort('blockedbyclient'));
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send('Performance.enable');
