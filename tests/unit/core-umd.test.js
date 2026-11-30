@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const CORE = path.join(__dirname, '..', '..', 'js', 'core');
 // The order of the <script> tags in index.html.
-const ORDER = ['text', 'lru', 'storage', 'm3u', 'catalog', 'library', 'search', 'memory'];
+const ORDER = ['text', 'lru', 'storage', 'm3u', 'catalog', 'library', 'search', 'subtitles', 'memory'];
 
 function loadAsClassicScripts(files = ORDER) {
   const g = {};
@@ -21,7 +21,7 @@ function loadAsClassicScripts(files = ORDER) {
 test('as classic scripts the core modules add exactly one global: StreamlineCore', () => {
   const g = loadAsClassicScripts();
   assert.deepEqual(Object.keys(g).sort(), ['StreamlineCore', 'self', 'window']);
-  assert.deepEqual(Object.keys(g.StreamlineCore).sort(), ['Catalog', 'LRU', 'Library', 'M3U', 'Memory', 'Search', 'Storage', 'Text']);
+  assert.deepEqual(Object.keys(g.StreamlineCore).sort(), ['Catalog', 'LRU', 'Library', 'M3U', 'Memory', 'Search', 'Storage', 'Subtitles', 'Text']);
 });
 
 test('the browser build behaves like the require() build', () => {

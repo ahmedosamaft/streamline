@@ -62,7 +62,8 @@ describe('safety net', () => {
   test('a throwing subtitle step does not stop the other playback updates', async () => {
     await app.evaluate(() => { play(catalog.vod[1]); });
     await app.waitPlaying({ minTime: 0.5 });
-    await app.evaluate(() => { subState.enabled = true; subState.cues = [null]; ensureSubTicker(); }); // malformed cue data
+    // malformed cue data: a list that throws when it is read (the subtitle code itself no longer chokes on null entries)
+    await app.evaluate(() => { subState.enabled = true; subState.cues = new Proxy([{ start: 0, end: 99, text: 'x' }], { get(list, key) { if (key === 'length') throw new TypeError('malformed cue list'); return list[key]; } }); ensureSubTicker(); });
     await app.waitFor(() => cur && Number(document.getElementById('v').currentTime) > 3.2, null, { timeout: 15000 });
     await app.sleep(300);
     const progress = await app.evaluate(() => watchProg[cur.id]);
