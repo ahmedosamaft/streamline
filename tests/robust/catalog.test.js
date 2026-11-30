@@ -86,9 +86,7 @@ suite('catalog-hostile', { size: 'small', mock: { hostile: true } }, ({ t, profi
     assert.equal(await app.evaluate(() => window.__xss), undefined);
   });
 
-  t('a 300-character title or category name without spaces stays inside the screen, in the list and beside the player', {
-    test: { todo: profile === 'mobile' || process.env.SL_NO_TODO ? false : 'styles/app.css: on the TV and desktop layouts one unbroken 300-character title or category name makes the whole page scroll sideways (thousands of pixels) once the player is open; the row text needs to be clipped (min-width: 0 / overflow-wrap: anywhere)' }
-  }, async (app, ctx) => {
+  t('a 300-character title or category name without spaces stays inside the screen, in the list and beside the player', async (app, ctx) => {
     for (const k of hostileMovies(ctx.stack).filter((x) => LONG_UNBROKEN.test(x.note))) {
       const card = await reveal(app, ctx.stack, k);
       assert.equal(await card.count(), 1, k.note);

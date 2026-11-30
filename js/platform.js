@@ -76,7 +76,7 @@
       this.lite=wantsLite({mode:this.mode,profileId:profile.id,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,query:params.get('lite')||''});
       const doc=global.document;
       if(!doc)return;
-      const apply=()=>doc.body.classList.toggle('fx-lite',this.lite);
+      const apply=()=>{const b=doc.body;if(b&&b.classList)b.classList.toggle('fx-lite',this.lite)};
       if(doc.body)apply();else if(doc.addEventListener)doc.addEventListener('DOMContentLoaded',apply,{once:true});
     },
     set(mode){
@@ -87,6 +87,17 @@
       global.Events?.emit('fx:change',{mode:this.mode,lite:this.lite});
     }
   };
+
+  /* The platform classes go on <body> as early as possible: index.html loads this script as the first thing inside <body>, so the very
+   * first layout is already the final one (TV, phone or desktop) instead of a desktop layout that app.js re-does once it has run
+   * (about a quarter of the boot's main-thread work on a TV-class CPU, and a visible flash). app.js toggles the same classes later;
+   * a class that is already right costs nothing. The stored TV-mode choice is read the way app.js reads it (default: on). */
+  const tvChosen=()=>{try{const raw=localStorage.getItem('tvMode');return raw==null?true:Boolean(JSON.parse(raw))}catch{return true}};
+  const early=global.document&&global.document.body;
+  if(early&&early.classList){
+    early.classList.toggle('mobile',isMobile);
+    early.classList.toggle('tv-mode',!isMobile&&(tvChosen()||isSmartTv||params.get('tv')==='1'));
+  }
   fx.refresh();
 
   global.Platform=Object.freeze({

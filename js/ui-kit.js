@@ -82,6 +82,13 @@
     return term?hint('Showing results for',term):'';
   };
 
+  /** A category / season chip. The name can be 300 characters long (it is clipped with an ellipsis, the full text stays in the
+   *  tooltip) while the count always stays visible. <bdi> keeps an Arabic name and the digits next to it from reordering. */
+  const chip=(attr,label,count,{on=false,zero=false}={})=>{
+    const name=String(label==null?'':label);
+    return `<button class="g${on?' on':''}${zero?' zero':''}" ${attr}${name.length>28?` title="${esc(name)}"`:''}><bdi class="gn" dir="auto">${esc(name)}</bdi><span>${count}</span></button>`;
+  };
+
   /** Placeholder layout while a catalog loads. One shimmer sweeps the whole block (see .sk in app.css). */
   const skeleton=(kind='home',label='Loading…')=>{
     const card=wide=>`<i class="sk-card${wide?' wide':''}"></i>`;
@@ -149,7 +156,7 @@
     sync();
   }
 
-  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,hint,correctedHint,skeleton,watchImages};
+  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,hint,correctedHint,chip,skeleton,watchImages};
 
   if(typeof document!=='undefined'){
     watchImages(document);

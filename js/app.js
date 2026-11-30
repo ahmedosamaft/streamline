@@ -564,7 +564,7 @@ function heroAction(kind){
   const it=heroPicks[heroSlide];
   if(!it)return;
   if(kind==='swap'){openItem(it);return}
-  if(kind==='fav'){toggleFav(it);drawHero();return}
+  if(kind==='fav'){toggleFav(it);render();return} // the chips, the My Favorites row and the heart on every card follow
   openItem(it);
 }
 function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint=''}){
@@ -681,7 +681,7 @@ function render(){
       ['Series',histMatches.filter(h=>h.kind==='episode').length]
     ];
     const clearBtn=hydratedHist.length?'<button class="g danger" id="clearHistBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>Clear All</button>':'';
-    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
+    $('#groups').innerHTML=hChips.map(([g,n])=>UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===hGrp,zero:hasQ&&!n})).join('')+clearBtn;
 
     const filteredHist=histMatches.filter(h=>{
       if(hGrp==='In Progress'){const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5}
@@ -761,7 +761,7 @@ function render(){
     countEps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
     const seasonChips=[['All Seasons',countEps.length],...[...sAll].map(sn=>[sn,sCounts.get(sn)||0])];
     if(activeSeason!=='All Seasons'&&!sAll.has(activeSeason))activeSeason='All Seasons';
-    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}${hasQ&&!n?' zero':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
+    $('#groups').innerHTML=seasonChips.map(([sn,n])=>UI.chip(`data-sn="${esc(sn)}"`,sn,n,{on:sn===activeSeason,zero:hasQ&&!n})).join('');
 
     const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
     const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
@@ -819,7 +819,7 @@ function render(){
   const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
   $('#groups').innerHTML=groupItems.map(([g,total])=>{
     const n=chipCount(g,total);
-    return `<button class="g ${g===effGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`;
+    return UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===effGrp,zero:hasQ&&!n});
   }).join('');
 
   // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
