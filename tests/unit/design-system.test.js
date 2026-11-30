@@ -541,6 +541,22 @@ describe('Stylesheets and markup stay consistent', () => {
     assert.deepEqual(pseudo.filter((s) => !s.includes('.nop')), [], 'a picture that loaded never resolves ::before/::after');
   });
 
+  test('a card that skips its contents keeps more room around its poster than the focus ring takes, and only skips where its estimate is calibrated', () => {
+    const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+    const app = strip(read('styles/app.css')), mobile = strip(read('styles/mobile.css')), tokens = strip(read('styles/tokens.css'));
+    // the ring is drawn as stacked box-shadows around the poster: its reach is the largest spread
+    const ring = app.match(/#list \.ch\.card\.tv-focus \.thumb\{[^}]*box-shadow:([^};]*)/)[1];
+    const reach = Math.max(...[...ring.matchAll(/0 0 0 (\d+)px/g)].map((m) => Number(m[1])));
+    assert.ok(reach >= 8, `the ring reaches ${reach}px`);
+    const pad = Number(tokens.match(/body\.tv-mode\{[^}]*--card-cv-pad:(\d+)px/)[1]);
+    assert.ok(pad >= reach, `a card keeps ${pad}px around its poster, the focus ring reaches ${reach}px`);
+    // content-visibility on cards: the TV rule is for lite effects at 1080p, the phone rule lives in mobile.css (the scoping test checks its selectors)
+    const skipping = (text) => [...text.matchAll(/([^{}]+)\{[^{}]*content-visibility:auto[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => /\.ch\.card/.test(s));
+    assert.deepEqual(skipping(app), ['body.tv-mode.fx-lite #list .card-grid .ch.card'], 'the TV skips grid cards, and only with lite effects (the glow of the ring would be cut)');
+    assert.deepEqual(skipping(mobile), ['body.mobile #list .card-grid .ch.card'], 'the cards of a strip are not skipped: a strip is as tall as its tallest card');
+    assert.match(app, /@media \(min-width:1900px\) and \(max-width:1940px\)\{\s*@supports \(contain-intrinsic-block-size:auto 1px\)\{\s*body\.tv-mode\.fx-lite #list \.card-grid \.ch\.card\{/, 'the TV estimates are calibrated for the 1080p window');
+  });
+
   test('<body> starts as "no media" and platform.js is its first child, so the platform classes land before any markup is laid out', () => {
     const html = read('index.html');
     assert.match(html, /<body class="no-media">\s*<script src="js\/platform\.js"><\/script>/);

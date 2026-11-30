@@ -62,7 +62,7 @@ body.mobile .hero-banner+.row-sec{border-top:0;padding-top:14px}
 body.mobile .row-head{padding:0 var(--m-pad)}
 body.mobile .row-title{font-size:var(--t-row)}
 body.mobile .row-strip{margin:0;padding:10px var(--m-pad) 12px}
-body.mobile .card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px;padding:10px var(--m-pad)}
+body.mobile .card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px var(--card-gap-x);padding:10px var(--m-pad)}
 body.mobile .card-grid.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
 body.mobile #list .ch.card.wide{width:168px}
 body.mobile #list .card-grid .ch.card.wide{width:auto}
@@ -74,10 +74,21 @@ body.mobile .card-rate,body.mobile .card-fav,body.mobile .live-tag{top:8px}
 body.mobile .card-rate,body.mobile .live-tag{left:8px}
 body.mobile .card-fav{right:8px}
 body.mobile #list .card .thumb.nop::before{font-size:2.4em}
+/* A grid card below the fold is not styled, laid out or painted until it nears the window (content-visibility), as the rows from the third down
+   already are. It keeps --card-cv-pad around itself, cancelled by a negative margin, so paint containment never cuts the ink of its text
+   lines (they overhang their boxes by a tenth of an em). Until it has been drawn once, a skipped card is as tall as the tallest card gets
+   (a two-line title and the meta line, tokens.css): one drawn later can only be shorter, and the cards of a grid row are drawn together, so a
+   row never changes height in view. The cards of a row are not skipped (a strip is as tall as its tallest card, which a card that is not
+   drawn cannot say): the rows above skip as a whole. Not on a landscape phone (below). */
+@supports (contain-intrinsic-block-size:auto 1px){
+  body.mobile #list .card-grid .ch.card{box-sizing:content-box;padding:var(--card-cv-pad);margin:calc(var(--card-cv-pad) * -1);content-visibility:auto;contain-intrinsic-block-size:auto calc(var(--card-gw) * 1.5 + var(--card-cap))}
+  body.mobile #list .card-grid .ch.card.wide{contain-intrinsic-block-size:auto calc(var(--card-gw) / 1.6 + var(--card-cap-w))}
+}
 body.mobile .morenote{padding:12px var(--m-pad)}
 body.mobile .hint{margin:8px var(--m-pad) 0}
 @media (orientation:landscape) and (max-height:500px){
   body.mobile .card-grid,body.mobile .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+  body.mobile #list .card-grid .ch.card{content-visibility:visible} /* as many columns as fit: a card's width, and so its height, is not known here */
 }
 
 /* ---------- list rows (history, up next, episodes) ---------- */
