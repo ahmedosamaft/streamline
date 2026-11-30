@@ -1,5 +1,6 @@
 package com.streamline.iptv;
 
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
@@ -30,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     private LaunchSplash launchSplash;
     private boolean visible;
     private boolean recreateWhenVisible;
+    private float fontScaleAtStart;
 
     private final WebViewListener renderGuard = new WebViewListener() {
         @Override
@@ -51,8 +53,18 @@ public class MainActivity extends BridgeActivity {
         bridgeBuilder.addWebViewListener(renderGuard);
         super.onCreate(savedInstanceState);
         if (getBridge() == null) return; // no WebView on this device: BridgeActivity shows its own message
+        fontScaleAtStart = getResources().getConfiguration().fontScale;
         launchSplash = new LaunchSplash(this);
         Backdrop.apply(this, getBridge().getWebView(), Backdrop.saved(this));
+    }
+
+    /** The system font size changed while the app runs. The activity handles that itself (recreating it would reload the
+     *  page and stop the player), but a WebView only reads the font scale when it is created: scale its text from here. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (getBridge() == null || getBridge().getWebView() == null || fontScaleAtStart <= 0) return;
+        getBridge().getWebView().getSettings().setTextZoom(Math.round(100f * newConfig.fontScale / fontScaleAtStart));
     }
 
     /** The page painted its first frame (or cannot): the launch splash can go. */

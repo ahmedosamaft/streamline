@@ -286,13 +286,27 @@ function restoreState(state) {
 const logcatClear = () => shell('logcat -c', { check: false });
 const logcat = (args = '') => shell(`logcat -d -v threadtime ${args}`, { check: false });
 
-/** Crashes and ANRs of the app since the last logcatClear(): the crash buffer plus ActivityManager's ANR lines. */
+/** Crashes and ANRs of the app process since the last logcatClear(): Java exceptions that killed it, native crashes
+ *  (tombstones, fatal signals) and ANR reports. A crash of the WebView renderer is a separate process and not a crash of
+ *  the app (the app is meant to survive it): see rendererCrashes(). */
 function problems() {
   const found = [];
-  const crash = shell('logcat -d -b crash -v threadtime', { check: false });
-  for (const line of crash.split('\n')) if (line.includes(PACKAGE) || /FATAL EXCEPTION|AndroidRuntime|signal \d+ \(SIG/.test(line)) found.push(line.trim());
+  const crash = shell('logcat -d -b crash -v threadtime', { check: false }).split('\n');
+  crash.forEach((line, index) => {
+    if (/FATAL EXCEPTION/.test(line) && crash.slice(index + 1, index + 3).some((next) => next.includes(`Process: ${PACKAGE}`))) {
+      found.push(`${line.trim()} | ${crash.slice(index + 2, index + 4).join(' ').replace(/\s+/g, ' ').slice(0, 200)}`);
+    } else if (line.includes(`>>> ${PACKAGE} <<<`) || new RegExp(`Fatal signal .*\\(${PACKAGE.replace(/\./g, '\\.')}\\)`).test(line)) {
+      found.push(line.trim());
+    }
+  });
   for (const line of logcat('-b system,main -s ActivityManager:E').split('\n')) if (line.includes(`ANR in ${PACKAGE}`)) found.push(line.trim());
-  return found.filter(Boolean);
+  return found;
+}
+
+/** How many times the WebView renderer process crashed since the last logcatClear(). */
+function rendererCrashes() {
+  const crash = shell('logcat -d -b crash -v threadtime', { check: false });
+  return new Set(crash.split('\n').filter((line) => /DEBUG\s*:.*>>> .*sandboxed_process/.test(line)).map((line) => (line.match(/pid: (\d+)/) || [])[1])).size;
 }
 
 /* ---- WebView over the DevTools protocol ---- */
@@ -425,6 +439,7 @@ module.exports = {
   logcatClear,
   logcat,
   problems,
+  rendererCrashes,
   forwardDevtools,
   page,
   unforward,
