@@ -247,8 +247,77 @@
     return { live: dedupe(live), vod: dedupe(vod), series };
   }
 
+  // ---- Xtream series info -> episodes ----------------------------------------------------------------------------
+  const toArray = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
+  const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /**
+   * Episode list of an Xtream get_series_info answer. `episodes` may be an object keyed by season, an array of
+   * seasons or a flat array; titles lose the series-name / SxxEyy prefix, urls are built from the session.
+   * @param {object} data parsed get_series_info JSON
+   * @param {{id:string,seriesId:any,name:string,logo?:string}} series catalog series item
+   * @param {{base:string,user:string,pass:string}} xs
+   * @returns {{episodes:object[],plot:string}} episodes sorted by season/episode
+   */
+  function seriesEpisodes(data, series, xs) {
+    const eu = encodeURIComponent(xs.user), ep = encodeURIComponent(xs.pass);
+    const seasonNames = new Map();
+    toArray(data && data.seasons).forEach(sn => {
+      if (sn && sn.season_number != null && sn.name) seasonNames.set(String(sn.season_number), String(sn.name));
+    });
+    const namePrefix = new RegExp('^' + escapeRegExp(String(series.name == null ? '' : series.name)) + '[\\s._\\-|]*', 'i');
+    const episodes = [];
+    const push = (e, fallbackSeason, idx) => {
+      if (!e) return;
+      const epId = e.id ?? e.stream_id;
+      if (!epId) return;
+      const sNum = Number(e.season ?? fallbackSeason) || 1;
+      const eNum = Number(e.episode_num) || (idx + 1);
+      const ext = String(e.container_extension || 'mp4').replace(/^\./, '');
+      const altExt = ext === 'mp4' ? 'mkv' : 'mp4';
+      const rawTitle = String(e.title || '').trim();
+      const code = `S${String(sNum).padStart(2, '0')}E${String(eNum).padStart(2, '0')}`;
+      const cleanSub = rawTitle.replace(namePrefix, '').replace(/\bS\d{1,2}[\s._\-]*E\d{1,3}\b[\s._\-|:]*/i, '').trim();
+      const name = cleanSub ? `${code} · ${cleanSub}` : (rawTitle || `${code} · Episode ${eNum}`);
+      const sLabel = seasonNames.get(String(sNum)) || `Season ${sNum}`;
+      const dur = (e.info && e.info.duration) || '';
+      episodes.push({
+        id: `ep:${epId}`,
+        epId: String(epId),
+        seriesId: series.seriesId,
+        seriesKey: series.id,
+        kind: 'episode',
+        isVod: true,
+        seriesName: series.name,
+        seasonNum: sNum,
+        season: sLabel,
+        epNum: eNum,
+        name,
+        file: `${rawTitle} ${series.name}.${code}.${ext} ${epId}.${ext}`,
+        ext,
+        duration: dur,
+        logo: (e.info && e.info.movie_image) || (data && data.info && data.info.cover) || series.logo || '',
+        group: `${series.name} · ${sLabel}${dur ? ' · ' + dur : ''}`,
+        url: `${xs.base}/series/${eu}/${ep}/${epId}.${ext}`,
+        altUrl: `${xs.base}/series/${eu}/${ep}/${epId}.${altExt}`
+      });
+    };
+    const rawEps = data && data.episodes;
+    if (Array.isArray(rawEps)) {
+      rawEps.forEach((entry, i) => {
+        if (Array.isArray(entry)) entry.forEach((e, j) => push(e, i + 1, j));
+        else push(entry, (entry && entry.season) || 1, i);
+      });
+    } else if (rawEps && typeof rawEps === 'object') {
+      Object.entries(rawEps).sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([sKey, arr]) => {
+        toArray(arr).forEach((e, j) => push(e, sKey, j));
+      });
+    }
+    episodes.sort((a, b) => (a.seasonNum - b.seasonNum) || (a.epNum - b.epNum));
+    return { episodes, plot: (data && data.info && data.info.plot) || '' };
+  }
+
   return {
     hydrate, serialize, persistPayload, fastBootSnapshot, findPreferredVodGroup, buildGroupIndex, dedupe,
-    parseEpisodeName, classifyEntry, fromM3U, SERIES_PIN_RES, SERIES_PIN_EXCLUDE
+    parseEpisodeName, classifyEntry, fromM3U, seriesEpisodes, SERIES_PIN_RES, SERIES_PIN_EXCLUDE
   };
 });

@@ -265,6 +265,50 @@ test('fromM3U + hydrate + group index handle a 200k-entry playlist', () => {
   assert.ok(parseMs < 6000, `parsing and classifying 200k entries took ${parseMs.toFixed(0)} ms`);
 });
 
+// ---- seriesEpisodes (Xtream get_series_info) -------------------------------------------------------------------------------------
+const SHOW = { id: 'series:7', seriesId: 7, name: 'Dark (2017) [HD]', logo: 'poster.jpg' };
+const ep = (id, n, extra) => ({ id: String(id), episode_num: n, title: `Dark (2017) [HD] S01E0${n} Title ${n}`, container_extension: 'mkv', info: { duration: '45:10', movie_image: `e${n}.jpg` }, ...extra });
+const SERIES_PAYLOADS = {
+  'object keyed by season': {
+    seasons: [{ season_number: 1, name: 'Winter' }, { season_number: 2, name: '' }, null],
+    info: { plot: 'A small town...', cover: 'cover.jpg' },
+    episodes: { 2: [ep(21, 1, { season: 2 })], 1: [ep(11, 1), ep(12, 2)] }
+  },
+  'array of seasons': { episodes: [[ep(11, 1), ep(12, 2)], [ep(21, 1)]] },
+  'flat array with season fields': { episodes: [ep(12, 2, { season: 1 }), ep(21, 1, { season: 2 }), ep(11, 1, { season: 1 })] },
+  'empty array / no episodes': { episodes: [] },
+  'missing everything': {},
+  'junk entries and missing ids': { episodes: { 1: [null, { title: 'no id' }, { stream_id: 55, title: 'by stream id' }, ep(0, 3), { id: 9 }] } },
+  'numeric strings and odd values': { episodes: { 3: [{ id: 5, season: '4', episode_num: '7', title: '  ', container_extension: '.mp4' }, { id: 6 }] } },
+  'object instead of arrays': { episodes: { 1: { a: ep(11, 1), b: ep(12, 2) } } }
+};
+for (const [label, payload] of Object.entries(SERIES_PAYLOADS)) {
+  test(`seriesEpisodes equals the previous openSeries builder: ${label}`, () => {
+    assert.deepEqual(C.seriesEpisodes(payload, SHOW, SESSION), legacy.seriesEpisodes(payload, SHOW, SESSION));
+  });
+}
+test('seriesEpisodes: titles lose the series prefix and SxxEyy, urls come from the session', () => {
+  const out = C.seriesEpisodes(SERIES_PAYLOADS['object keyed by season'], SHOW, SESSION);
+  assert.deepEqual(out.episodes.map(e => e.name), ['S01E01 · Title 1', 'S01E02 · Title 2', 'S02E01 · Title 1']);
+  assert.deepEqual(out.episodes.map(e => e.season), ['Winter', 'Winter', 'Season 2']);
+  assert.equal(out.plot, 'A small town...');
+  assert.equal(out.episodes[0].url, `${SESSION.base}/series/demo_user/demo_pass/11.mkv`);
+  assert.equal(out.episodes[0].altUrl, `${SESSION.base}/series/demo_user/demo_pass/11.mp4`);
+  assert.equal(out.episodes[0].logo, 'e1.jpg');
+  assert.equal(out.episodes[0].seriesKey, 'series:7');
+  assert.equal(out.episodes[0].group, 'Dark (2017) [HD] · Winter · 45:10');
+  const bare = C.seriesEpisodes({ episodes: { 1: [{ id: 1 }] } }, SHOW, SESSION);
+  assert.equal(bare.episodes[0].name, 'S01E01 · Episode 1');
+  assert.equal(bare.episodes[0].logo, 'poster.jpg');
+  assert.equal(bare.plot, '');
+  assert.deepEqual(C.seriesEpisodes(null, SHOW, SESSION), { episodes: [], plot: '' });
+});
+test('seriesEpisodes copes with regex characters in the series name', () => {
+  const show = { id: 's', seriesId: 1, name: 'C++ (Part 1) [x]*?' };
+  const out = C.seriesEpisodes({ episodes: { 1: [{ id: 1, title: 'C++ (Part 1) [x]*? - Hello' }] } }, show, SESSION);
+  assert.equal(out.episodes[0].name, 'S01E01 · Hello');
+});
+
 test('hydrate + group index on a 58k-item Xtream catalog stay within budget', () => {
   const raw = fx.makeXtreamRaw({});
   const best = [1, 2, 3].map(() => {

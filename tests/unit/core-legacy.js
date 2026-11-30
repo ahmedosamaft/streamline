@@ -311,4 +311,64 @@ function filterAndRankItems(pool,qp,forSeriesCard=false){
   return scored.map(x=>x.it);
 }
 
-module.exports = { norm, urlBaseName, hydrateCatalog, serializeCatalogForDisk, parseM3UCatalog, findPreferredVodGroup, buildCatalogGroupIndex, parseQuery, filterAndRankItems, scoreItemMatch };
+function toArray(v){return Array.isArray(v)?v:(v&&typeof v==='object'?Object.values(v):[])}
+// openSeries(): the part that turns a get_series_info answer into episodes (sItem = catalog series, xtSession = Xtream session).
+function seriesEpisodes(data,sItem,xtSession){
+    const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
+    const seasonNames=new Map();
+    toArray(data?.seasons).forEach(sn=>{
+      if(sn?.season_number!=null&&sn?.name)seasonNames.set(String(sn.season_number),String(sn.name));
+    });
+    const rawEps=data?.episodes;
+    const epList=[];
+    const pushEp=(epObj,fallbackSeason,idx)=>{
+      if(!epObj)return;
+      const epId=epObj.id??epObj.stream_id;
+      if(!epId)return;
+      const sNum=Number(epObj.season??fallbackSeason)||1;
+      const eNum=Number(epObj.episode_num)||(idx+1);
+      const ext=String(epObj.container_extension||'mp4').replace(/^\./,'');
+      const altExt=ext==='mp4'?'mkv':'mp4';
+      const rawTitle=String(epObj.title||'').trim();
+      const code=`S${String(sNum).padStart(2,'0')}E${String(eNum).padStart(2,'0')}`;
+      const cleanSub=rawTitle.replace(new RegExp('^'+sItem.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'[\\s._\\-|]*','i'),'')
+        .replace(/\bS\d{1,2}[\s._\-]*E\d{1,3}\b[\s._\-|:]*/i,'').trim();
+      const dispName=cleanSub?`${code} · ${cleanSub}`:(rawTitle||`${code} · Episode ${eNum}`);
+      const sLabel=seasonNames.get(String(sNum))||`Season ${sNum}`;
+      const dur=epObj.info?.duration||'';
+      epList.push({
+        id:`ep:${epId}`,
+        epId:String(epId),
+        seriesId:sItem.seriesId,
+        seriesKey:sItem.id,
+        kind:'episode',
+        isVod:true,
+        seriesName:sItem.name,
+        seasonNum:sNum,
+        season:sLabel,
+        epNum:eNum,
+        name:dispName,
+        file:`${rawTitle} ${sItem.name}.${code}.${ext} ${epId}.${ext}`,
+        ext,
+        duration:dur,
+        logo:epObj.info?.movie_image||data?.info?.cover||sItem.logo||'',
+        group:`${sItem.name} · ${sLabel}${dur?' · '+dur:''}`,
+        url:`${xtSession.base}/series/${eu}/${ep}/${epId}.${ext}`,
+        altUrl:`${xtSession.base}/series/${eu}/${ep}/${epId}.${altExt}`
+      });
+    };
+    if(Array.isArray(rawEps)){
+      rawEps.forEach((entry,i)=>{
+        if(Array.isArray(entry))entry.forEach((e,j)=>pushEp(e,i+1,j));
+        else pushEp(entry,entry?.season||1,i);
+      });
+    }else if(rawEps&&typeof rawEps==='object'){
+      Object.entries(rawEps).sort((a,b)=>Number(a[0])-Number(b[0])).forEach(([sKey,arr])=>{
+        toArray(arr).forEach((e,j)=>pushEp(e,sKey,j));
+      });
+    }
+    epList.sort((a,b)=>(a.seasonNum-b.seasonNum)||(a.epNum-b.epNum));
+    return{episodes:epList,plot:data?.info?.plot||''};
+}
+
+module.exports = { norm, urlBaseName, hydrateCatalog, serializeCatalogForDisk, parseM3UCatalog, findPreferredVodGroup, buildCatalogGroupIndex, parseQuery, filterAndRankItems, scoreItemMatch, seriesEpisodes };
