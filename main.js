@@ -342,7 +342,7 @@ function recoverWindow(win, reason) {
 async function writeCatalogFile(file, out) {
   const handle = await fs.promises.open(file, 'w');
   try {
-    await handle.write(`{"version":${out.version},"savedAt":${JSON.stringify(out.savedAt)},"xtSession":${JSON.stringify(out.xtSession)}`);
+    await handle.write(`{"version":${out.version},"savedAt":${JSON.stringify(out.savedAt)},"source":${JSON.stringify(out.source)},"partial":${JSON.stringify(out.partial)},"xtSession":${JSON.stringify(out.xtSession)}`);
     for (const key of ['live', 'vod', 'series']) await handle.write(`,"${key}":${JSON.stringify(out[key])}`);
     await handle.write('}');
   } finally {
@@ -438,7 +438,10 @@ app.whenReady().then(() => {
       const tmp = file + '.tmp';
       const out = {
         version: 2,
-        savedAt: new Date().toISOString(),
+        savedAt: new Date(Number.isFinite(data?.savedAt) && data.savedAt > 0 ? data.savedAt : Date.now()).toISOString(),
+        // Where the catalog came from and which sections the last refresh could not deliver (js/core/refresh.js): the refresh decisions read them back.
+        source: data?.source === 'xtream' || data?.source === 'm3u' ? data.source : null,
+        partial: Array.isArray(data?.partial) ? data.partial.filter((s) => ['live', 'vod', 'series'].includes(s)) : [],
         live: Array.isArray(data?.live) ? data.live : [],
         vod: Array.isArray(data?.vod) ? data.vod : [],
         series: Array.isArray(data?.series) ? data.series : [],

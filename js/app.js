@@ -7,7 +7,9 @@ const Subtitles=Core.Subtitles; // subtitle parsing, cue lookup, language codes 
 const{LANGUAGES:SUB_LANGS,normLang:normLangCode,langName:langDisplayName,decodeText:decodeClientBuffer}=Subtitles; // decodeClientBuffer: bytes -> text for every response (BOM, UTF-16LE, UTF-8, else the code page of the language hint)
 const{store,kv:idbCache,onIssue:onDataIssue,report:reportData}=Core.Storage.create(window);
 let catalog={live:[],vod:[],series:[]},xtSession=null;
-let catalogSavedAt=0; // when the whole catalog was last refreshed; it stays old while a section is missing, so the next start asks the provider again
+// The saved catalog as the refresh decisions (js/core/refresh.js) see it: where it came from ('xtream' | 'm3u'), when something last
+// arrived, the sections it still lacks, and whether only a snapshot of it is saved. Set when a cache is loaded and when one is written.
+const savedCatalog={source:null,savedAt:0,partial:[],incomplete:false};
 let catalogGroupIndex=Core.Catalog.buildGroupIndex(catalog);
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
 const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the indexed search answers in a few ms
@@ -230,10 +232,10 @@ const parseM3UCatalog=Core.Catalog.fromM3U;
 const findPreferredVodGroup=Core.Catalog.findPreferredVodGroup;
 const buildCatalogGroupIndex=Core.Catalog.buildGroupIndex;
 
-/** meta: { partial: ['live'], savedAt } for a catalog that lacks sections - it keeps its old time and is asked for again on the next start (see Core.Catalog.persistPayload). */
+/** meta: { partial: ['live'], source } - the sections a refresh could not deliver (asked for again at a later start) and where the catalog came from (see Core.Catalog.persistPayload). */
 async function persistCatalog(cat,xs,meta){
   const payload=Core.Catalog.persistPayload(cat,xs,Date.now(),meta);
-  catalogSavedAt=payload.savedAt;
+  Object.assign(savedCatalog,{source:payload.source,savedAt:payload.savedAt,partial:payload.partial||[],incomplete:false});
   // Storage failures are logged by the storage layer itself (onDataIssue); the lines below add what they mean for the catalog.
   // 1. Save lightweight Fast-Boot snapshot to synchronous localStorage (instant 0ms startup render)
   try{store.set('fastBootV1',Core.Catalog.fastBootSnapshot(cat,xs))}
@@ -322,31 +324,49 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   render();
 }
 
-/** One line in the log and a short toast for what a refresh could not deliver (see applyLoaded). */
-function reportRefresh(plan,health){
+const refreshFailures=()=>store.get('refreshFailedAt',{},'object');
+/** Remembers which sections a refresh could not deliver and forgets the ones that arrived: a failed section is not asked for again for 10 minutes, across starts. */
+function noteRefresh(asked,failed){
+  const next=Core.Refresh.settleFailures(refreshFailures(),{requested:asked,failed,now:Date.now()});
+  if(Object.keys(next).length)store.set('refreshFailedAt',next);else store.remove('refreshFailedAt');
+}
+/**
+ * What a refresh could not deliver: one line in the log, the Events 'catalog:refresh-failed' for the UI and a short toast only for sections
+ * that are now empty (a saved list that stays on screen needs no announcement). The event, here and in reportRefreshKept / the first-load
+ * failure below, always carries { reason: string, sections: string[] (asked for, not delivered), kept: string[] (of those, the saved lists
+ * that stay on screen), source: 'xtream' | 'm3u' | null (of the saved catalog) }; Events replays the last one to late subscribers.
+ */
+function reportRefresh(merged,health){
   const L=Core.Catalog.sectionLabels;
   const degraded=Object.keys(health?.degraded||{});
   if(degraded.length)logApp('WARN',`The group names of ${L(degraded)} could not be read: new titles are listed under the default group`,degraded.map(s=>health.degraded[s]).join('; '));
-  if(!plan.missing.length)return;
-  const lost=plan.missing.filter(s=>!plan.kept.includes(s));
-  logApp('WARN',`Could not refresh ${L(plan.missing)}.${plan.kept.length?` The saved ${L(plan.kept)} stays as it was.`:''} The next start asks the provider again.`,plan.missing.map(s=>health.failed[s]).join('; '));
-  SafetyNet.toast(lost.length?`Could not load ${L(lost)}.`:`Could not refresh ${L(plan.missing)}: showing what was saved.`,{kind:'warn',ms:7000});
+  if(!merged.missing.length)return;
+  const lost=merged.missing.filter(s=>!merged.kept.includes(s));
+  const reason=merged.missing.map(s=>health?.failed?.[s]||'not delivered').join('; ');
+  logApp('WARN',`Could not refresh ${L(merged.missing)}.${merged.kept.length?` The saved ${L(merged.kept)} stays as it was.`:''} It is asked for again after ${Core.Refresh.describeWait(Core.Refresh.BACKOFF_MS)}.`,reason);
+  if(lost.length)SafetyNet.toast(`Could not load ${L(lost)}.`,{kind:'warn',ms:7000});
+  Events.emit('catalog:refresh-failed',{reason,sections:merged.missing,kept:merged.kept,source:savedCatalog.source});
 }
 /**
- * Puts a freshly loaded catalog on screen and into the caches. A section the provider did not deliver (health.failed: a list
- * that answered with an error, an HTML page or broken JSON) keeps what was saved for the same login instead of being emptied,
- * and the cache is marked incomplete with its OLD time, so the next start asks again; a healthy empty list is accepted.
+ * Puts a freshly loaded catalog on screen and into the caches. `asked` are the sections that were requested (a refresh of what is due
+ * asks for fewer than all three); the others keep what was saved. A section the provider did not deliver (health.failed: a list that
+ * answered with an error, an HTML page or broken JSON) keeps what was saved for the same login instead of being emptied; the cache
+ * says which sections it still lacks (`partial`) and the failure is remembered (noteRefresh). A healthy empty list is accepted.
  */
-async function applyLoaded(nextCat,nextXt,health,preserveState){
+async function applyLoaded(nextCat,nextXt,health,preserveState,asked=Core.Refresh.SECTIONS){
   const same=Core.Catalog.sameAccount(xtSession,nextXt);
-  const needsOld=Object.keys(health?.failed||{}).length>0||Object.keys(health?.degraded||{}).length>0;
+  const skipped=Core.Refresh.SECTIONS.filter(s=>!asked.includes(s));
+  const needsOld=skipped.length>0||Object.keys(health?.failed||{}).length>0||Object.keys(health?.degraded||{}).length>0;
   // Serialised, so the saved items get their stream urls rebuilt with the login of this load (the password may have changed).
   const prev=needsOld&&same?Core.Catalog.serialize(catalog,xtSession):null;
-  const plan=Core.Catalog.mergeSections(prev,nextCat,health?.failed,{sameAccount:same,degraded:health?.degraded});
-  setCatalog(plan.catalog,nextXt,preserveState);
-  await persistCatalog(catalog,nextXt,plan.missing.length?{partial:plan.missing,savedAt:same?catalogSavedAt:0}:null);
-  reportRefresh(plan,health||{});
-  return plan;
+  const merged=Core.Catalog.mergeSections(prev,nextCat,health?.failed,{sameAccount:same,degraded:health?.degraded,skipped});
+  // Still lacking afterwards: what failed now, and what was lacking before and was not asked for now.
+  const partial=Core.Refresh.SECTIONS.filter(s=>merged.missing.includes(s)||(skipped.includes(s)&&savedCatalog.partial.includes(s)));
+  setCatalog(merged.catalog,nextXt,preserveState);
+  await persistCatalog(catalog,nextXt,{partial,source:Core.Refresh.sourceOfLoad(nextXt)});
+  noteRefresh(asked,Object.keys(health?.failed||{}));
+  reportRefresh(merged,health);
+  return merged;
 }
 async function openSeries(sItem){
   activeSeries=sItem;
@@ -1429,7 +1449,15 @@ function answerOf(res){
   return{ok:true,value:parseJson(res.text),why:''};
 }
 
-async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},signal=null){
+/**
+ * Loads the catalog with an Xtream login. opts.sections: the lists to ask for (default all three); opts.m3uFallback (default true): when
+ * player_api gives nothing, try the /get.php playlist. A background refresh of a saved catalog passes the sections that are due and
+ * m3uFallback:false (see Core.Refresh.plan): it then throws, or returns what the provider did and did not deliver (health), and the
+ * caller keeps what it has. Returns { catalog, xtSession, health } (xtSession null for the M3U fallback).
+ */
+async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},signal=null,opts={}){
+  const o={sections:Core.Refresh.SECTIONS,m3uFallback:true,...opts};
+  const want=section=>o.sections.includes(section);
   const server=normalizeServerUrl(serverRaw);
   const user=userRaw.trim();
   const passTrimmed=passRaw.trim();
@@ -1451,7 +1479,7 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
     const res=await fetchWithFallback(authUrl,uas,signal);
     if(!res?.ok)return{ok:false,res};
     const data=parseJson(res.text);
-    if(data===null){logApp('WARN','player_api.php returned non-JSON body; will try M3U fallback');return{ok:false,res,nonJson:true}}
+    if(data===null){logApp('WARN',`player_api.php returned non-JSON body${o.m3uFallback?'; will try M3U fallback':''}`);return{ok:false,res,nonJson:true}}
     const ui=data?.user_info;
     if(ui&&String(ui.auth)==='0')return{ok:false,authFailed:true,res};
     if(ui){
@@ -1477,30 +1505,38 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
       return r;
     };
 
+    const NOT_ASKED={items:[],failed:'',degraded:'',skipped:0,skippedCats:0};
+    let vodSec=NOT_ASKED,liveSec=NOT_ASKED,seriesSec=NOT_ASKED;
+
     // 1. Fetch Movies FIRST so the default Movies screen (2026 Arabic | عربي) renders immediately!
-    onProgress('Loading movies…');
-    const [vCatRes,vStrRes]=await Promise.all([get('get_vod_categories'),get('get_vod_streams')]);
-    throwIfAborted(signal);
-    const vodSec=Core.Catalog.xtreamSection('vod',answerOf(vStrRes),answerOf(vCatRes));
-    const vod=vodSec.items;
-    if(vod.length&&!catalog.vod.length){
-      setCatalog({live:catalog.live,vod,series:catalog.series},sessionInfo,false);
-      // Movies only so far: if this load does not finish (closed, offline) the next start asks for the rest.
-      persistCatalog(catalog,sessionInfo,{partial:['live','series'],savedAt:catalogSavedAt}).catch(()=>{});
-      const firstCard=document.querySelector('#list .ch');
-      if(firstCard&&tvMode&&!getActiveModalDialog())setTvFocus(firstCard);
+    if(want('vod')){
+      onProgress('Loading movies…');
+      const [vCatRes,vStrRes]=await Promise.all([get('get_vod_categories'),get('get_vod_streams')]);
+      throwIfAborted(signal);
+      vodSec=Core.Catalog.xtreamSection('vod',answerOf(vStrRes),answerOf(vCatRes));
+      const vod=vodSec.items;
+      if(vod.length&&!catalog.vod.length){
+        setCatalog({live:catalog.live,vod,series:catalog.series},sessionInfo,false);
+        // Movies only so far: if this load does not finish (closed, offline) the next start asks for the rest.
+        persistCatalog(catalog,sessionInfo,{partial:['live','series'],source:'xtream'}).catch(()=>{});
+        const firstCard=document.querySelector('#list .ch');
+        if(firstCard&&tvMode&&!getActiveModalDialog())setTvFocus(firstCard);
+      }
     }
 
     // 2. Fetch Channels and Series next
-    onProgress('Loading channels…');
-    const [lCatRes,lStrRes]=await Promise.all([get('get_live_categories'),get('get_live_streams')]);
-    throwIfAborted(signal);
-    const liveSec=Core.Catalog.xtreamSection('live',answerOf(lStrRes),answerOf(lCatRes));
-
-    onProgress('Loading series…');
-    const [sCatRes,sListRes]=await Promise.all([get('get_series_categories'),get('get_series')]);
-    throwIfAborted(signal);
-    const seriesSec=Core.Catalog.xtreamSection('series',answerOf(sListRes),answerOf(sCatRes));
+    if(want('live')){
+      onProgress('Loading channels…');
+      const [lCatRes,lStrRes]=await Promise.all([get('get_live_categories'),get('get_live_streams')]);
+      throwIfAborted(signal);
+      liveSec=Core.Catalog.xtreamSection('live',answerOf(lStrRes),answerOf(lCatRes));
+    }
+    if(want('series')){
+      onProgress('Loading series…');
+      const [sCatRes,sListRes]=await Promise.all([get('get_series_categories'),get('get_series')]);
+      throwIfAborted(signal);
+      seriesSec=Core.Catalog.xtreamSection('series',answerOf(sListRes),answerOf(sCatRes));
+    }
 
     // What the provider did not deliver, for applyLoaded(): a failed list must not replace the saved one, a junk row is only counted.
     const health={failed:{},degraded:{}};
@@ -1509,7 +1545,7 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
       if(s.degraded)health.degraded[key]=Core.Catalog.describeFailure(key,s.degraded,true);
       if(s.skipped)logApp('WARN',`${Core.Catalog.describeFailure(key,`${s.skipped} unusable row${s.skipped===1?'':'s'} skipped`)}`);
     }
-    return{ok:true,catalog:{live:liveSec.items,vod,series:seriesSec.items},xtSession:sessionInfo,health};
+    return{ok:true,catalog:{live:liveSec.items,vod:vodSec.items,series:seriesSec.items},xtSession:sessionInfo,health};
   };
 
   let attempt=await tryApiAuth(passTrimmed);
@@ -1520,6 +1556,12 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
   if(attempt.authFailed)throw Error('Invalid username or password (server returned auth=0).');
   if(attempt.ok&&(attempt.catalog.live.length||attempt.catalog.vod.length||attempt.catalog.series.length)){
     return{catalog:attempt.catalog,xtSession:attempt.xtSession,health:attempt.health};
+  }
+  if(!o.m3uFallback){
+    // A catalog is saved: only the Xtream lists may refresh it (the /get.php playlist has other ids and is a huge download). Hand what the
+    // provider said to the caller, who keeps what it has; an answer that was no account data at all is an error with a short reason.
+    if(attempt.ok)return{catalog:attempt.catalog,xtSession:attempt.xtSession,health:attempt.health};
+    throw Error(attempt.nonJson?'The server answered with a web page instead of the account data.':attempt.res?(httpHint(attempt.res.status)||`The server answered HTTP ${attempt.res.status}.`):'The server did not answer.');
   }
 
   logApp('WARN','Falling back to /get.php M3U playlist endpoints');
@@ -3650,33 +3692,80 @@ async function bootStage(name,fn,cleanup){
 }
 const dropStored=key=>()=>{try{localStorage.removeItem(key)}catch{}};
 const looksLikeNetworkFailure=err=>!isAbort(err)&&(!navigator.onLine||/Failed to fetch|timed out|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONN|socket hang up|ERR_(?:NAME|CONNECTION|INTERNET)|HTTP 5\d\d|returned 5\d\d/i.test(String(err?.message||err)));
-let refreshRetry=null; // set when the startup refresh failed for lack of a connection; "net:online" runs it again
+let refreshRetry=null; // set when a background refresh failed for lack of a connection; "net:online" asks again
 Events.on('net:online',()=>{if(refreshRetry){const retry=refreshRetry;refreshRetry=null;retry()}});
 
-/** Re-downloads the catalog with the saved login. A manual load (or a newer refresh) cancels it, and a cancelled one never touches the screen. */
-async function refreshCatalogInBackground(loadedFromCache){
+/** A background refresh that left the saved list as it was: one WARN, the failure remembered (not while offline: that is no fault of the provider), and the event for the UI (every asked section is kept). */
+function reportRefreshKept(reason,asked){
+  logApp('WARN','Could not refresh, showing saved list',reason);
+  if(navigator.onLine)noteRefresh(asked,asked);
+  Events.emit('catalog:refresh-failed',{reason,sections:asked,kept:asked,source:savedCatalog.source});
+}
+
+/**
+ * Re-downloads what plan says is due (Core.Refresh.plan) with the saved login. A manual load (or a newer refresh) cancels it, and a
+ * cancelled one never touches the screen. With a saved catalog a refresh can only improve it: no /get.php, nothing of another source or
+ * login, and one that delivers nothing leaves the list as it is (reportRefreshKept). The first load, with nothing saved, may fall back to /get.php.
+ */
+async function refreshCatalogInBackground(plan,trigger='start'){
   const scope=beginLoad(),{signal}=scope;
+  const asked=plan.sections;
+  const keeping=Boolean(savedCatalog.source); // a saved list stays on screen whatever happens here
   try{
     const uas=getUaCandidates($('#ua').value);
     const res=await loadViaXtream($('#xs').value,$('#xu').value,$('#xp').value,uas,txt=>{
-      if(!loadedFromCache)showAppLoader(txt);
-    },signal);
+      if(!keeping)showAppLoader(txt);
+    },signal,{sections:asked,m3uFallback:plan.m3uFallback});
     throwIfAborted(signal);
-    if(res?.catalog)await applyLoaded(res.catalog,res.xtSession,res.health,loadedFromCache);
+    if(!res?.catalog)return;
+    if(keeping){
+      const all=Core.Refresh.SECTIONS.length,failed=Object.keys(res.health?.failed||{});
+      const verdict=Core.Refresh.mayReplace(trigger,{source:savedCatalog.source,user:xtSession?.user},{source:Core.Refresh.sourceOfLoad(res.xtSession),user:res.xtSession?.user},
+        {partialOnly:asked.length<all,mergeable:Core.Catalog.sameAccount(xtSession,res.xtSession)});
+      if(!verdict.ok)return reportRefreshKept(`The saved list comes from another ${verdict.why==='source'?'source':'login'}.`,asked);
+      if(failed.length===asked.length||(asked.length===all&&asked.every(s=>!res.catalog[s].length))){
+        return reportRefreshKept(failed.map(s=>res.health.failed[s]).join('; ')||'The provider returned no titles.',asked);
+      }
+    }
+    await applyLoaded(res.catalog,res.xtSession,res.health,keeping,asked);
   }catch(err){
     if(isAbort(err))return;
     const reason=describeNetworkError(err);
-    logApp('WARN','Background catalog refresh failed',reason);
-    if(looksLikeNetworkFailure(err))refreshRetry=()=>refreshCatalogInBackground(true);
-    if(!loadedFromCache)SafetyNet.toast(`Could not load your playlist: ${reason.split('\n')[0]}`,{kind:'warn',ms:7000});
+    if(keeping)reportRefreshKept(reason,asked);
+    else{
+      logApp('WARN','Background catalog refresh failed',reason);
+      SafetyNet.toast(`Could not load your playlist: ${reason.split('\n')[0]}`,{kind:'warn',ms:7000});
+      Events.emit('catalog:refresh-failed',{reason,sections:asked,kept:[],source:null});
+    }
+    if(looksLikeNetworkFailure(err))refreshRetry=()=>refreshIfDue('online');
   }finally{
     if(loadScope===scope){loadScope=null;hideAppLoader()}
   }
 }
 
+/**
+ * Asks Core.Refresh.plan what a background refresh may do now - what is saved and where it came from, how old it is, which sections
+ * failed lately - and runs it. Resolves true when a refresh ran.
+ */
+async function refreshIfDue(trigger){
+  const saved=savedCatalog.source?{...savedCatalog}:null;
+  const hasLogin=Boolean($('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value);
+  const plan=Core.Refresh.plan({trigger,cache:saved,failedAt:refreshFailures(),now:Date.now(),hasLogin});
+  if(!plan.run){
+    if(plan.why==='source')logApp('INFO','The saved list comes from an M3U playlist, so it is not refreshed in the background: load it again to refresh it');
+    else if(plan.why==='backoff')logApp('INFO',`Not asking the provider again yet: ${Core.Catalog.sectionLabels(plan.cooling)} failed a moment ago (next try in ${Core.Refresh.describeWait(plan.waitMs)})`);
+    return false;
+  }
+  tab='xt';
+  if(saved&&saved.partial.length)logApp('INFO',`The saved catalog lacks ${Core.Catalog.sectionLabels(saved.partial)} from the last refresh: asking the provider again`);
+  if(!saved)showAppLoader('Loading 2026 Arabic | عربي Movies & Catalog…');
+  await refreshCatalogInBackground(plan,trigger);
+  return true;
+}
+
 (async()=>{
   let loadedFromCache=false;
-  let cacheSavedAt=0;
+  let cacheSource=null,cacheSavedAt=0;
   let cachePartial=[]; // sections the saved catalog says the last refresh could not deliver (see applyLoaded)
   // 1. Instant 0ms synchronous Fast-Boot render from localStorage if available
   await bootStage('fast-boot',()=>{
@@ -3684,6 +3773,7 @@ async function refreshCatalogInBackground(loadedFromCache){
     if(fastBoot&&fastBoot.vod?.length){
       sec=historyList.length?'history':'vod';
       setCatalog(fastBoot,fastBoot.xtSession||null,false);
+      cacheSource=Core.Refresh.sourceOf(fastBoot);
       loadedFromCache=true;
     }
   },dropStored('fastBootV1'));
@@ -3697,7 +3787,7 @@ async function refreshCatalogInBackground(loadedFromCache){
     if(idbCat&&(idbCat.live?.length||idbCat.vod?.length||idbCat.series?.length)){
       cacheSavedAt=Number(idbCat.savedAt)||0;
       cachePartial=Core.Catalog.partialOf(idbCat);
-      catalogSavedAt=cacheSavedAt;
+      cacheSource=Core.Refresh.sourceOf(idbCat);
       setCatalog(idbCat,idbCat.xtSession||null,loadedFromCache);
       loadedFromCache=true;
     }else if(api){
@@ -3705,9 +3795,9 @@ async function refreshCatalogInBackground(loadedFromCache){
       if(diskCat&&(diskCat.live?.length||diskCat.vod?.length||diskCat.series?.length)){
         cacheSavedAt=diskCat.savedAt?new Date(diskCat.savedAt).getTime():0;
         cachePartial=Core.Catalog.partialOf(diskCat);
-        catalogSavedAt=cacheSavedAt;
+        cacheSource=Core.Refresh.sourceOf(diskCat);
         setCatalog(diskCat,diskCat.xtSession||null,loadedFromCache);
-        await idbCache.set('catalogV3',{...diskCat,savedAt:cachePartial.length?cacheSavedAt:(cacheSavedAt||Date.now())});
+        await idbCache.set('catalogV3',{...diskCat,savedAt:cacheSavedAt||Date.now()});
         loadedFromCache=true;
       }
     }
@@ -3722,17 +3812,18 @@ async function refreshCatalogInBackground(loadedFromCache){
       const v2=store.get('cacheV2',null,'object');
       if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
         sec=historyList.length?'history':'vod';
+        cacheSavedAt=Number(v2.savedAt)||0;
         cachePartial=Core.Catalog.partialOf(v2);
-        catalogSavedAt=cachePartial.length?(Number(v2.savedAt)||0):0;
+        cacheSource=Core.Refresh.sourceOf(v2);
         setCatalog(v2,v2.xtSession||null,false);
-        await idbCache.set('catalogV3',{...v2,savedAt:cachePartial.length?catalogSavedAt:Date.now()});
+        await idbCache.set('catalogV3',{...v2,savedAt:cacheSavedAt||Date.now()});
         loadedFromCache=true;
       }else{
         const legacy=store.get('cache',[],'array');
         if(legacy.length){
           const migratedM3u=legacy.map(c=>`#EXTINF:-1 tvg-logo="${c.logo||''}" group-title="${c.group||'Other'}",${c.name}\n${c.url}`).join('\n');
           setCatalog(parseM3UCatalog(migratedM3u),null,false);
-          loadedFromCache=true;
+          loadedFromCache=true; // from before catalogs were saved with their source: shown until the provider's own lists replace it
         }else{
           render();
         }
@@ -3742,17 +3833,12 @@ async function refreshCatalogInBackground(loadedFromCache){
   applyTvModeState(tvMode);
 
   // 3. If no cache exists yet, show loading screen until fetched; if cache is stale (> 4h), refresh in background while keeping cached UI live!
-  // A cache the last refresh could not complete (a list failed) keeps its old time and says what it lacks: ask again right away.
-  const needsFullFetch=!loadedFromCache||(!hadIdbCatalog&&!api);
-  const isStale=cacheSavedAt>0&&(Date.now()-cacheSavedAt)>4*3600*1000;
-  const needsRetry=cachePartial.length>0;
-  if((needsFullFetch||isStale||needsRetry)&&$('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value){
-    tab='xt';
-    if(needsRetry)logApp('INFO',`The saved catalog lacks ${Core.Catalog.sectionLabels(cachePartial)} from the last refresh: asking the provider again`);
-    if(!loadedFromCache){
-      showAppLoader('Loading 2026 Arabic | عربي Movies & Catalog…');
-    }
-    await refreshCatalogInBackground(loadedFromCache);
+  // What is asked of the provider, and what may replace the saved list, is decided by Core.Refresh.plan (see refreshIfDue): a saved catalog
+  // is only ever refreshed from its own source, a section that failed lately is left alone for a while, a snapshot or a partial cache is completed.
+  Object.assign(savedCatalog,loadedFromCache
+    ?{source:cacheSource,savedAt:cacheSavedAt,partial:cachePartial,incomplete:!hadIdbCatalog&&!api}
+    :{source:null,savedAt:0,partial:[],incomplete:false});
+  if(await refreshIfDue('start')){
     const firstFilm=document.querySelector('#list .ch');
     if(firstFilm&&tvMode&&!tvFocusedEl)setTvFocus(firstFilm);
   }else{

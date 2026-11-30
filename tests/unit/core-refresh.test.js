@@ -146,21 +146,34 @@ test('degraded categories: the new items arrive, old group names are kept by id,
   assert.equal(next.live[0].group, 'Live TV', 'the input is left alone');
 });
 
-test('property: a section ends up empty only when the provider said so, or when it failed and nothing was saved', () => {
+test('a section that was not asked for keeps the saved list and is not reported (a refresh of only what is due)', () => {
+  const r = C.mergeSections(PREV, { live: FRESH.live, vod: [], series: [] }, {}, { skipped: ['vod', 'series'] });
+  assert.equal(r.catalog.live, FRESH.live, 'the asked-for section takes the new list');
+  assert.equal(r.catalog.vod, PREV.vod);
+  assert.equal(r.catalog.series, PREV.series);
+  assert.deepEqual([r.kept, r.missing], [[], []]);
+  const failed = C.mergeSections(PREV, { live: [], vod: [], series: [] }, { live: 'HTTP 503' }, { skipped: ['vod', 'series'] });
+  assert.deepEqual([failed.catalog.live, failed.kept, failed.missing], [PREV.live, ['live'], ['live']], 'the asked-for section that fails keeps its list');
+  const other = C.mergeSections(PREV, { live: FRESH.live, vod: [], series: [] }, {}, { skipped: ['vod'], sameAccount: false });
+  assert.deepEqual([other.catalog.vod, other.missing], [[], ['vod']], 'another login: the saved list cannot be kept, and the cache says it lacks it');
+});
+
+test('property: a section is empty only when the provider said so, or when it failed (or was not asked for) and nothing could be kept', () => {
   const r = fx.rng(77);
   for (let n = 0; n < 500; n++) {
     const mk = () => Array.from({ length: Math.floor(r() * 3) }, (_, i) => item(`x${i}`, 'g'));
     const prev = { live: mk(), vod: mk(), series: mk() }, next = { live: mk(), vod: mk(), series: mk() };
-    const failed = {};
-    for (const s of C.SECTIONS) if (r() < 0.4) failed[s] = 'HTTP 5xx';
+    const failed = {}, skipped = [];
+    for (const s of C.SECTIONS) { if (r() < 0.3) skipped.push(s); else if (r() < 0.4) failed[s] = 'HTTP 5xx'; }
     const same = r() < 0.7;
-    const out = C.mergeSections(prev, next, failed, { sameAccount: same });
+    const out = C.mergeSections(prev, next, failed, { sameAccount: same, skipped });
     for (const s of C.SECTIONS) {
+      if (skipped.includes(s)) { assert.equal(out.catalog[s], same ? prev[s] : out.catalog[s]); continue; }
       if (out.catalog[s].length === 0) assert.ok(failed[s] ? !(same && prev[s].length) : next[s].length === 0, `${s}: empty although saved content could be kept`);
       if (failed[s] && same && prev[s].length) assert.equal(out.catalog[s], prev[s]);
       if (!failed[s]) assert.equal(out.catalog[s], next[s]);
     }
-    assert.deepEqual(out.missing, C.SECTIONS.filter(s => failed[s]));
+    assert.deepEqual(out.missing, C.SECTIONS.filter(s => failed[s] || (!same && skipped.includes(s))));
     assert.ok(out.kept.every(s => out.missing.includes(s)));
   }
 });
@@ -200,19 +213,29 @@ test('sameAccount compares server and user, not the password or the spelling of 
 });
 
 // ---- the cache payload ----------------------------------------------------------------------------------------------------------
-test('persistPayload: a complete catalog is stamped now; an incomplete one keeps the old time and names what is missing', () => {
+test('persistPayload: stamped now, with its source; a catalog that lacks sections names them', () => {
   const cat = { live: [], vod: [item('v1', 'g')], series: [] };
-  assert.deepEqual(Object.keys(C.persistPayload(cat, null, 1234)).sort(), ['live', 'savedAt', 'series', 'vod', 'xtSession']);
+  const xs = { base: 'http://p:80', user: 'u', pass: 'x' };
+  assert.deepEqual(Object.keys(C.persistPayload(cat, null, 1234)).sort(), ['live', 'savedAt', 'series', 'source', 'vod', 'xtSession']);
   assert.equal(C.persistPayload(cat, null, 1234).savedAt, 1234);
-  assert.equal(C.persistPayload(cat, null, 1234, { partial: [], savedAt: 5 }).savedAt, 1234, 'an empty partial list is a complete catalog');
-  const partial = C.persistPayload(cat, null, 1234, { partial: ['live', 'bogus'], savedAt: 99 });
-  assert.deepEqual([partial.savedAt, partial.partial], [99, ['live']]);
-  assert.equal(C.persistPayload(cat, null, 1234, { partial: ['live'] }).savedAt, 0, 'no earlier cache: unknown age, never "now"');
+  assert.equal(C.persistPayload(cat, null, 1234).source, 'm3u', 'no session: the playlist is an M3U one');
+  assert.equal(C.persistPayload(cat, xs, 1234).source, 'xtream', 'a session: the lists came from player_api');
+  assert.equal(C.persistPayload(cat, xs, 1234, { source: 'm3u' }).source, 'm3u', 'an explicit source wins');
+  assert.equal(C.persistPayload(cat, xs, 1234, { source: 'weird' }).source, 'xtream', 'an unknown one is ignored');
+  assert.ok(!('partial' in C.persistPayload(cat, null, 1234, { partial: [] })), 'an empty partial list is a complete catalog');
+  const partial = C.persistPayload(cat, null, 1234, { partial: ['live', 'bogus'] });
+  assert.deepEqual([partial.savedAt, partial.partial], [1234, ['live']], 'what did arrive is fresh; only the missing sections are asked for again');
   assert.deepEqual(C.partialOf(partial), ['live']);
   for (const bad of [null, undefined, {}, { partial: 'live' }, { partial: [1, null] }, 5]) assert.deepEqual(C.partialOf(bad), []);
   assert.deepEqual(C.partialOf({ partial: ['series', 'x', 'vod'] }), ['series', 'vod']);
   const back = C.hydrate(partial, null);
-  assert.ok(!('partial' in back), 'hydrate ignores the marker');
+  assert.ok(!('partial' in back) && !('source' in back), 'hydrate ignores the markers');
+});
+
+test('fastBootSnapshot says where the catalog came from', () => {
+  const xs = { base: 'http://p:80', user: 'u', pass: 'x' };
+  assert.equal(C.fastBootSnapshot({ live: [], vod: [item('v1', 'g')], series: [] }, xs).source, 'xtream');
+  assert.equal(C.fastBootSnapshot({ live: [], vod: [item('v1', 'g')], series: [] }, null).source, 'm3u');
 });
 
 test('labels and failure texts for the log', () => {

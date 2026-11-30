@@ -135,14 +135,17 @@
   // The three catalog sections, in the order a refresh reports them.
   const SECTIONS = ['live', 'vod', 'series'];
   /**
-   * What the full disk caches (IndexedDB / Electron / localStorage fallback) receive. A catalog that is missing sections
-   * (meta.partial, e.g. ['live'], from mergeSections) is stamped with the OLD time (meta.savedAt, 0 when there was none),
-   * never `now`: it must not count as fresh, so the next start asks the provider again for what is missing.
+   * What the full disk caches (IndexedDB / Electron / localStorage fallback) receive: the catalog, when it was saved, and where it
+   * came from (meta.source, else the session decides: only player_api lists have one; see js/core/refresh.js). meta.partial names the
+   * sections the refresh could not deliver (kept from an older refresh, or empty because nothing was saved): the catalog is still
+   * stamped `now` for what did arrive, and the next start asks again for the sections listed, and only for those.
    */
   function persistPayload(cat, xs, now = Date.now(), meta) {
-    const partial = meta && Array.isArray(meta.partial) ? meta.partial.filter(s => SECTIONS.includes(s)) : [];
-    if (!partial.length) return { ...serialize(cat, xs), savedAt: now };
-    return { ...serialize(cat, xs), savedAt: Number(meta.savedAt) || 0, partial };
+    const m = meta || {};
+    const partial = Array.isArray(m.partial) ? m.partial.filter(s => SECTIONS.includes(s)) : [];
+    const out = { ...serialize(cat, xs), savedAt: now, source: m.source === 'xtream' || m.source === 'm3u' ? m.source : (xs ? 'xtream' : 'm3u') };
+    if (partial.length) out.partial = partial;
+    return out;
   }
   /** The sections a cached payload says it is missing (see persistPayload); [] for anything else. */
   function partialOf(payload) {
@@ -168,7 +171,7 @@
       const m = cat.vod[i];
       if (m.group === pref || IMDB_GROUP.test(m.group || '')) fast.push(m);
     }
-    return serialize({ live: [], vod: fast.length ? fast : cat.vod.slice(0, 160), series: [] }, xs);
+    return { ...serialize({ live: [], vod: fast.length ? fast : cat.vod.slice(0, 160), series: [] }, xs), source: xs ? 'xtream' : 'm3u' };
   }
 
   // ---- Group index (counts per group, computed once per catalog) -------------------------------------------------
@@ -411,22 +414,27 @@
    * What a refresh may replace. A section whose list the provider did not deliver (failed: { live: 'HTTP 503' }) keeps what
    * the catalog had - for the same account only - and is reported in `missing` so the caller marks the cache incomplete;
    * a healthy empty answer is accepted as it is. A section whose categories could not be read (degraded) takes the new
-   * items and keeps the old group names by id.
+   * items and keeps the old group names by id. A section that was not asked for at all (opts.skipped: a refresh of only the
+   * sections that are due) keeps what the catalog had, and is not reported.
    * @param {{live?:object[],vod?:object[],series?:object[]}|null} prev what the app has now (serialised: urls are rebuilt with the new login)
-   * @param {{live?:object[],vod?:object[],series?:object[]}} next what the provider delivered (a failed section arrives empty)
+   * @param {{live?:object[],vod?:object[],series?:object[]}} next what the provider delivered (a failed or skipped section arrives empty)
    * @param {Record<string,string>} [failed]
-   * @param {{sameAccount?:boolean,degraded?:Record<string,string>}} [opts]
+   * @param {{sameAccount?:boolean,degraded?:Record<string,string>,skipped?:string[]}} [opts]
    * @returns {{catalog:{live:object[],vod:object[],series:object[]},kept:string[],missing:string[]}}
-   *   kept: sections taken from prev; missing: every failed section (kept, or left empty because nothing was saved)
+   *   kept: failed sections taken from prev; missing: every failed section (kept, or left empty because nothing was saved)
    */
   function mergeSections(prev, next, failed, opts) {
     const o = opts || {}, same = o.sameAccount !== false;
+    const skipped = Array.isArray(o.skipped) ? o.skipped : [];
     const has = (m, k) => Boolean(m) && Object.prototype.hasOwnProperty.call(m, k) && Boolean(m[k]);
     const catalog = {}, kept = [], missing = [];
     for (const s of SECTIONS) {
       const fresh = (next && Array.isArray(next[s])) ? next[s] : [];
       const old = prev && Array.isArray(prev[s]) ? prev[s] : [];
-      if (has(failed, s)) {
+      if (skipped.includes(s)) {
+        // Another account's saved list is of no use here: the section is simply not there (and says so).
+        if (same) catalog[s] = old; else { catalog[s] = []; missing.push(s); }
+      } else if (has(failed, s)) {
         missing.push(s);
         if (same && old.length) { catalog[s] = old; kept.push(s); } else catalog[s] = fresh;
       } else catalog[s] = same && has(o.degraded, s) ? inheritGroups(fresh, old, XTREAM[s].fallbackGroup) : fresh;

@@ -23,6 +23,18 @@ describe('core data layer', () => {
     if (stack) await stack.stop();
   });
 
+  /** Polls the page until `fn` (it may be async) answers something truthy. Playwright's waitForFunction does not poll an async predicate: it returns after the first answer. */
+  async function until(app, fn, arg, { timeout = 30000 } = {}) {
+    const start = Date.now();
+    for (;;) {
+      const value = await app.evaluate(fn, arg);
+      if (value) return value;
+      if (Date.now() - start > timeout) throw new Error(`Timed out after ${timeout} ms waiting for: ${String(fn).slice(0, 200)}`);
+      await h.sleep(100);
+    }
+  }
+  const fullCatalogSaved = (app) => until(app, async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.live.length && c.vod.length && c.series.length && !c.partial); });
+
   /**
    * Runs inside the page. Seeds favourites (by id and, like old saves, by url), resume positions and last-watched series, then
    * renders every section x category x query and compares what render() produced with the old scan-based logic re-implemented
@@ -466,17 +478,36 @@ describe('core data layer', () => {
       const logs = (app) => app.evaluate(() => uiLogs.map((l) => ({ level: l.level, message: l.message, details: l.details || '' })));
       const saved = (app) => app.evaluate(async () => {
         const c = await idbCache.get('catalogV3');
-        return c ? { live: c.live.length, vod: c.vod.length, series: c.series.length, savedAt: c.savedAt, partial: c.partial || null, liveGroups: c.live.slice(0, 15).map((x) => x.group) } : null;
+        return c ? { live: c.live.length, vod: c.vod.length, series: c.series.length, savedAt: c.savedAt, partial: c.partial || null, source: c.source, liveGroups: c.live.slice(0, 15).map((x) => x.group) } : null;
       });
+      const failures = (app) => app.evaluate(() => JSON.parse(localStorage.getItem('refreshFailedAt') || '{}'));
+      const lastEvent = (app) => app.evaluate(() => new Promise((resolve) => { Events.on('catalog:refresh-failed', resolve, { replay: true }); setTimeout(() => resolve(null), 3000); }));
       const fastBootVod = (app) => app.evaluate(() => { const f = JSON.parse(localStorage.getItem('fastBootV1') || 'null'); return f && f.vod ? f.vod.length : 0; });
       const HOURS = 3600 * 1000;
+      const waitLog = (app, re) => app.waitFor((src) => uiLogs.some((l) => new RegExp(src).test(l.message)), re.source, { timeout: 30000 });
+      const ageCache = (app, hours) => app.evaluate(async (ms) => {
+        const c = await idbCache.get('catalogV3');
+        c.savedAt = Date.now() - ms;
+        await idbCache.set('catalogV3', c);
+      }, hours * HOURS);
+      // Moves every remembered failure into the past, as if the viewer came back later.
+      const ageFailures = (app, ms) => app.evaluate((age) => {
+        const record = JSON.parse(localStorage.getItem('refreshFailedAt') || '{}');
+        for (const key of Object.keys(record)) record[key] -= age;
+        localStorage.setItem('refreshFailedAt', JSON.stringify(record));
+      }, ms);
+      // Everything that identifies the saved catalog: where it came from, its age, what is missing and every item id.
+      const fingerprint = (app) => app.evaluate(async () => {
+        const c = await idbCache.get('catalogV3');
+        return c && { source: c.source, savedAt: c.savedAt, partial: c.partial || null, base: c.xtSession && c.xtSession.base, ids: ['live', 'vod', 'series'].map((s) => c[s].map((x) => x.id).join(',')) };
+      });
 
       /**
        * A cache that is 5 h old and shorter than the provider's lists (so a refresh that works shows), then a reload with the given
        * faults on the provider. Resolves when the other lists have arrived and been saved.
        */
       async function refreshWith(app, rules) {
-        await app.waitPersisted();
+        await fullCatalogSaved(app);
         const cached = await app.evaluate(async () => {
           const c = await idbCache.get('catalogV3');
           c.savedAt = Date.now() - 5 * 3600 * 1000;
@@ -487,7 +518,7 @@ describe('core data layer', () => {
         stack.setFaults(rules);
         await app.reload();
         await app.page.waitForFunction((n) => catalog.vod.length === n, stack.counts.vod, { timeout: 30000 });
-        await app.page.waitForFunction(async (n) => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.vod.length === n); }, stack.counts.vod, { timeout: 30000 });
+        await until(app, async (n) => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.vod.length === n); }, stack.counts.vod);
         return cached;
       }
 
@@ -510,7 +541,9 @@ describe('core data layer', () => {
             const s = await saved(app);
             assert.deepEqual([s.live, s.vod, s.series], [cached.live.length, stack.counts.vod, stack.counts.series], 'the cache has the saved channels, not an empty list');
             assert.deepEqual(s.partial, ['live'], 'and says what it lacks');
-            assert.equal(s.savedAt, cached.savedAt, 'it keeps the old time, so it does not count as fresh');
+            assert.equal(s.source, 'xtream');
+            assert.ok(Date.now() - s.savedAt < 60 * 1000, 'what did arrive is stamped now: only the missing section is asked for again');
+            assert.deepEqual(Object.keys(await failures(app)), ['live'], 'the failure is remembered for that section only');
             assert.ok(await fastBootVod(app) > 0, 'the fast-start snapshot still has movies');
 
             const warn = (await logs(app)).find((l) => l.level === 'WARN' && /Could not refresh Live TV/.test(l.message));
@@ -518,6 +551,9 @@ describe('core data layer', () => {
             assert.match(warn.message, /saved Live TV stays as it was/);
             assert.match(warn.details, /get_live_streams: /);
             assert.equal((await logs(app)).filter((l) => /Could not refresh/.test(l.message)).length, 1, 'only one line');
+            const event = await lastEvent(app);
+            assert.deepEqual([event.sections, event.kept, event.source], [['live'], ['live'], 'xtream'], 'the UI can hear about it');
+            assert.equal(await app.evaluate(() => document.querySelectorAll('.sl-toast').length), 0, 'a saved list that stays on screen needs no announcement');
             app.assertNoErrors();
           } finally {
             stack.resetFaults();
@@ -526,19 +562,30 @@ describe('core data layer', () => {
         });
       }
 
-      test(`[${profile}] the next start asks again for what failed, and the cache is complete and fresh afterwards`, async () => {
+      test(`[${profile}] a failed list is left alone for 10 minutes across starts; then only that list is asked for again and the cache is complete and fresh`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
           const cached = await refreshWith(app, [{ target: 'get_live_streams', kind: 'status', status: 503 }]);
           assert.deepEqual((await saved(app)).partial, ['live']);
           stack.resetFaults();
+
+          await stack.resetStats();
+          await app.reload();
+          await waitLog(app, /Not asking the provider again yet: Live TV failed a moment ago/);
+          assert.equal(R.apiCalls(stack).total, 0, 'a start soon after the failure leaves the provider alone');
+          assert.deepEqual(await app.evaluate(() => catalog.live.map((x) => x.id)), cached.live, 'the saved channels are listed meanwhile');
+          assert.deepEqual((await saved(app)).partial, ['live']);
+
+          await ageFailures(app, 11 * 60 * 1000);
           await stack.resetStats();
           await app.reload();
           await app.page.waitForFunction((n) => catalog.live.length === n, stack.counts.live, { timeout: 30000 });
-          await app.page.waitForFunction(async (n) => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.live.length === n && !c.partial); }, stack.counts.live, { timeout: 30000 });
+          await fullCatalogSaved(app);
+          assert.deepEqual(Object.keys(R.apiCalls(stack).byAction).sort(), ['auth', 'get_live_categories', 'get_live_streams'], 'only what is missing is asked for: not the movies, not the series');
           const s = await saved(app);
           assert.deepEqual([s.live, s.vod, s.series, s.partial], [stack.counts.live, stack.counts.vod, stack.counts.series, null]);
           assert.ok(Date.now() - s.savedAt < 60 * 1000, `the complete catalog is stamped now (${Math.round((Date.now() - s.savedAt) / HOURS)} h old)`);
+          assert.deepEqual(await failures(app), {}, 'the failure is forgotten once the list arrived');
           assert.ok((await logs(app)).some((l) => /lacks Live TV from the last refresh/.test(l.message)), 'the start-up said why it refreshed');
           assert.ok(cached.live.length < stack.counts.live);
         } finally {
@@ -584,7 +631,7 @@ describe('core data layer', () => {
       test(`[${profile}] a manual sync while the channel list fails keeps the channels too, and the next sync completes the cache`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           const before = await app.evaluate(() => catalog.live.map((x) => x.id));
           stack.setFaults([{ target: 'get_live_streams', kind: 'status', status: 500 }]);
           await app.evaluate(async () => { tab = 'xt'; await loadPlaylist(); });
@@ -594,7 +641,7 @@ describe('core data layer', () => {
           assert.ok(await app.evaluate(() => document.querySelector('#dlg').open === false), 'the dialog closed as usual');
           stack.resetFaults();
           await app.evaluate(async () => { tab = 'xt'; await loadPlaylist(); });
-          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && !c.partial); }, null, { timeout: 15000 });
+          await fullCatalogSaved(app);
           assert.ok(Date.now() - (await saved(app)).savedAt < 60 * 1000);
         } finally {
           stack.resetFaults();
@@ -620,20 +667,248 @@ describe('core data layer', () => {
         }
       });
 
-      test(`[${profile}] first run without a cache: a failed list stays empty but is not remembered as fresh, and the next start fetches it`, async () => {
+      test(`[${profile}] first run without a cache: a failed list stays empty but is not remembered as fresh, and it is asked for again after the back-off`, async () => {
         stack.setFaults([{ target: 'get_live_streams', kind: 'status', status: 500 }]);
         const app = await h.openApp({ profile, stack, browser, ready: 'none' });
         try {
           const view = await R.finished(app);
           assert.ok(R.count(view, 'vod') > 0 && R.count(view, 'live') === 0, JSON.stringify(view.counts));
-          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.vod.length > 0 && c.partial); }, null, { timeout: 15000 });
+          await until(app, async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.vod.length > 0 && c.partial); });
           const s = await saved(app);
-          assert.deepEqual([s.live, s.partial, s.savedAt], [0, ['live'], 0], 'incomplete, and of unknown age: never "now"');
+          assert.deepEqual([s.live, s.partial, s.source], [0, ['live'], 'xtream'], 'incomplete, and it says so');
+          assert.deepEqual(Object.keys(await failures(app)), ['live']);
           stack.resetFaults();
+          await stack.resetStats();
+          await app.reload({ ready: false });
+          await waitLog(app, /Not asking the provider again yet: Live TV failed a moment ago/);
+          assert.equal(R.apiCalls(stack).total, 0, 'the provider is not asked again at once');
+          assert.equal(await app.evaluate(() => catalog.live.length), 0);
+
+          await ageFailures(app, 11 * 60 * 1000);
           await app.reload({ ready: false });
           await app.page.waitForFunction((n) => catalog.live.length === n, stack.counts.live, { timeout: 30000 });
-          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.live.length > 0 && !c.partial); }, null, { timeout: 15000 });
+          await fullCatalogSaved(app);
           assert.ok(Date.now() - (await saved(app)).savedAt < 60 * 1000);
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] every provider call answers 503 on a stale saved catalog: it stays as it was, /get.php is never asked for, favourites still match`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await fullCatalogSaved(app);
+          const favs = await app.evaluate(() => { catalog.vod.slice(3, 6).forEach(toggleFav); return [...fav]; });
+          assert.equal(favs.length, 3);
+          await ageCache(app, 5);
+          const before = await fingerprint(app);
+          assert.equal(before.source, 'xtream');
+          assert.ok(Date.now() - before.savedAt > 4.5 * HOURS);
+
+          stack.setFaults([{ target: 'api', kind: 'status', status: 503 }]);
+          await stack.resetStats();
+          await app.reload();
+          await waitLog(app, /Could not refresh, showing saved list/);
+          const calls = R.apiCalls(stack);
+          assert.ok(calls.total > 0, 'the stale catalog was refreshed: the provider was asked');
+          assert.equal(calls.byAction['get.php'], undefined, `the playlist download is for the first load only: ${JSON.stringify(calls.byAction)}`);
+          assert.deepEqual(await fingerprint(app), before, 'the saved catalog is untouched: same source, age, base and every item id');
+
+          const screen = await app.evaluate(() => ({ counts: [catalog.live.length, catalog.vod.length, catalog.series.length], favs: catalog.vod.filter(isFav).map((m) => m.id), tab: document.querySelector('#cnt-vod').textContent.trim() }));
+          assert.deepEqual(screen.favs.sort(), favs.slice().sort(), 'the favourites still match their titles');
+          assert.deepEqual(screen.counts, [stack.counts.live, stack.counts.vod, stack.counts.series]);
+
+          const lines = (await logs(app)).filter((l) => /Could not refresh/.test(l.message));
+          assert.deepEqual(lines.map((l) => [l.level, l.message]), [['WARN', 'Could not refresh, showing saved list']], 'one quiet line');
+          assert.match(lines[0].details, /503|unavailable|busy|HTTP/i, 'the reason is in its details');
+          assert.ok(!(await logs(app)).some((l) => /Falling back to \/get\.php/.test(l.message)));
+          const event = await lastEvent(app);
+          assert.deepEqual([event.sections, event.kept, event.source], [['live', 'vod', 'series'], ['live', 'vod', 'series'], 'xtream'], 'the UI can hear about it');
+          assert.ok(event.reason);
+          assert.deepEqual(Object.keys(await failures(app)).sort(), ['live', 'series', 'vod'], 'and the back-off is armed for every section');
+          assert.equal(await app.evaluate(() => document.querySelectorAll('.sl-toast').length), 0, 'nothing intrusive');
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      const API_DOWN = [
+        ['an HTML page with status 200', [{ target: 'api', kind: 'body', body: '<html><body><h1>Access blocked by firewall</h1></body></html>' }]],
+        ['malformed JSON', [{ target: 'api', kind: 'malformed' }]],
+        ['HTTP 403', [{ target: 'api', kind: 'status', status: 403 }]],
+        ['empty lists (an account that looks lapsed)', [{ target: ['get_live_streams', 'get_vod_streams', 'get_series'], kind: 'empty' }]]
+      ];
+      for (const [label, rules] of API_DOWN) {
+        test(`[${profile}] the provider answers ${label} on a stale saved catalog: it stays, and /get.php is never asked for`, async () => {
+          const app = await h.openApp({ profile, stack, browser });
+          try {
+            await fullCatalogSaved(app);
+            await ageCache(app, 5);
+            const before = await fingerprint(app);
+            stack.setFaults(rules);
+            await stack.resetStats();
+            await app.reload();
+            await waitLog(app, /Could not refresh, showing saved list/);
+            const calls = R.apiCalls(stack);
+            assert.ok(calls.total > 0 && calls.byAction['get.php'] === undefined, JSON.stringify(calls.byAction));
+            assert.deepEqual(await fingerprint(app), before, 'the saved catalog is untouched');
+            assert.deepEqual(await app.evaluate(() => [catalog.live.length, catalog.vod.length, catalog.series.length]), [stack.counts.live, stack.counts.vod, stack.counts.series]);
+            assert.equal((await logs(app)).filter((l) => /Could not refresh/.test(l.message)).length, 1);
+            app.assertNoErrors();
+          } finally {
+            stack.resetFaults();
+            await app.close();
+          }
+        });
+      }
+
+      test(`[${profile}] a catalog saved by the previous version (no source recorded) is recognised by its session and protected the same way`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await fullCatalogSaved(app);
+          await app.evaluate(async (ms) => {
+            const c = await idbCache.get('catalogV3');
+            delete c.source;
+            c.savedAt = Date.now() - ms;
+            await idbCache.set('catalogV3', c);
+            const f = JSON.parse(localStorage.getItem('fastBootV1'));
+            delete f.source;
+            localStorage.setItem('fastBootV1', JSON.stringify(f));
+          }, 5 * HOURS);
+          const before = await fingerprint(app);
+          assert.equal(before.source, undefined);
+          stack.setFaults([{ target: 'api', kind: 'status', status: 503 }]);
+          await stack.resetStats();
+          await app.reload();
+          await waitLog(app, /Could not refresh, showing saved list/);
+          assert.equal(R.apiCalls(stack).byAction['get.php'], undefined);
+          assert.deepEqual(await fingerprint(app), before);
+          assert.equal((await lastEvent(app)).source, 'xtream');
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] a provider that keeps failing is asked once per 10 minutes across starts, and Load does not wait for that`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await fullCatalogSaved(app);
+          await ageCache(app, 5);
+          const before = await fingerprint(app);
+          stack.setFaults([{ target: 'api', kind: 'status', status: 503 }]);
+
+          await stack.resetStats();
+          await app.reload();
+          await waitLog(app, /Could not refresh, showing saved list/);
+          assert.ok(R.apiCalls(stack).total > 0, 'the first start asks');
+          const first = await failures(app);
+
+          await stack.resetStats();
+          await app.reload();
+          await waitLog(app, /Not asking the provider again yet: Live TV, Movies and Series failed a moment ago \(next try in (9|10) minutes\)/);
+          assert.equal(R.apiCalls(stack).total, 0, 'a start a moment later leaves the provider alone');
+          assert.deepEqual(await failures(app), first, 'the 10 minutes run from the failure, not from each start');
+          assert.equal((await logs(app)).filter((l) => l.level === 'WARN').length, 0, 'and says nothing alarming');
+
+          await ageFailures(app, 11 * 60 * 1000);
+          await stack.resetStats();
+          await app.reload();
+          await waitLog(app, /Could not refresh, showing saved list/);
+          assert.ok(R.apiCalls(stack).total > 0, 'after the back-off the provider is asked again');
+          assert.ok(Object.values(await failures(app)).every((at) => Date.now() - at < 60 * 1000), 'and the clock starts again');
+          assert.deepEqual(await fingerprint(app), before, 'the saved catalog is still untouched');
+
+          stack.resetFaults();
+          await stack.resetStats();
+          await app.evaluate(async () => { tab = 'xt'; await loadPlaylist(); });
+          assert.ok(R.apiCalls(stack).byAction.get_vod_streams >= 1, 'Load asks at once: it is the viewer asking');
+          const s = await saved(app);
+          assert.deepEqual([s.live, s.vod, s.series, s.source, s.partial], [stack.counts.live, stack.counts.vod, stack.counts.series, 'xtream', null]);
+          assert.ok(Date.now() - s.savedAt < 60 * 1000);
+          assert.deepEqual(await failures(app), {}, 'a success clears the back-off');
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] pressing Load is the viewer's choice: with the player_api down it falls back to /get.php and replaces the saved catalog`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await fullCatalogSaved(app);
+          const before = await fingerprint(app);
+          stack.setFaults([{ target: 'api', kind: 'status', status: 503 }]);
+          await stack.resetStats();
+          await app.evaluate(async () => { tab = 'xt'; await loadPlaylist(); });
+          assert.ok(R.apiCalls(stack).byAction['get.php'] >= 1, 'the playlist was downloaded');
+          await until(app, async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.source === 'm3u'); });
+          const after = await fingerprint(app);
+          assert.equal(after.source, 'm3u');
+          assert.ok(!after.base, 'it has no Xtream session');
+          assert.notDeepEqual(after.ids, before.ids, 'it replaced the saved catalog, as the viewer asked');
+          assert.ok(Date.now() - after.savedAt < 60 * 1000);
+          assert.ok((await logs(app)).some((l) => /Falling back to \/get\.php/.test(l.message)));
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] first run with the player_api down: the /get.php playlist is the way in; a saved playlist is never refreshed from the Xtream lists`, async () => {
+        stack.setFaults([{ target: 'api', kind: 'status', status: 503 }]);
+        const app = await h.openApp({ profile, stack, browser, ready: 'none' });
+        try {
+          const view = await R.finished(app, { timeout: 60000 });
+          await R.assertRecoverable(app, view);
+          assert.ok(view.cards > 0, JSON.stringify(view.counts));
+          assert.ok(R.apiCalls(stack).byAction['get.php'] >= 1, 'with nothing saved the playlist is downloaded');
+          await until(app, async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.source === 'm3u'); });
+          const first = await fingerprint(app);
+          assert.equal(first.partial, null);
+          assert.deepEqual(await failures(app), {}, 'the player_api failure of a first load is not a back-off');
+
+          stack.resetFaults();
+          await ageCache(app, 5);
+          await stack.resetStats();
+          await app.reload({ ready: false });
+          await waitLog(app, /comes from an M3U playlist, so it is not refreshed in the background/);
+          assert.equal(R.apiCalls(stack).total, 0, 'even a healthy provider is not asked: its lists would swap the playlist for another source');
+          assert.deepEqual((await fingerprint(app)).ids, first.ids);
+          app.assertNoErrors();
+        } finally {
+          stack.resetFaults();
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] only the fast-start snapshot is left and the provider is down: no /get.php, the snapshot stays, and the next try after the back-off completes the catalog`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await fullCatalogSaved(app);
+          await app.evaluate(async () => { await idbCache.set('catalogV3', null); });
+          stack.setFaults([{ target: 'api', kind: 'status', status: 503 }]);
+          await stack.resetStats();
+          await app.reload({ ready: false });
+          await waitLog(app, /Could not refresh, showing saved list/);
+          assert.equal(R.apiCalls(stack).byAction['get.php'], undefined);
+          const snapshot = await app.evaluate(async () => ({ vod: catalog.vod.length, idb: Boolean(await idbCache.get('catalogV3')) }));
+          assert.ok(snapshot.vod > 0, 'the snapshot is on screen');
+          assert.equal(snapshot.idb, false, 'and nothing was saved over it');
+
+          stack.resetFaults();
+          await ageFailures(app, 11 * 60 * 1000);
+          await app.reload({ ready: false });
+          await until(app, async (n) => { const c = await idbCache.get('catalogV3'); return Boolean(c && c.live.length === n && !c.partial); }, stack.counts.live);
+          const s = await saved(app);
+          assert.deepEqual([s.live, s.vod, s.series, s.source], [stack.counts.live, stack.counts.vod, stack.counts.series, 'xtream']);
+          app.assertNoErrors();
         } finally {
           stack.resetFaults();
           await app.close();
@@ -713,7 +988,7 @@ describe('core data layer', () => {
       test(`[${profile}] a damaged fast-start snapshot is logged and dropped, and the full cache still serves the catalog`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           await app.context.addInitScript(() => { localStorage.setItem('fastBootV1', JSON.stringify({ vod: [null, 7], xtSession: {} })); });
           await reopen(app);
           const failed = (await logLines(app)).find((l) => l.level === 'ERROR' && /Startup step "fast-boot" failed/.test(l.message));
@@ -730,7 +1005,7 @@ describe('core data layer', () => {
       test(`[${profile}] a damaged cached catalog is logged, dropped, and loaded again from the provider`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           await app.evaluate(async () => {
             await idbCache.set('catalogV3', { live: 'broken', vod: [null, 5], series: true, savedAt: Date.now() });
             localStorage.removeItem('fastBootV1');
@@ -740,7 +1015,7 @@ describe('core data layer', () => {
           assert.ok(failed, 'the start-up guard logged it');
           assert.match(failed.details, /damaged/i);
           assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'the catalog came back from the provider');
-          await app.page.waitForFunction(async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && Array.isArray(c.vod) && c.vod.length > 10); }, null, { timeout: 30000 });
+          await until(app, async () => { const c = await idbCache.get('catalogV3'); return Boolean(c && Array.isArray(c.vod) && c.vod.length > 10); });
         } finally {
           await app.close();
         }
@@ -749,7 +1024,7 @@ describe('core data layer', () => {
       test(`[${profile}] a partly damaged cached catalog keeps its good entries and says what it skipped`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           await app.evaluate(async () => {
             const c = await idbCache.get('catalogV3');
             c.vod.push(null, 5, 'junk');
@@ -769,19 +1044,33 @@ describe('core data layer', () => {
         }
       });
 
+      test(`[${profile}] a list saved by a very old version is shown, then replaced by the provider's catalog (it has no source to protect)`, async () => {
+        const app = await h.openApp({ profile, stack, browser, ready: 'none', storage: { cache: [{ name: 'Old Channel', url: 'http://old.invalid/live/u/p/1.ts', group: 'Old', logo: '' }] } });
+        try {
+          await app.waitFor((n) => catalog.vod.length === n, stack.counts.vod, { timeout: 30000 });
+          await fullCatalogSaved(app);
+          assert.equal(await app.evaluate(() => localStorage.getItem('cache')), null, 'the old list is removed once the catalog is saved');
+          assert.equal(await app.evaluate(() => catalog.live.some((x) => x.name === 'Old Channel')), false);
+          assert.equal(await app.evaluate(async () => (await idbCache.get('catalogV3')).source), 'xtream');
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+
       // Start-up decides whether to download again from what the cache held, not from the raw payload (which is released once hydrated).
       // The mock keeps only its last 500 requests, so every test starts from a cleared log.
       const providerCalls = () => stack.stats().log.filter((e) => e.p.includes('player_api.php')).length;
       const waitForCalls = async (app, ms = 15000) => {
-        const until = Date.now() + ms;
-        while (providerCalls() === 0 && Date.now() < until) await app.sleep(100);
+        const deadline = Date.now() + ms;
+        while (providerCalls() === 0 && Date.now() < deadline) await app.sleep(100);
         return providerCalls();
       };
 
       test(`[${profile}] start-up from a fresh cached catalog does not download it again`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           await stack.resetStats();
           await app.reload();
           await app.sleep(2000); // long enough for a wrongly forced refresh to start
@@ -795,7 +1084,7 @@ describe('core data layer', () => {
       test(`[${profile}] start-up from a stale cached catalog shows it at once and refreshes it in the background`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           await app.evaluate(async () => {
             const c = await idbCache.get('catalogV3');
             c.savedAt = Date.now() - 5 * 3600 * 1000;
@@ -813,7 +1102,7 @@ describe('core data layer', () => {
       test(`[${profile}] start-up with only the fast-start snapshot downloads the full catalog`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
-          await app.waitPersisted();
+          await fullCatalogSaved(app);
           await app.evaluate(async () => { await idbCache.set('catalogV3', null); });
           await stack.resetStats();
           await app.page.goto(`${app.appUrl}/${app.profileDef.query}`, { waitUntil: 'domcontentloaded' });

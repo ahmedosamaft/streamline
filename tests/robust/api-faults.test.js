@@ -95,6 +95,12 @@ suite('api-faults', { size: 'small' }, ({ t, profile }) => {
     assert.ok(R.count(first, 'vod') > 0 && R.count(first, 'live') === 0, `precondition: movies loaded, live failed: ${JSON.stringify(first.counts)}`);
     await app.waitPersisted().catch(() => {});
     ctx.stack.resetFaults();
+    // A failed list is not asked for again for 10 minutes, across starts (a flaky provider is not hammered): move the failure into the past.
+    await app.page.evaluate(() => {
+      const record = JSON.parse(localStorage.getItem('refreshFailedAt') || '{}');
+      for (const key of Object.keys(record)) record[key] -= 11 * 60 * 1000;
+      localStorage.setItem('refreshFailedAt', JSON.stringify(record));
+    });
     await app.reload({ ready: false });
     await R.finished(app);
     await app.page.waitForFunction(() => Number((document.querySelector('#cnt-live') || {}).textContent.replace(/\D/g, '')) > 0, null, { timeout: 15000 });

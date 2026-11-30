@@ -44,7 +44,7 @@ test('Reset settings removes the preferences, keeps logins, favourites, history,
   const settings = Object.keys(S.KEYS).filter(k => S.KEYS[k].setting);
   assert.ok(settings.length >= 14);
   for (const key of keys()) assert.ok(!settings.includes(key), `${key} should be gone`);
-  assert.deepEqual(keys(), ['cache', 'cacheV2', 'fastBootV1', 'fav', 'seriesLast', 'unrelated', 'watchHistory', 'watchProg', 'xtMeta']);
+  assert.deepEqual(keys(), ['cache', 'cacheV2', 'fastBootV1', 'fav', 'refreshFailedAt', 'seriesLast', 'unrelated', 'watchHistory', 'watchProg', 'xtMeta']);
   assert.equal(state.deletedDatabases.length, 0, 'the IndexedDB catalog is not touched');
 });
 
