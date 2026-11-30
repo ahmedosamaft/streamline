@@ -7,12 +7,14 @@ const Subtitles=Core.Subtitles; // subtitle parsing, cue lookup, language codes 
 const{LANGUAGES:SUB_LANGS,normLang:normLangCode,langName:langDisplayName,decodeText:decodeClientBuffer}=Subtitles; // decodeClientBuffer: bytes -> text for every response (BOM, UTF-16LE, UTF-8, else the code page of the language hint)
 const{store,kv:idbCache,onIssue:onDataIssue,report:reportData}=Core.Storage.create(window);
 let catalog={live:[],vod:[],series:[]},xtSession=null;
+let catalogSavedAt=0; // when the whole catalog was last refreshed; it stays old while a section is missing, so the next start asks the provider again
 let catalogGroupIndex=Core.Catalog.buildGroupIndex(catalog);
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
 const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the indexed search answers in a few ms
 const watchState=Core.Library.loadWatchState(store);
 watchState.issues.forEach(i=>reportData('WARN',i.message,i.details)); // reaches the app log through onDataIssue (below) once it exists
 Core.Storage.RETIRED_KEYS.forEach(k=>store.remove(k)); // written by older builds, never read by anything
+{const saved=store.get('xtMeta',null,'object');if(saved&&typeof saved.p==='string')Core.Redact.register(saved.p)} // the saved password is masked in every log line from the first one on
 let shownItems=[],fav=watchState.fav,cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
 let historyList=watchState.history,watchProg=watchState.watchProg,seriesLast=watchState.seriesLast;
 let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',series:'All',history:'All'};
@@ -134,13 +136,9 @@ const AUTO_UAS=[
   'VLC/3.0.20 LibVLC/3.0.20'
 ];
 
-function redactClient(s){
-  return String(s||'').replace(/([?&](?:password|pass|pwd)=)[^&#\s"']*/gi,'$1***')
-    .replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi,'$1***$2');
-}
 function logApp(level,msg,details=''){
   if(api)api.log(level,msg,details);
-  else pushLogEntry({ts:new Date().toISOString(),level,source:'ui',message:redactClient(msg),details:redactClient(details)});
+  else pushLogEntry({ts:new Date().toISOString(),level,source:'ui',message:Core.Redact.text(msg),details:Core.Redact.text(details)});
 }
 function pushLogEntry(entry){
   uiLogs.push(entry);
@@ -233,8 +231,10 @@ const parseM3UCatalog=Core.Catalog.fromM3U;
 const findPreferredVodGroup=Core.Catalog.findPreferredVodGroup;
 const buildCatalogGroupIndex=Core.Catalog.buildGroupIndex;
 
-async function persistCatalog(cat,xs){
-  const payload=Core.Catalog.persistPayload(cat,xs);
+/** meta: { partial: ['live'], savedAt } for a catalog that lacks sections - it keeps its old time and is asked for again on the next start (see Core.Catalog.persistPayload). */
+async function persistCatalog(cat,xs,meta){
+  const payload=Core.Catalog.persistPayload(cat,xs,Date.now(),meta);
+  catalogSavedAt=payload.savedAt;
   // Storage failures are logged by the storage layer itself (onDataIssue); the lines below add what they mean for the catalog.
   // 1. Save lightweight Fast-Boot snapshot to synchronous localStorage (instant 0ms startup render)
   try{store.set('fastBootV1',Core.Catalog.fastBootSnapshot(cat,xs))}
@@ -289,6 +289,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   // Hydrate first: a damaged payload throws here (the start-up guard logs it and drops that cache) and must not leave a half-applied state behind.
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
   xtSession=nextXtSession;
+  if(typeof xtSession?.pass==='string')Core.Redact.register(xtSession.pass);
   if(hydrated.skipped)logApp('WARN','Some saved catalog entries were unusable and skipped',Core.Catalog.damageText(hydrated.skipped));
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
@@ -322,6 +323,32 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   render();
 }
 
+/** One line in the log and a short toast for what a refresh could not deliver (see applyLoaded). */
+function reportRefresh(plan,health){
+  const L=Core.Catalog.sectionLabels;
+  const degraded=Object.keys(health?.degraded||{});
+  if(degraded.length)logApp('WARN',`The group names of ${L(degraded)} could not be read: new titles are listed under the default group`,degraded.map(s=>health.degraded[s]).join('; '));
+  if(!plan.missing.length)return;
+  const lost=plan.missing.filter(s=>!plan.kept.includes(s));
+  logApp('WARN',`Could not refresh ${L(plan.missing)}.${plan.kept.length?` The saved ${L(plan.kept)} stays as it was.`:''} The next start asks the provider again.`,plan.missing.map(s=>health.failed[s]).join('; '));
+  SafetyNet.toast(lost.length?`Could not load ${L(lost)}.`:`Could not refresh ${L(plan.missing)}: showing what was saved.`,{kind:'warn',ms:7000});
+}
+/**
+ * Puts a freshly loaded catalog on screen and into the caches. A section the provider did not deliver (health.failed: a list
+ * that answered with an error, an HTML page or broken JSON) keeps what was saved for the same login instead of being emptied,
+ * and the cache is marked incomplete with its OLD time, so the next start asks again; a healthy empty list is accepted.
+ */
+async function applyLoaded(nextCat,nextXt,health,preserveState){
+  const same=Core.Catalog.sameAccount(xtSession,nextXt);
+  const needsOld=Object.keys(health?.failed||{}).length>0||Object.keys(health?.degraded||{}).length>0;
+  // Serialised, so the saved items get their stream urls rebuilt with the login of this load (the password may have changed).
+  const prev=needsOld&&same?Core.Catalog.serialize(catalog,xtSession):null;
+  const plan=Core.Catalog.mergeSections(prev,nextCat,health?.failed,{sameAccount:same,degraded:health?.degraded});
+  setCatalog(plan.catalog,nextXt,preserveState);
+  await persistCatalog(catalog,nextXt,plan.missing.length?{partial:plan.missing,savedAt:same?catalogSavedAt:0}:null);
+  reportRefresh(plan,health||{});
+  return plan;
+}
 async function openSeries(sItem){
   activeSeries=sItem;
   activeSeason='All Seasons';
@@ -1397,11 +1424,10 @@ function toArray(v){return Array.isArray(v)?v:(v&&typeof v==='object'?Object.val
 function parseJson(text,fallback=null){
   try{return JSON.parse(String(text??'').replace(/^\uFEFF/,'').trim())}catch{return fallback}
 }
-function parseJsonSafe(res,label=''){
-  if(!res?.ok)return[];
-  const parsed=parseJson(res.text);
-  if(parsed===null&&label)logApp('WARN',`${label}: the server answered with something that is not JSON`,String(res.text||'').slice(0,120).replace(/\s+/g,' '));
-  return toArray(parsed);
+/** A provider response as Core.Catalog.readAnswer wants it: did it succeed, what did the body parse to, and what to say if it failed. */
+function answerOf(res){
+  if(!res?.ok)return{ok:false,value:undefined,why:res?.status?`HTTP ${res.status}`:'no answer'};
+  return{ok:true,value:parseJson(res.text),why:''};
 }
 
 async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},signal=null){
@@ -1409,6 +1435,8 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
   const user=userRaw.trim();
   const passTrimmed=passRaw.trim();
   if(!server||!user)throw Error('Enter server and username.');
+  Core.Redact.register(passRaw);
+  Core.Redact.register(passTrimmed);
   if(api){
     await api.registerSecret(passRaw);
     if(passTrimmed)await api.registerSecret(passTrimmed);
@@ -1454,28 +1482,12 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
     onProgress('Loading movies…');
     const [vCatRes,vStrRes]=await Promise.all([get('get_vod_categories'),get('get_vod_streams')]);
     throwIfAborted(signal);
-    const vCatMap=new Map();
-    parseJsonSafe(vCatRes,'get_vod_categories').forEach(c=>vCatMap.set(String(c.category_id),c.category_name));
-    const vod=parseJsonSafe(vStrRes,'get_vod_streams').map(s=>{
-      const ext=String(s.container_extension||'mp4').replace(/^\./,'');
-      const name=String(s.name||s.title||`Movie ${s.stream_id}`).trim();
-      const rating=s.rating&&Number(s.rating)>0?String(Number(s.rating).toFixed(1)).replace(/\.0$/,''):'';
-      const yrMatch=name.match(/\b(19\d{2}|20\d{2})\b/);
-      return{
-        id:`vod:${s.stream_id}`,
-        sId:s.stream_id,
-        name,
-        logo:s.stream_icon||'',
-        group:vCatMap.get(String(s.category_id))||'Movies',
-        ext,
-        file:`${name}.${ext} ${s.stream_id}.${ext}`,
-        rating,
-        year:s.year||(yrMatch?yrMatch[1]:'')
-      };
-    });
+    const vodSec=Core.Catalog.xtreamSection('vod',answerOf(vStrRes),answerOf(vCatRes));
+    const vod=vodSec.items;
     if(vod.length&&!catalog.vod.length){
       setCatalog({live:catalog.live,vod,series:catalog.series},sessionInfo,false);
-      persistCatalog(catalog,sessionInfo).catch(()=>{});
+      // Movies only so far: if this load does not finish (closed, offline) the next start asks for the rest.
+      persistCatalog(catalog,sessionInfo,{partial:['live','series'],savedAt:catalogSavedAt}).catch(()=>{});
       const firstCard=document.querySelector('#list .ch');
       if(firstCard&&tvMode&&!getActiveModalDialog())setTvFocus(firstCard);
     }
@@ -1484,39 +1496,21 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
     onProgress('Loading channels…');
     const [lCatRes,lStrRes]=await Promise.all([get('get_live_categories'),get('get_live_streams')]);
     throwIfAborted(signal);
-    const lCatMap=new Map();
-    parseJsonSafe(lCatRes,'get_live_categories').forEach(c=>lCatMap.set(String(c.category_id),c.category_name));
-    const live=parseJsonSafe(lStrRes,'get_live_streams').map(s=>({
-      id:`live:${s.stream_id}`,
-      sId:s.stream_id,
-      name:String(s.name||`Channel ${s.stream_id}`).trim(),
-      logo:s.stream_icon||'',
-      group:lCatMap.get(String(s.category_id))||'Live TV'
-    }));
+    const liveSec=Core.Catalog.xtreamSection('live',answerOf(lStrRes),answerOf(lCatRes));
 
     onProgress('Loading series…');
     const [sCatRes,sListRes]=await Promise.all([get('get_series_categories'),get('get_series')]);
     throwIfAborted(signal);
-    const sCatMap=new Map();
-    parseJsonSafe(sCatRes,'get_series_categories').forEach(c=>sCatMap.set(String(c.category_id),c.category_name));
-    const series=parseJsonSafe(sListRes,'get_series').map(s=>{
-      const name=String(s.name||s.title||`Series ${s.series_id}`).trim();
-      const rating=s.rating&&Number(s.rating)>0?String(Number(s.rating).toFixed(1)).replace(/\.0$/,''):'';
-      const yr=String(s.releaseDate||s.year||'').slice(0,4);
-      return{
-        id:`series:${s.series_id}`,
-        seriesId:s.series_id,
-        name,
-        logo:s.cover||s.stream_icon||'',
-        group:sCatMap.get(String(s.category_id))||'Series',
-        genre:s.genre||'',
-        rating,
-        year:/^\d{4}$/.test(yr)?yr:'',
-        file:name
-      };
-    });
+    const seriesSec=Core.Catalog.xtreamSection('series',answerOf(sListRes),answerOf(sCatRes));
 
-    return{ok:true,catalog:{live,vod,series},xtSession:sessionInfo};
+    // What the provider did not deliver, for applyLoaded(): a failed list must not replace the saved one, a junk row is only counted.
+    const health={failed:{},degraded:{}};
+    for(const[key,s]of Object.entries({vod:vodSec,live:liveSec,series:seriesSec})){
+      if(s.failed)health.failed[key]=Core.Catalog.describeFailure(key,s.failed);
+      if(s.degraded)health.degraded[key]=Core.Catalog.describeFailure(key,s.degraded,true);
+      if(s.skipped)logApp('WARN',`${Core.Catalog.describeFailure(key,`${s.skipped} unusable row${s.skipped===1?'':'s'} skipped`)}`);
+    }
+    return{ok:true,catalog:{live:liveSec.items,vod,series:seriesSec.items},xtSession:sessionInfo,health};
   };
 
   let attempt=await tryApiAuth(passTrimmed);
@@ -1526,7 +1520,7 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
   }
   if(attempt.authFailed)throw Error('Invalid username or password (server returned auth=0).');
   if(attempt.ok&&(attempt.catalog.live.length||attempt.catalog.vod.length||attempt.catalog.series.length)){
-    return{catalog:attempt.catalog,xtSession:attempt.xtSession};
+    return{catalog:attempt.catalog,xtSession:attempt.xtSession,health:attempt.health};
   }
 
   logApp('WARN','Falling back to /get.php M3U playlist endpoints');
@@ -1579,7 +1573,7 @@ async function loadPlaylist(){
   const uas=getUaCandidates(uaChoice);
   const scope=beginLoad(),{signal}=scope;
   try{
-    let nextCat=null,nextXt=null;
+    let nextCat=null,nextXt=null,nextHealth=null;
     if(tab==='file'){
       const pasted=($('#m3uPaste')?.value||'').trim();
       const f=$('#file').files[0];
@@ -1595,14 +1589,14 @@ async function loadPlaylist(){
       const s=$('#xs').value,u=$('#xu').value,p=$('#xp').value;
       store.set('xtMeta',{s:s.trim(),u:u.trim(),p});
       const res=await loadViaXtream(s,u,p,uas,setProg,signal);
-      nextCat=res.catalog;nextXt=res.xtSession;
+      nextCat=res.catalog;nextXt=res.xtSession;nextHealth=res.health;
     }else{
       const u=$('#url').value.trim();
       if(!u)throw Error('Enter a playlist link.');
       try{
         const pu=new URL(u);
         const pw=pu.searchParams.get('password')||pu.searchParams.get('pass');
-        if(pw&&api)await api.registerSecret(pw);
+        if(pw){Core.Redact.register(pw);if(api)await api.registerSecret(pw)}
       }catch{}
       logApp('INFO','Fetching M3U playlist link',u);
       const res=await fetchWithFallback(u,uas,signal);
@@ -1618,7 +1612,7 @@ async function loadPlaylist(){
             }
           }catch(err){if(isAbort(err))throw err}
         }
-        if(xtRecovered){nextCat=xtRecovered.catalog;nextXt=xtRecovered.xtSession}
+        if(xtRecovered){nextCat=xtRecovered.catalog;nextXt=xtRecovered.xtSession;nextHealth=xtRecovered.health}
         else throw Error(formatHttpError(res));
       }else{
         nextCat=parseM3UCatalog(res.text);
@@ -1628,8 +1622,7 @@ async function loadPlaylist(){
     const total=(nextCat?.live?.length||0)+(nextCat?.vod?.length||0)+(nextCat?.series?.length||0);
     if(!total)throw Error('No channels, movies, or series found. Is this a valid playlist or active Xtream account?');
     logApp('INFO',`Loaded ${nextCat.live.length} channels, ${nextCat.vod.length} movies, ${nextCat.series.length} series`);
-    setCatalog(nextCat,nextXt);
-    await persistCatalog(catalog,nextXt);
+    await applyLoaded(nextCat,nextXt,nextHealth,false);
     if(loadScope===scope)loadScope=null;
     closeDialogModal($('#dlg'));
   }catch(e){
@@ -3670,10 +3663,7 @@ async function refreshCatalogInBackground(loadedFromCache){
       if(!loadedFromCache)showAppLoader(txt);
     },signal);
     throwIfAborted(signal);
-    if(res?.catalog){
-      setCatalog(res.catalog,res.xtSession,loadedFromCache);
-      await persistCatalog(catalog,res.xtSession);
-    }
+    if(res?.catalog)await applyLoaded(res.catalog,res.xtSession,res.health,loadedFromCache);
   }catch(err){
     if(isAbort(err))return;
     const reason=describeNetworkError(err);
@@ -3688,6 +3678,7 @@ async function refreshCatalogInBackground(loadedFromCache){
 (async()=>{
   let loadedFromCache=false;
   let cacheSavedAt=0;
+  let cachePartial=[]; // sections the saved catalog says the last refresh could not deliver (see applyLoaded)
   // 1. Instant 0ms synchronous Fast-Boot render from localStorage if available
   await bootStage('fast-boot',()=>{
     const fastBoot=store.get('fastBootV1',null);
@@ -3706,14 +3697,18 @@ async function refreshCatalogInBackground(loadedFromCache){
     hadIdbCatalog=Boolean(idbCat);
     if(idbCat&&(idbCat.live?.length||idbCat.vod?.length||idbCat.series?.length)){
       cacheSavedAt=Number(idbCat.savedAt)||0;
+      cachePartial=Core.Catalog.partialOf(idbCat);
+      catalogSavedAt=cacheSavedAt;
       setCatalog(idbCat,idbCat.xtSession||null,loadedFromCache);
       loadedFromCache=true;
     }else if(api){
       const diskCat=await api.loadCatalog();
       if(diskCat&&(diskCat.live?.length||diskCat.vod?.length||diskCat.series?.length)){
         cacheSavedAt=diskCat.savedAt?new Date(diskCat.savedAt).getTime():0;
+        cachePartial=Core.Catalog.partialOf(diskCat);
+        catalogSavedAt=cacheSavedAt;
         setCatalog(diskCat,diskCat.xtSession||null,loadedFromCache);
-        await idbCache.set('catalogV3',{...diskCat,savedAt:cacheSavedAt||Date.now()});
+        await idbCache.set('catalogV3',{...diskCat,savedAt:cachePartial.length?cacheSavedAt:(cacheSavedAt||Date.now())});
         loadedFromCache=true;
       }
     }
@@ -3728,8 +3723,10 @@ async function refreshCatalogInBackground(loadedFromCache){
       const v2=store.get('cacheV2',null);
       if(v2&&(v2.live?.length||v2.vod?.length||v2.series?.length)){
         sec=historyList.length?'history':'vod';
+        cachePartial=Core.Catalog.partialOf(v2);
+        catalogSavedAt=cachePartial.length?(Number(v2.savedAt)||0):0;
         setCatalog(v2,v2.xtSession||null,false);
-        await idbCache.set('catalogV3',{...v2,savedAt:Date.now()});
+        await idbCache.set('catalogV3',{...v2,savedAt:cachePartial.length?catalogSavedAt:Date.now()});
         loadedFromCache=true;
       }else{
         const legacy=store.get('cache',[]);
@@ -3746,10 +3743,13 @@ async function refreshCatalogInBackground(loadedFromCache){
   applyTvModeState(tvMode);
 
   // 3. If no cache exists yet, show loading screen until fetched; if cache is stale (> 4h), refresh in background while keeping cached UI live!
+  // A cache the last refresh could not complete (a list failed) keeps its old time and says what it lacks: ask again right away.
   const needsFullFetch=!loadedFromCache||(!hadIdbCatalog&&!api);
   const isStale=cacheSavedAt>0&&(Date.now()-cacheSavedAt)>4*3600*1000;
-  if((needsFullFetch||isStale)&&$('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value){
+  const needsRetry=cachePartial.length>0;
+  if((needsFullFetch||isStale||needsRetry)&&$('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value){
     tab='xt';
+    if(needsRetry)logApp('INFO',`The saved catalog lacks ${Core.Catalog.sectionLabels(cachePartial)} from the last refresh: asking the provider again`);
     if(!loadedFromCache){
       showAppLoader('Loading 2026 Arabic | عربي Movies & Catalog…');
     }

@@ -20,9 +20,14 @@
   let ready=false,fatalShown=false,watchdog=0;
   const toastTimes=[];
 
-  const redact=s=>String(s==null?'':s)
+  // The shared redactor (js/core/redact.js, loaded just before this file); the two rules are what is left if it ever fails to load.
+  const redactBasic=s=>String(s==null?'':s)
     .replace(/([?&](?:password|pass|pwd|token)=)[^&#\s"']*/gi,'$1***')
     .replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi,'$1***$2');
+  const redact=s=>{
+    try{const R=global.StreamlineCore&&global.StreamlineCore.Redact;if(R)return R.text(s)}catch{}
+    return redactBasic(s);
+  };
 
   function describe(err){
     if(err&&typeof err==='object'&&('message' in err||'stack' in err))return{name:err.name||'Error',message:String(err.message||''),stack:String(err.stack||'')};

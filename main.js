@@ -11,7 +11,6 @@ let currentUA = DEFAULT_UA;
 const MAX_LOG_ENTRIES = 600;
 const MAX_LOG_FILE_BYTES = 2 * 1024 * 1024;
 const logEntries = [];
-const secrets = new Set();
 const relaxedTlsHosts = new Set();
 const pendingRequests = new Map();
 let logFilePath = '';
@@ -19,17 +18,9 @@ let logFilePath = '';
 if (process.platform === 'win32') app.setAppUserModelId('com.streamline.iptv');
 if (!app.requestSingleInstanceLock()) app.quit();
 
-function redact(input) {
-  if (input == null) return '';
-  let s = typeof input === 'string' ? input : JSON.stringify(input);
-  for (const sec of secrets) {
-    if (sec && sec.length >= 2) s = s.split(sec).join('***');
-  }
-  s = s.replace(/([?&](?:password|pass|pwd)=)[^&#\s"']*/gi, '$1***');
-  s = s.replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi, '$1***$2');
-  s = s.replace(/(https?:\/\/[^/\s"']+\/(?!(?:hls|live|movie|series|play|stream)\/)[^/\s"']+\/)([^/\s"']+)(\/\d+(?:\.[a-z0-9]+)?(?:[?#\s"']|$))/gi, '$1***$3');
-  return s;
-}
+// The same redactor the renderer and the safety net use: logs, the log file and error messages never carry a login.
+const Redact = require('./js/core/redact.js');
+const redact = (input) => Redact.text(input);
 
 function initLogFile() {
   try {
@@ -84,12 +75,7 @@ async function decryptSecret(enc, mode) {
 }
 
 function registerSecretValue(secret) {
-  if (secret && typeof secret === 'string' && secret.trim().length >= 2) {
-    secrets.add(secret);
-    secrets.add(secret.trim());
-    secrets.add(encodeURIComponent(secret));
-    secrets.add(encodeURIComponent(secret.trim()));
-  }
+  Redact.register(secret);
 }
 
 function addLog(level, source, message, details) {

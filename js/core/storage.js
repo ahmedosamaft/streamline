@@ -47,7 +47,7 @@
     fastBootV1: { where: LS, owner: 'app.js', cache: true, what: 'small first-screen catalog snapshot for an instant start' },
     cacheV2: { where: LS, owner: 'app.js', cache: true, what: 'full catalog, only when neither IndexedDB nor the disk cache took it' },
     cache: { where: LS, owner: 'app.js', cache: true, legacy: true, what: 'legacy M3U list of version 1, read once to migrate it' },
-    catalogV3: { where: IDB, owner: 'app.js', cache: true, what: 'full catalog { live, vod, series, xtSession, savedAt }' },
+    catalogV3: { where: IDB, owner: 'app.js', cache: true, what: 'full catalog { live, vod, series, xtSession, savedAt, partial? }; partial names the sections the last refresh could not deliver (savedAt then stays old, so the next start asks again)' },
     'seriesEps:*': { where: IDB, owner: 'app.js', cache: true, what: 'episodes of one Xtream series, by series id' },
     'subSearch:*': { where: IDB, owner: 'app.js', cache: true, what: 'online subtitle search results' },
     'subCm:*': { where: IDB, owner: 'app.js', cache: true, what: 'online subtitle title matches' },
