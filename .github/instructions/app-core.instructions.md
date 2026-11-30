@@ -3,7 +3,7 @@ applyTo: "js/app.js,js/core/**"
 ---
 # `js/app.js` and `js/core/**`: data layer and app regions
 
-`js/core/*` is the data layer: eleven UMD modules (`text lru storage m3u catalog refresh library search subtitles memory redact`) that hang off `window.StreamlineCore` in the browser and `require()` under Node, unit-tested in `tests/unit/core-*.test.js`. `js/app.js` (about 3,700 lines) is a classic script with top-level `let`/`const`/functions shared by the whole page; it keeps the **state and the DOM** and calls the core modules. Region map: [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) section 3. Keep each region cohesive and add code to the region it belongs to.
+`js/core/*` is the data layer: eleven UMD modules (`text lru storage m3u catalog refresh library search subtitles memory redact`) that hang off `window.StreamlineCore` in the browser and `require()` under Node, unit-tested in `tests/unit/core-*.test.js`. `js/app.js` (about 4,000 lines) is a classic script with top-level `let`/`const`/functions shared by the whole page; it keeps the **state and the DOM** and calls the core modules. Region map: [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) section 3. Keep each region cohesive and add code to the region it belongs to.
 
 ## Rules
 
@@ -18,19 +18,20 @@ applyTo: "js/app.js,js/core/**"
 9. **Redact every log.** `logApp(level, msg, details)` redacts with `Core.Redact`; anything that may carry a URL, a header or a session goes through it (or `Core.Redact.text/url/object`). Never `console.log` a raw stream URL or `xtSession`. A new place that learns a password calls `Core.Redact.register(pw)` (and `api.registerSecret(pw)` for Electron). History stores no credentialed URL when Xtream ids exist (`recordHistory`). Do not add real hosts, users or passwords to defaults, fixtures or tests.
 10. **Memory pressure.** A cache that can be rebuilt registers with `Core.Memory` (`add(level, name, drop)`; `registerDataLayer` for the data layer) and rebuilds lazily; never drop the visible catalog, favourites, history, progress, the playing item or the series on screen; do not warm caches while `memoryGovernor.underPressure()`. Series episode lists are held in `seriesEpisodeCache` (LRU 40, pinned: the open and playing series).
 11. **Catalog refresh is per section, and never swaps what is saved** (`Core.Refresh`). A section whose list failed keeps what was cached (`Catalog.mergeSections`); the cache says what it lacks (`partial`) and a later start asks for those sections only, no sooner than 10 minutes after the failure (`refreshFailedAt`). With any saved catalog a background refresh uses `player_api` only: no `/get.php` fallback, nothing of another source (`xtream` / `m3u`) or login replaces it, and a refresh that delivers nothing leaves the list as it is (one WARN, `catalog:refresh-failed`). Only the viewer's Load replaces a saved catalog or tries `/get.php` over one. Do not replace a section with an empty result unless the provider answered healthily with nothing.
-12. **Keep `render()` cheap.** It runs on many events. Lists are capped (`slice(0,500)`, `CARD_ROW_LIMIT=20`, `CARD_ROWS_MAX=14`); lookups come from `Library.sectionView`. Do not add work per `timeupdate` beyond what exists; progress is written lazily (`scheduleWatchSave`).
-13. **Dialogs and Back** stay in sync: a new dialog id goes into `DialogManager.configure({order})` and gets a `BackNavigator` handler with the matching priority (`openDialogHandler(id,priority)`).
+12. **Keep `render()` cheap.** It runs on many events. A grid draws at most `Platform.profile.gridCap` cards (a search `searchCap`: 120 on the TV), rows `CARD_ROW_LIMIT=20` / `CARD_ROWS_MAX=14`, the list beside a player 500; lookups come from `Library.sectionView` (its id and url maps are built only when something was watched or favourited). **Write list, chip, series-nav and hero markup through `setHtml(el, html)` / `paintList(html, rows)`**: an identical write is skipped, which keeps nodes, images, scroll offset and the focus ring (and saved 13 % of a tab switch on the TV); do not mutate those nodes by hand between renders. Do not add work per `timeupdate` beyond what exists; progress is written lazily (`scheduleWatchSave`).
+13. **Dialogs and Back** stay in sync: a new dialog id goes into `DialogManager.configure({order})`, gets a `BackNavigator` handler with the matching priority (`openDialogHandler(id,priority)`) and a case in `getDefaultFocusInDialog` (where `settleTvFocus` puts the ring). The global `keydown` already keeps the remote's colour, transport and channel keys from reaching the page behind an open dialog; add the dialog to `tests/e2e/player-tvdialogs.test.js`.
 14. **Every network call takes an `AbortSignal`** (`beginLoad()` scopes); a cancelled load never touches the screen.
+15. **Validate settings where they are used.** A stored or typed value is normalised at the point of use (`normalizeProxyAddress` / `customProxyBase` for the Companion proxy address, `normalizeSubLook` for the subtitle look), so a damaged value never throws, reaches a style sheet or stops start-up (`tests/e2e/player-settings-guard.test.js`).
 
 ## Where things are
 
 | Need | Look at |
 |---|---|
-| Catalog load/normalise/cache | `loadViaXtream`, `applyLoaded`, `setCatalog`, `persistCatalog`, `refreshIfDue`, boot IIFE at the end of the file; pure parts in `core/catalog.js`, `core/refresh.js`, `core/m3u.js` |
+| Catalog load/normalise/cache | `loadViaXtream`, `applyLoaded`, `setCatalog`, `persistCatalog`, `noteRefresh`, `refreshIfDue`, `refreshCatalogInBackground`, boot IIFE at the end of the file; pure parts in `core/catalog.js`, `core/refresh.js`, `core/m3u.js` |
 | Storage and caches | `Core.Storage.create(window)` (`store`, `idbCache`, `onIssue`), `core/storage.js` `KEYS` |
 | Playback | `play`, `buildPlayPlan`, `modesForUrl`, `tryPlay`, `failPlayback`, `playFailure`, the `<video>` listener block |
 | Search | `Core.Search` (`rank`, `search`, `warm`), `SEARCH_DEBOUNCE_MS`, `#q` handler |
-| TV navigation | `setTvFocus`, `moveTvFocus`, `moveInCards`, `activateTvFocused`, the global `keydown` handler (oracle test: `tests/e2e/player-tvnav.test.js`) |
+| TV navigation | `setTvFocus`, `settleTvFocus`, `defaultTvFocus`, `moveTvFocus`, `moveInCards`, `activateTvFocused`, the global `keydown` handler (oracle test: `tests/e2e/player-tvnav.test.js`; dialogs: `player-tvdialogs.test.js`) |
 | Back | `BackNavigator.register` calls near `handleTvBack` |
 | Memory | `memoryGovernor`, `core/memory.js` |
 | Logs and secrets | `logApp`, `Core.Redact`, `SafetyNet.subscribe` |

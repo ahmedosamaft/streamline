@@ -94,7 +94,7 @@ Finish with the 3 riskiest places to change and the tests I would need.
 **Review my diff**
 
 ```text
-Review `git diff master...HEAD` against AGENTS.md rules 1 to 18 and the review checklist in docs/VIBE-CODING.md.
+Review `git diff master...HEAD` against AGENTS.md rules 1 to 20 and the review checklist in docs/VIBE-CODING.md.
 List only real problems (bugs, platform regressions, secrets, unredacted logs, missing tests), each with file, line and a fix.
 ```
 
@@ -133,6 +133,7 @@ applyQuiet(Boolean(store.get('quiet',false,'boolean')));
 ```
 
 3. Styles for the effect in `styles/app.css` under `body.quiet ...` (colours and sizes from tokens). TV size comes free (`body.tv-mode .set-row .pill` has `min-height:68px`). The row is reachable by D-pad automatically (dialog buttons are focus candidates).
+   A setting that is *typed or parsed* (an address, a colour, a size) is also validated where it is used, because a damaged stored value must never throw or reach a style sheet: see `normalizeProxyAddress` / `customProxyBase` (the "TV Companion Proxy" address) and `normalizeSubLook` (the subtitle look: size 8 to 200 px, `#rgb`/`#rrggbb`, opacity 0 to 1) in `js/app.js`, and `tests/e2e/player-settings-guard.test.js` as the template.
 4. Mobile: a TV-only row is hidden by adding `body.mobile .set-row:has(#quietBtn)` to the `display:none!important` list at the top of `styles/mobile.css`; a mobile-relevant row is styled under `body.mobile #settingsDlg` and fed by `SettingsPage` in `js/mobile.js`.
 5. Test: add a case to `tests/e2e/settings.test.js` (click, reload, state persisted); D-pad reaches it; mobile page looks right. A three-way choice (like "Visual effects") copies `#fxSeg` (`.seg` with `data-*` buttons) and its hook in `js/ui-kit.js`.
 
@@ -141,10 +142,10 @@ applyQuiet(Boolean(store.get('quiet',false,'boolean')));
 Registry plus tokens, no JavaScript elsewhere. Full recipe, contrast table and review: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#adding-a-theme) and the `add-theme` prompt.
 
 1. `js/theme.js`, `LIST`: `{key:'sunset',name:'Sunset',g:['#FF7A45','#FFB347','#FFE08A'],bg:'#1A0F14',surf:'#2A1820'}` (a capital-letter name that is not another product's; `light:true` only for a light theme: the registry test allows exactly one).
-2. `styles/tokens.css`, after the other theme blocks (closing `}` on its own line, hex literals):
+2. `styles/tokens.css`, after the other theme blocks (closing `}` on its own line, hex literals). The selector list **must also name `::backdrop`**: on webOS 25 (Chromium 120) a `::backdrop` does not inherit `:root` variables, so every variable the dialog scrim uses is declared on it too (a unit test fails otherwise):
 
 ```css
-[data-theme="sunset"]{
+[data-theme="sunset"],[data-theme="sunset"] ::backdrop{
   --bg:#1A0F14;--surf:#2A1820;--surf-2:#38212B;--hover:#472B38;--line:rgba(255,200,210,.14);
   --g1:#FF7A45;--g2:#FFB347;--g3:#FFE08A;
   --text:#FBEFF2;--mute:#C79AA7;--faint:#8D6573;
@@ -153,7 +154,7 @@ Registry plus tokens, no JavaScript elsewhere. Full recipe, contrast table and r
 }
 ```
 
-3. `npm.cmd test`: the design-system tests check registry and CSS list the same keys and every pair meets its WCAG ratio (adjust colours until they do). The Settings picker, `<meta name="theme-color">` and the phone status-bar tone follow automatically (`theme:change`, computed `--bg`).
+3. `npm.cmd test`: the design-system tests check registry and CSS list the same keys, every pair meets its WCAG ratio (the focus ring is checked against the page on the base scale and again on the TV block; adjust colours until they pass) and every `::backdrop` rule only uses variables declared on `::backdrop`. The Settings picker, `<meta name="theme-color">` and the phone status-bar tone follow automatically (`theme:change`, computed `--bg`).
 4. Screenshot all three profiles, full and lite ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#screenshot-review)).
 
 ### Add a ui-kit component (shared markup helper)
@@ -165,7 +166,7 @@ For markup that more than one screen needs (a badge, an empty state, a skeleton)
 ```js
 /** A small pill such as "HD". Escapes its text. */
 const pill=(text,tone='')=>`<i class="pill-tag${tone?' '+tone:''}">${esc(text)}</i>`;
-// ... const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,skeleton,watchImages,pill};
+// ... const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,hint,correctedHint,chip,skeleton,watchImages,pill};
 ```
 
 2. `styles/app.css` (or `player.css`): the classes, from tokens only (`var(--r-pill)`, `var(--sp-1)`, `var(--surf-2)`); if the component blurs, glows or loops, add the `body.fx-lite` variant; if TV needs another size, override the token under `body.tv-mode`, not the rule. Icons are `UI.ico('name')` from the SVG sprite in `index.html` (add a `<symbol id="i-name">` there for a new one; no emoji).
@@ -267,7 +268,7 @@ public void keepScreenOn(PluginCall call) {
 3. Native to JS: `notifyListeners("name", new JSObject().put(...))` in Java; in the bridge `onThing(listener){attempt(()=>plugins.Playback.addListener('name',listener))}` (see `onAction`, `onPipChange`).
 4. Permissions go in `AndroidManifest.xml`; runtime permissions use `@CapacitorPlugin(permissions=...)` and `requestPermissionForAlias`.
 5. Call it from a mobile module (`js/mobile.js`), never `Capacitor.Plugins` directly.
-6. A Java change needs a rebuilt APK: `node build-android.js`, `gradlew.bat assembleDebug`, `adb install -r`. A **new plugin class** also needs a `-keep` rule in `android/app/proguard-rules.pro` for the shrunk release build (sprint/android; `PlaybackPlugin` and `ShellPlugin` have them) and a check with `node tests\android\run.js plugins`. Verify on the emulator (android-device-check prompt) and add the method to the plugin tables in `docs/ARCHITECTURE.md` section 10 and `docs/ANDROID.md`.
+6. A Java change needs a rebuilt APK: `node build-android.js`, `gradlew.bat assembleDebug`, `adb install -r`. A **new plugin class** also needs a `-keep` rule in `android/app/proguard-rules.pro` for the shrunk release build (`PlaybackPlugin` and `ShellPlugin` have them) and a check with `node tests\android\run.js plugins` on the R8 build (`node tests\android\release.js --install --inspectable`). Verify on the emulator (android-device-check prompt) and add the method to the plugin tables in `docs/ARCHITECTURE.md` section 10 and `docs/ANDROID.md`.
 
 ### Add a TV remote key
 
@@ -302,9 +303,9 @@ $('#myClose').onclick=()=>closeDialogModal($('#myDlg'));
 // getDefaultFocusInDialog(d): if(d.id==='myDlg')return $('#myClose');
 ```
 
-   A dialog missing from `order` is invisible to the D-pad (`DialogManager.active()` returns null) even though Back still closes it.
-3. Styles: desktop/TV size in `styles/app.css` (and a `body.tv-mode #myDlg` size); mobile needs an equally specific reset because app.css sizes dialogs by id: `body.mobile #myDlg.page{width:100%;max-height:none}`. A dialog that should stay a small overlay on mobile goes in `ALWAYS_MODAL` in `js/dialogs.js`.
-4. Test: open/close with mouse, D-pad (focus lands, Back closes), mobile page with its back bar.
+   A dialog missing from `order` is invisible to the D-pad (`DialogManager.active()` returns null) even though Back still closes it. The same `getDefaultFocusInDialog` entry is where `settleTvFocus` puts the ring when the dialog opens or the focused element disappears; closing hands the focus back to what had it before (`{el, desc}` entries of `DialogManager`'s `beforeOpen` / `afterClose`). While any dialog is open the remote's colour, transport and channel keys do nothing to the page behind it (`getActiveModalDialog()` in the global `keydown`), so a dialog needs no key handling of its own to be safe.
+3. Styles: desktop/TV size in `styles/app.css` (and a `body.tv-mode #myDlg` size); mobile needs an equally specific reset because app.css sizes dialogs by id: `body.mobile #myDlg.page{width:100%;max-height:none}`. A dialog that should stay a small overlay on mobile goes in `ALWAYS_MODAL` in `js/dialogs.js`. Anything a `::backdrop` rule uses must be a variable declared on `::backdrop` (see the theme recipe).
+4. Test: open/close with mouse, D-pad (focus lands, Back closes, the ring returns to a visible element), mobile page with its back bar; add the dialog to the `OPEN` and `DIALOG_ID` maps in `tests/e2e/player-tvdialogs.test.js` (focus hand-back and key gating are then checked for it like for every other dialog).
 
 ## Debugging on each platform
 
@@ -352,13 +353,14 @@ await app.close();
 
 ## Review checklist
 
-- [ ] Rules 1 to 18 of AGENTS.md hold; mobile code only in `js/mobile*.js` / `styles/mobile.css` under `body.mobile`.
+- [ ] Rules 1 to 20 of AGENTS.md hold; mobile code only in `js/mobile*.js` / `styles/mobile.css` under `body.mobile`.
 - [ ] The diff is small, in the right region, and follows the file's terse style; no commented-out code.
 - [ ] Platform differences use `Platform.profile` flags; no new `navigator.userAgent` checks.
 - [ ] Cross-module signalling uses `Events` (documented in ARCHITECTURE); new closable layers register with `BackNavigator`; native goes through `NativeBridge`.
 - [ ] Pure logic is in `js/core/` with a unit test; persisted keys are registered in `Core.Storage.KEYS` and read with a guard; rebuildable caches obey `memory:low`.
 - [ ] Anything logged passes through `logApp` / `Core.Redact`; no raw URL or `xtSession` in `console.log`.
-- [ ] Every new interactive element is reachable by D-pad with a visible, unclipped `.tv-focus`; Back peels layers in order.
+- [ ] Every new interactive element is reachable by D-pad with a visible, unclipped, **static** `.tv-focus` (no transform or transition); Back peels layers in order; a new dialog has its `DialogManager` order entry, `BackNavigator` handler, `getDefaultFocusInDialog` case and a line in `player-tvdialogs.test.js`.
+- [ ] Catalog refresh rules are only changed in `js/core/refresh.js` (with `core-refresh-plan.test.js`): a saved catalog is never swapped by a background refresh.
 - [ ] No hidden player button (`#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#fs`, `#closePlayerBtn`) renamed or removed.
 - [ ] Colours, sizes and timings come from `styles/tokens.css`; a light and a dark theme checked; no new `backdrop-filter`, large blur, animated shadow or loop without a `body.fx-lite` variant; animations use `transform`/`opacity`; lists stay capped.
 - [ ] No emoji icons; no features newer than Chromium 120.
@@ -382,7 +384,7 @@ Each item was checked against the code or the dependencies in this repo; items m
 - **Rotation vs picture-in-picture:** the floating window is landscape-shaped but the screen is not rotated; auto-fullscreen therefore requires a rotated screen too (`Orientation.sideways`). The mini player stays a bar when the phone is turned.
 - **Emulator geometry:** `Medium_Phone_API_37.0` is 1080x2400 at 420 dpi, so device px = CSS px x 2.625 *(read rects through CDP and convert; never hard-code coordinates)*. `adb shell input swipe` produces real touch drags; `adb emu rotate` rotates the emulator. The AVD must be started by its exact name (`emulator -list-avds`).
 - **A Java or `android/` change does nothing until the APK is rebuilt and reinstalled**; `cap sync` only copies web files (and the installed app keeps its old copy until `adb install -r`).
-- **The WebView renderer is its own process**: a shell cannot kill it (the scenarios use the DevTools command `Page.crash`), and a crash recreates the activity (at most 3 losses in a minute, then the app ends quietly). Leak checks must count Activities and WebViews, not only the Java heap.
+- **The WebView renderer is its own process**: a shell cannot kill it (the scenarios use the DevTools command `Page.crash`), and a crash recreates the activity (up to 3 losses in a minute; the 4th ends the app quietly). Leak checks must count Activities and WebViews, not only the Java heap.
 - **Start the mock provider on the PC and `adb reverse` it** (`tests/android/mock.js`); never put a real playlist on a device that automation drives.
 
 **Media and providers**
@@ -413,7 +415,13 @@ Each item was checked against the code or the dependencies in this repo; items m
 - **Themes are guarded by contrast tests.** A new colour that looks fine can fail WCAG (text 7:1 on the page, 4.5:1 muted and accent text, 3:1 focus ring); `tokens.css` must declare exactly the keys of `Theme.list`, and `mobile.css` selectors must all start with `body.mobile`.
 - **Effects need a lite twin.** The TV profile runs `body.fx-lite`: a `backdrop-filter`, blur, glow or loop without a flat variant either costs the TV frames or is invisible there. JavaScript animations ask `Platform.fx.lite` / `motionOk()`.
 - **The mobile Back order is a contract**: dialogs, fullscreen, minimize the expanded player, series page, then the docked bar closes (`miniplayer` at priority 85). TV and desktop keep dialogs, fullscreen, series, player.
-- **The LAN proxy is not an open relay any more**: `/proxy` refuses loopback targets (`PROXY_ALLOW_LOOPBACK=1`), cross-site browsers and unknown Host names (`PROXY_ALLOW_CROSS_SITE=1`, `PROXY_ALLOWED_HOSTS`). The TV Companion Proxy flow (webOS or Android app calling the server) needs `PROXY_ALLOW_CROSS_SITE=1`; tests with a mock provider on loopback need `PROXY_ALLOW_LOOPBACK=1` (the harness sets it). The same switches exist as command-line flags `--allow-cross-site`, `--allow-loopback`, `--allowed-hosts=a,b` on `sprint/player` (not merged yet); an `npm run tv-server:companion` script is planned.
+- **The LAN proxy is not an open relay any more**: `/proxy` refuses loopback targets (`--allow-loopback`), cross-site browsers and unknown Host names (`--allow-cross-site`, `--allowed-hosts=a,b`; each flag has a `PROXY_*` variable that it overrides). The TV Companion Proxy flow (webOS or Android app calling the server) needs `npm.cmd run tv-server:companion` (`node server.js --allow-cross-site`); tests with a mock provider on loopback need `PROXY_ALLOW_LOOPBACK=1` (the harness sets it). A Companion address typed without `http://` or with a pasted `/proxy` tail is normalised by `normalizeProxyAddress`; an unreachable proxy is reported as "Could not reach the proxy at ...".
+- **A saved catalog is refreshed, never swapped.** A background refresh (start, stale, connection back) asks `Core.Refresh.plan` what it may do: never `/get.php` while something is saved, never replace a catalog with another source or login, never ask again for a section that failed less than 10 minutes ago, and a saved M3U catalog is not refreshed in the background at all. Only the viewer's **Load** ignores that. Changing the rules means changing `js/core/refresh.js` and `tests/unit/core-refresh-plan.test.js` together.
+- **`::backdrop` does not inherit `:root` custom properties before Chromium 122** (webOS 25 is 120): a scrim rule that uses `var(--x)` is invalid there and the dialog opens over a fully lit page. Declare every variable a `::backdrop` rule uses on `::backdrop` too (`tokens.css` does for `--ink-rgb` and in each theme block); a unit test checks it.
+- **The TV focus ring is static.** No `transform`, no `transition` on `.tv-focus` or on card thumbs under `body.tv-mode`: an animated ring costs a compositor layer and a compositing pass per key press (34 ms against 24 ms at 6x CPU). Do not raise a whole card with `z-index` either: the ring belongs to the poster.
+- **An identical write is skipped.** `setHtml(el, html)` and `paintList(...)` remember what a container last received; if you change those nodes by hand between two renders the next identical render will not repair them. Change state, then `render()`.
+- **Perf numbers need raster posters.** The mock's default SVG posters are documents of their own and distort main-thread timings (+25 % on a tab switch); measure with `--images raster`, interleaved against a baseline ([PERFORMANCE.md](PERFORMANCE.md)).
+- **An open dialog owns the remote.** Colour, transport and channel keys do nothing to the page behind it; the remote's Play/Pause therefore cannot pause a title playing under a dialog (a pending decision, [STATUS.md](STATUS.md)).
 - **Playwright `page.mouse` moves take zero time** and the mini player measures velocity from `performance.now()` samples, so a scripted drag reads as an infinite fling. Add real delays or use `adb shell input swipe`. Also: a stray click can land on a list row and start playing a stale item; `page.goto` can take minutes with external images (use local ones).
 
 **Tooling and builds**

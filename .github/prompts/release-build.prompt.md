@@ -13,7 +13,7 @@ argument-hint: new version (e.g. 1.2.1) or "rebuild current version", and which 
 
 ## Steps
 
-1. **Preflight.** `git status` clean (or only the intended changes); on the right branch; `npm.cmd test` and `npm.cmd run test:e2e` green (and the robust files for what changed); no secrets in the diff; CI (`.github/workflows/ci.yml`) green when the branch is on GitHub.
+1. **Preflight.** `git status` clean (or only the intended changes); on the right branch; `npm.cmd test` and `npm.cmd run test:e2e` green (and the robust files for what changed); no secrets in the diff; CI (`.github/workflows/ci.yml`) green when the branch is on GitHub (it has never run there yet). Read the open items in [docs/STATUS.md](../../docs/STATUS.md): the prefilled provider defaults must become placeholders before a public release, the LG build has not been verified on the real TV since the sprint, and there is no Android release signing key.
 2. **Versions are consistent**: `package.json`, `package-lock.json` (first two `"version"` lines), `appinfo.json`, and `android/app/build.gradle` (`versionName`; **increase `versionCode` for every new Android build you will distribute**).
 
 ```powershell
@@ -26,7 +26,7 @@ $g = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"'
 3. **Build only what was asked**, one at a time (they are heavy):
    - Web bundles: `node build-android.js --no-sync` stages `www\` (fast sanity check of the staging step, same as CI).
    - LG: `node build-lg-tv.js` writes `dist\lg-webos\` and `dist\com.streamline.iptv_<version>_all.ipk`. Read the last line: `(ares-package)` or `(built-in)`; `ares-package` minifies, so also run `node tests\e2e\run.js --file package-tv` (it unpacks both packagers' output and boots it from `file://`). The committed brand icons are kept (rebuilt from `icon.ico` only when missing); `git status` should stay clean.
-   - Android: set `JAVA_HOME` (JDK 21) and `ANDROID_HOME`, then `node build-android.js; Push-Location android; .\gradlew.bat assembleDebug --no-daemon; Pop-Location` gives `android\app\build\outputs\apk\debug\app-debug.apk` (debug-signed). For a shrunk release build (sprint/android: R8 + resource shrinking) use `node tests\android\release.js [--install]`; it is signed with the **debug** key for local testing only, and a published APK needs the maintainer's own keystore (never in the repo).
+   - Android: set `JAVA_HOME` (JDK 21) and `ANDROID_HOME`, then `node build-android.js; Push-Location android; .\gradlew.bat assembleDebug --no-daemon; Pop-Location` gives `android\app\build\outputs\apk\debug\app-debug.apk` (debug-signed). For a shrunk release build (R8 + resource shrinking) use `node tests\android\release.js [--install]`; it is signed with the **debug** key for local testing only, and a published APK needs the maintainer's own keystore (never in the repo; there is none yet, see [docs/STATUS.md](../../docs/STATUS.md)).
    - Windows: `npm.cmd run dist` (or `node node_modules\electron-builder\cli.js --win`) gives `dist\Streamline Setup <version>.exe` and the portable `dist\Streamline <version>.exe`. Close any running Streamline first.
 4. **Verify each artifact**:
 

@@ -6,10 +6,10 @@ How the tests are organised, how to run them, how to write a new one, and how to
 
 | Suite | Command | Speed | Needs | Proves |
 |---|---|---|---|---|
-| unit | `npm.cmd test` | seconds | Node 22 | pure logic: `js/core/*`, `Theme`, `UI`, `Platform`, `Events`, `DialogManager`, `BackNavigator`, `NativeBridge`, `LibraryLoader`, `stage-web`, the mock provider itself; plus drift guards: `core-keys` (every persisted key is registered, read with its guard, and "Reset settings" removes exactly the preferences), `core-umd` (script order and UMD rules), `design-system` (tokens, themes, WCAG contrast, mobile scoping) |
+| unit | `npm.cmd test` | seconds | Node 22 | pure logic: `js/core/*`, `Theme`, `UI`, `Platform`, `Events`, `DialogManager`, `BackNavigator`, `NativeBridge`, `LibraryLoader`, `stage-web`, the mock provider itself; plus drift guards: `core-keys` (every persisted key is registered, read with its guard, and "Reset settings" removes exactly the preferences), `core-umd` (script order and UMD rules), `design-system` (tokens, themes, WCAG contrast with a TV row per theme, every `::backdrop` variable declared on `::backdrop`, mobile scoping); `core-refresh-plan` and `core-refresh` pin the refresh policy (580 pass and 1 documented todo at `c69e59a`) |
 | e2e | `npm.cmd run test:e2e` | minutes | system Google Chrome | user flows in the real page on the mobile, TV and desktop profiles |
 | robust | `npm.cmd run test:robust` | many minutes | Chrome (Electron for one file) | the app survives a broken world: provider faults, offline, storage abuse, hostile and huge catalogs, CPU/heap limits, monkey input, leaks, credential leaks |
-| perf | `npm.cmd run test:perf` | minutes per run | Chrome | numbers (boot, search, tab switch, scroll jank, D-pad latency, memory) per profile, size and CPU throttle |
+| perf | `npm.cmd run test:perf` | minutes per run | Chrome | numbers (boot, search, tab switch, scroll jank, D-pad latency, memory) per profile, size and CPU throttle; `tests/perf/forensics/` explains them |
 | android | `node tests\android\run.js <scenario>` | minutes | adb + emulator or phone | the native layer on a device ([ANDROID.md](ANDROID.md)) |
 | CI | `.github/workflows/ci.yml` | | GitHub Actions | `npm test` + bundle staging (Android, LG `.ipk`) + the e2e suite |
 
@@ -69,7 +69,11 @@ The runners themselves set `SL_PROFILE`, `SL_ROOT`, `SL_SIZE`, `SL_HEADED`, `SL_
 | `browse`, `search`, `series`, `favorites`, `history`, `login`, `settings` | sections and chips, search (English, Arabic, odd input), series and episodes, favourites, history and resume, first run and playlist sources, themes and settings |
 | `mobile`, `desktop`, `tv-navigation` | profile-only behaviour: bottom nav, hero swipe, mini player, Back chain; shortcuts and fullscreen; D-pad, Back unwinding, colour keys, on-screen keyboard |
 | `player-fullscreen`, `player-hero-swipe`, `player-network`, `player-races`, `player-safety`, `player-subtitles`, `player-teardown`, `player-tvnav`, `player-proxy-security` | fullscreen intents, hero gestures, load cancellation and messages, zapping and engine fallback, the safety net, subtitles end to end, 60 open/close cycles, the TV focus mover against the old implementation (oracle), the LAN proxy's caller rules |
-| `core-data` | the data layer end to end: indexed search, episode caching, persistence, cache hydration, playlist switching, storage failures |
+| `player-tvdialogs` | TV only: a dialog that closes hands the focus to something visible (the same card when it is still there, else the first card or chip), an open dialog owns the remote (colour, transport and channel keys do nothing to the page behind it), a dialog over a dialog (the on-screen keyboard over "+ Playlist"), a render running behind a dialog (the background refresh does exactly that), a title playing under a dialog |
+| `player-settings-guard` | settings read back from storage or typed in are validated where they are used: the "TV Companion Proxy" address (type, URL parse, a missing `http://`, a pasted `/proxy` tail) and the subtitle look (size, colours, opacity); desktop profile only, the code is shared |
+| `player-companion` | the TV Companion Proxy the way the packaged webOS app uses it: the page loads from `file://` (an opaque origin, so every request is cross-site), its Proxy setting points at `server.js` started with `--allow-cross-site`, and the catalog, a search and a movie all travel through `/proxy` with web security **on**; without the flag the same page is refused. Needs `build-lg-tv.js` and `server.js` in the checkout under test |
+| `design` | design-system invariants on every platform, measured as geometry in the page (no screenshots compared): no horizontal overflow, placeholders that never print an id, the typo hint, an entrance fade that cannot leave the list dimmed, the effects switch, and on the TV a focus ring and text that are never clipped or hidden behind the hint bar |
+| `core-data` | the data layer end to end: indexed search, episode caching, persistence, cache hydration, playlist switching, storage failures, the NEW badge (from the provider, from IndexedDB and from the fast-boot snapshot) |
 | `package-tv` | builds the `.ipk` with `ares-package` and with the built-in packager into `tests/.cache`, unpacks it in pure Node and checks the content |
 
 | robust file | Covers |
@@ -77,7 +81,7 @@ The runners themselves set `SL_PROFILE`, `SL_ROOT`, `SL_SIZE`, `SL_HEADED`, `SL_
 | `api-faults`, `stale-cache`, `network` | every provider call broken every way; a partial refresh keeps the cache; offline, slow links, reconnect |
 | `storage`, `environment`, `catalog`, `credentials` | full/blocked/missing storage and garbage settings; rotation, resize, visibility; hostile titles and 32k/15k/11k catalogs; no secret in any log |
 | `player-faults`, `zapping`, `leaks`, `throttle`, `heap-limit`, `monkey` | broken streams end in an error card; latest pick wins; heap/DOM/listeners plateau; 4x and 6x CPU; capped heaps; seeded random input |
-| `player-server`, `player-electron` | `server.js` (allow-list, SSRF rules, caching, compression); the Electron IPC HTTP client, caps, crash recovery (skips itself where Electron cannot start) |
+| `player-server`, `player-electron` | `server.js` (allow-list, SSRF rules, caching, compression, the command-line flags with their precedence over the environment, `--help`, the start-up banner); the Electron IPC HTTP client, caps, crash recovery (skips itself where Electron cannot start) |
 
 ## Profiles
 
@@ -101,13 +105,15 @@ A deterministic synthetic provider; the only account is **`demo` / `demo`** (tes
 | `...&action=get_vod_categories`, `get_vod_streams`, `get_live_categories`, `get_live_streams`, `get_series_categories`, `get_series`, `get_series_info&series_id=`, `get_vod_info&vod_id=` | the catalog (optional `category_id` filter); PHP-style JSON escapes by default |
 | `/movie/`, `/series/`, `/live/` `USER/PASS/ID.EXT` | the sample video (`tests/fixtures/sample.webm`, VP8/Opus, about 20 s) with Range support, whatever the extension, so `.mp4` and `.mkv` URLs play. Live `.ts` / `.m3u8` also return the webm: hls.js and mpegts.js reject it and the native step plays it, so live is covered for UI and failure handling, **not for real HLS/TS behaviour** |
 | `/get.php?...&type=m3u_plus&output=ts\|m3u8` | the same catalog as an M3U playlist |
-| `/img/<vod\|live\|series\|backdrop\|episode>/ID.svg` | generated posters (a few are 404, slow or multi-megabyte) |
+| `/img/<vod\|live\|series\|backdrop\|episode>/ID.svg` | generated posters (a few are 404, slow or multi-megabyte): SVG with the title by default, or with `images: 'raster'` (`--images raster`) a PNG body (342x513) on the same URL from `tests/mock/raster.js` |
 
 Sizes (`size` option, `--size`): `tiny` 40 movies / 12 series / 24 channels, `small` 200 / 60 / 80, `default` 2,000 / 600 / 400, `huge` 32,000 / 15,000 / 11,000. The catalog is generated from a seed (`seed` option), so every run sees the same titles. Anchor titles tests can search for are listed by `GET /__mock/info` (`stack.known`): for example "Midnight Harbor" and the Arabic "ليل القاهرة". `mock: { hostile: true }` adds titles and categories that break naive rendering (markup, 5000-character names, ZWJ emoji, bidi overrides, control characters, a lone surrogate, names like `__proto__`).
 
-Provider options (`mock` option of `startStack`, also `POST /__mock/config`): `maxConnections`, `gzip`, `phpJson`, `mediaBytesPerSec`, `imageCache`, `cacheLists` (generate big lists once: steadier perf timings), `liveMode` (`'fixture'` or `'fail'`), `m3uContentType`, `outputFormats`, `credentials`, `counts`, `hostile`.
+Provider options (`mock` option of `startStack`, also `POST /__mock/config`): `maxConnections`, `gzip`, `phpJson`, `mediaBytesPerSec`, `imageCache`, `images` (`'svg'` default, `'raster'`), `cacheLists` (generate big lists once: steadier perf timings), `liveMode` (`'fixture'` or `'fail'`), `m3uContentType`, `outputFormats`, `credentials`, `counts`, `hostile`.
 
-Run it by hand: `node tests\mock\xtream-server.js --port 0 --size small [--seed N] [--gzip] [--hostile]`.
+Why `images: 'raster'` exists: an SVG poster is a document of its own that lays out and paints on the main thread, so a grid of SVG posters adds about 670 ms to a 6x TV cold boot that a real catalog's JPEG posters (decoded off the main thread) do not cost. Performance runs that gate on main-thread time use `--images raster`; the default stays SVG so older reports remain comparable.
+
+Run it by hand: `node tests\mock\xtream-server.js --port 0 --size small [--seed N] [--gzip] [--hostile] [--images raster]`.
 
 ### Fault injection (`tests/mock/faults.js`)
 
@@ -153,6 +159,7 @@ await app.close(); await browser.close(); await stack.stop();
 | `query` | none | extra query string, for example `lite=1&theme=daylight` |
 | `initScripts` | none | functions (or `{fn, arg}`) that run in the page before any app script: break an API, fill storage |
 | `faults`, `size`, `root` | | passed to the stack it creates |
+| `basePath`, `startUrl`, `setup` | none | experiments: `basePath` serves a copy of the app from a sub-folder of the app server, `startUrl` opens any other page first (for example a `file://` copy), `setup(context)` runs before the first navigation (request rewriting) |
 | `throttle` | none | `{ cpu: 4, network: 'fast3g' }`; presets `slow3g`, `fast3g`, `4g`, or `{latency, down, up}`; `network: 'offline'` |
 | `lag` | false | record event-loop lag; read it with `app.lag()` |
 | `isolate` | false | abort every request that is not to this machine (keeps fuzzing off the real internet) |
@@ -234,7 +241,7 @@ suite('api-faults-example', { size: 'small' }, ({ t }) => {
 
 ### Perf cell
 
-A cell is a profile x size x CPU (x network) combination measured by `tests/perf/scenarios.js` (`measureCell`). To add a metric, record it in `interactions()` or `collectBoot()` and register it in `flatten()` (and in `COLUMNS` of `tests/perf/report.js` if it should be a headline column). In-page probes (`tests/perf/probes.js`) are serialised into the page, so they cannot use anything from their module scope. See [PERFORMANCE.md](PERFORMANCE.md).
+A cell is a profile x size x CPU (x network) combination measured by `tests/perf/scenarios.js` (`measureCell`). To add a metric, record it in `interactions()` or `collectBoot()` and register it in `flatten()` (and in `COLUMNS` of `tests/perf/report.js` if it should be a headline column). In-page probes (`tests/perf/probes.js`) are serialised into the page, so they cannot use anything from their module scope. Gate on main-thread numbers with `--images raster` (see the mock provider above). See [PERFORMANCE.md](PERFORMANCE.md) for the budgets and the forensics tools below for finding *why* a number moved.
 
 ### Conventions that keep the suites honest
 
@@ -243,6 +250,34 @@ A cell is a profile x size x CPU (x network) combination measured by `tests/perf
 - A known app bug gets `{ todo: 'reason' }`, never a deleted or weakened assertion.
 - Put a timing budget in a robust test only as a generous guard against pathological slowness; precise numbers belong to the perf suite.
 - When a fix changes behaviour that an old test pinned, change the test in the same commit and say why in the message.
+
+## Performance forensics (`tests/perf/forensics/`)
+
+The perf suite says *that* a number moved; these tools say *why*. All of them need one Chrome and nothing else running, write under `tests/reports/forensics/<label>/` (git-ignored) and are described with their options in the header comment of each file. The host is shared and noisy (identical variants differ by about 200 ms in boot wall time), so prefer the interleaved tools (`ab.js`, `series.js`, `css-bench.js`, `card-bench.js`) to two sequential runs.
+
+| Tool | Use |
+|---|---|
+| `collect.js --root DIR --label NAME --profile tv --cpu 6 --reps 4 [--images raster] [--phases cold,warm,tab,chip,search,dpad,play]` | records a Chrome trace and a V8 CPU profile per phase (cold boot, warm boot, tab and chip switches, search burst, D-pad, play start) and a per-phase `summary.json`; `--variants` boots rewritten copies of the app (see `experiment.js`) |
+| `report.js --base LABEL --head LABEL [--dir tv-6x] [--section phases\|buckets\|events\|scripts\|functions\|ranked]` | side-by-side medians of two collected labels: where main-thread time went |
+| `series.js --roots base=DIR,head=DIR --prefix NAME` | runs `collect.js` for several roots round-robin so drifting host load hits every root alike |
+| `ab.js --root DIR --variants a,b --scenarios tab,chip,rerender,dpad --rounds 8 --cpu 6` | in-page A/B: toggles variants (injected CSS, patched app functions) inside one running page and measures them alternately; "wins" counts rounds faster |
+| `experiment.js`, `variants.js` | boot the app under variants of its own files against a control; compact comparison table |
+| `css-bench.js`, `card-bench.js`, `css-stats.js`, `sizes.js`, `probe-layers.js` | micro-benchmarks and static inventories: style/layout cost of the stylesheets and of a 300-card grid, selector kinds and costly declarations, script and CSS sizes (raw, gzip, minified), composited layers and paint properties |
+| `waterfall.js TRACE`, `recalcs.js TRACE` | read a recorded trace like the DevTools Performance panel: long tasks, every style recalculation and layout with its trigger (`analyze.js` and `trace.js` are the libraries behind the analysis and the recording) |
+| `snapshot.ps1 <name>` | copies the working tree (uncommitted edits included) to `tests/.cache/sl-<name>` so a long measurement keeps a fixed copy while you keep editing |
+
+Method that held up in the sprint: measure the baseline and the head in the same interleaved series, confirm a suspect with an in-page A/B (8 to 10 rounds), then ship the fix and re-run the series. The numbers are in [PERFORMANCE.md](PERFORMANCE.md).
+
+## Android on-device scenarios (`tests/android/`)
+
+`node tests\android\run.js list` prints them; each scenario runs inside `saveState()` / `restoreState()` (display size, font scale, rotation, theme, animations and navigation mode always come back), writes `report-<scenario>-<time>.json` (default folder `%TEMP%\sl-android`) and exits non-zero when a check fails or a crash or ANR line shows up in logcat. Common options: `--apk=path` (install first), `--out=dir`. Full map, device matrix and emulator pitfalls: [ANDROID.md](ANDROID.md).
+
+| Scenario | Checks |
+|---|---|
+| `startup`, `trace`, `launch`, `ab` | cold-start timing, the `Startup` log timeline, the frame timeline (no white flash or blank frame between splash and page), A/B of two APKs |
+| `memory`, `huge`, `posters`, `cycles` | meminfo through boot, scrolling, playing and closing; a 58,000-item catalog; 600x900 to 2000x3000 posters; open/close cycles must not grow Activities or WebViews |
+| `http`, `poster-host` | huge JSON through Capacitor HTTP vs `fetch` vs XHR; a title still starts while a poster host never answers |
+| `crash`, `service`, `plugins`, `matrix` | renderer crashes and process death, media notification and foreground service, every Capacitor plugin answers, screens x densities x font scales x orientations x themes |
 
 ## Oracles and baselines
 
@@ -272,7 +307,7 @@ A cell is a profile x size x CPU (x network) combination measured by `tests/perf
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes to `master`/`main` and on pull requests, Node 22, `ELECTRON_SKIP_BINARY_DOWNLOAD=1`:
+`.github/workflows/ci.yml` runs on pushes to `master`/`main` and on pull requests, Node 22, `ELECTRON_SKIP_BINARY_DOWNLOAD=1` (the workflow has not run on GitHub yet: it was only checked locally, see [STATUS.md](STATUS.md)):
 
 | Job | Steps |
 |---|---|
@@ -290,5 +325,5 @@ The robust and perf suites and the Electron and Android tests are run locally (t
 | `SL_SLOW`, `SL_SEED`, `SL_MONKEY_SECONDS`, `SL_LEAK_CYCLES`, `SL_HEAP_LIMITS`, `SL_HEAP_MUST_PASS`, `SL_NO_TODO` | robust suite | see above |
 | `STREAMLINE_MAX_WIRE_MB`, `STREAMLINE_MAX_DECODED_MB`, `STREAMLINE_REQUEST_DEADLINE_MS`, `STREAMLINE_HANG_RELOAD_MS` | Electron main process | shrink the limits so tests can hit them with small payloads |
 | `STREAMLINE_DIST_DIR`, `STREAMLINE_PACKAGER` | `build-lg-tv.js` | move the output; `auto`, `ares` or `builtin` packager |
-| `PROXY_ALLOW_LOOPBACK`, `PROXY_ALLOW_CROSS_SITE`, `PROXY_ALLOWED_HOSTS`, `PORT` | `server.js` | proxy policy and port (the harness sets `PORT` and `PROXY_ALLOW_LOOPBACK`) |
+| `PORT`, `HOST`, `PROXY_ALLOW_LOOPBACK`, `PROXY_ALLOW_CROSS_SITE`, `PROXY_ALLOWED_HOSTS` | `server.js` | proxy policy and port; each has a flag (`--port`, `--host`, `--allow-loopback`, `--allow-cross-site`, `--allowed-hosts`) that wins (the harness sets `PORT` and `PROXY_ALLOW_LOOPBACK`) |
 | `ANDROID_HOME`, `ANDROID_SERIAL`, `SL_CDP_PORT`, `SL_OUT` | `tests/android` | SDK path, device, DevTools port (9222), report folder |

@@ -9,9 +9,9 @@ argument-hint: what changed (or "full pass") and whether the TV is reachable
 
 ## Read first
 
-- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): section 8 (TV navigation and the on-screen keyboard) and section 5 (Back chain). `js/app.js`: `setTvFocus`, `collectFocusables`, `moveTvFocus` (zones 1 to 7), `moveInCards`, `activateTvFocused`, the global `keydown` handler.
+- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md): section 8 (TV navigation, `settleTvFocus`, dialog key gating and the on-screen keyboard) and section 5 (Back chain). `js/app.js`: `setTvFocus`, `settleTvFocus`, `defaultTvFocus`, `collectFocusables`, `moveTvFocus` (zones 1 to 7), `moveInCards`, `activateTvFocused`, the global `keydown` handler (`REMOTE_SHORTCUT_CODES`).
 - [docs/TESTING.md](../../docs/TESTING.md) (harness, `app.press`, profiles), [README.md](../../README.md) "LG Smart TV Remote" table, [docs/DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) "TV focus rules".
-- Existing coverage: `tests/e2e/tv-navigation.test.js` (D-pad, Back unwinding, colour keys, on-screen keyboard), `tests/e2e/player-tvnav.test.js` (the focus mover against the pre-optimisation implementation: it must stay green), `tests/robust/monkey.test.js` (random keys, exactly one visible focus ring).
+- Existing coverage: `tests/e2e/tv-navigation.test.js` (D-pad, Back unwinding, colour keys, on-screen keyboard), `tests/e2e/player-tvnav.test.js` (the focus mover against the pre-optimisation implementation: it must stay green), `tests/e2e/player-tvdialogs.test.js` (a closed dialog hands the focus to something visible, an open dialog owns the remote, the ring follows a zap), `tests/e2e/design.test.js` (the ring and the text are never clipped), `tests/robust/monkey.test.js` (random keys, exactly one visible focus ring).
 
 ## Keys (as the app reads them; the harness names in parentheses)
 
@@ -25,7 +25,7 @@ argument-hint: what changed (or "full pass") and whether the TV is reachable
 | `Rewind`, `FastForward` | `MediaRewind` 412, `MediaFastForward` 417 | seek -/+10 s with burst acceleration |
 | `ChUp`, `ChDown` | `ChannelUp` 427, `ChannelDown` 428 (also `PageUp`/`PageDown`) | previous / next item |
 
-Inside the on-screen keyboard: Red delete, Green done, Yellow space, Blue EN/Arabic, CH up shift, CH down symbols, Rewind clear.
+Inside the on-screen keyboard: Red delete, Green done, Yellow space, Blue EN/Arabic, CH up shift, CH down symbols, Rewind clear. **While any dialog is open the colour, transport and channel keys do nothing to the page behind it** (they are swallowed; PageUp/PageDown may still scroll a long dialog): a Red press under the Settings dialog must not favourite the title behind it, and Play/Pause does not reach a title playing under a dialog (a pending decision, [docs/STATUS.md](../../docs/STATUS.md)).
 
 ## Steps
 
@@ -53,9 +53,10 @@ const focused = (app) => app.evaluate(() => { const e = document.querySelector('
 3. **Player:** OK on a title opens fullscreen; OK pauses and shows the control bar; Left/Right scrub the timeline (10 s, then 20 / 30 / 60 s bursts); Down moves to the buttons, Up back to the timeline; Back minimises. CH +/- changes item. Stop closes.
 4. **Back chain** in order: keyboard, option picker, exit dialog, logs, subtitles, add playlist, settings, fullscreen, series page, player, then the exit dialog (Cancel keeps watching). Check each layer both with `Back` and `Escape`; a second Back within 250 ms is ignored by design (the harness's `closePlayerUi` waits for it).
 5. **Keyboard:** open from search (Green) and from an Add-playlist field (OK on the input); type, shift, symbols, Arabic, Done submits search; the TV IME button hands over to native input.
-6. **Visuals:** screenshot each zone focused: ring visible, **not clipped**, readable at sofa distance, no missing-glyph boxes (no emoji), nothing outside the safe margin; also with `query: 'lite=1'` (the TV's own profile is lite).
-7. **Automated guard:** `node tests\e2e\run.js --profile tv` (all TV e2e files) and `node tests\robust\run.js --profile tv --file monkey`. A change to the focus mover that breaks `player-tvnav` is a behaviour change: fix the code, not the oracle.
-8. **Real TV (when reachable):** `Test-NetConnection 192.168.1.113 -Port 9922`. If it answers: `node build-lg-tv.js`, then (versions come from `appinfo.json`)
+   **Dialogs:** open each dialog (settings, logs, subtitles, add playlist, exit, the keyboard over add playlist), press the colour and transport keys (nothing behind it may react), close it with Back and with its button: the ring must land on the element that had it (or the first card or chip), never on the closed dialog, and a list redrawn behind the dialog (a background refresh does that) must not strand it.
+6. **Visuals:** screenshot each zone focused: ring visible (static, 12 px shell: gap, ring, halo), **not clipped**, readable at sofa distance, no missing-glyph boxes (no emoji), nothing outside the safe margin; the dialog scrim must darken the page (it was transparent on Chromium 120 before the `::backdrop` fix); also with `query: 'lite=1'` (the TV's own profile is lite).
+7. **Automated guard:** `node tests\e2e\run.js --profile tv` (all TV e2e files, `player-tvdialogs` and `design` included) and `node tests\robust\run.js --profile tv --file monkey`. A change to the focus mover that breaks `player-tvnav` is a behaviour change: fix the code, not the oracle.
+8. **Real TV (when reachable; it has not been run on this build since the sprint, [docs/STATUS.md](../../docs/STATUS.md)):** `Test-NetConnection 192.168.1.113 -Port 9922`. If it answers: `node build-lg-tv.js`, then (versions come from `appinfo.json`)
 
 ```powershell
 $v = (Get-Content appinfo.json -Raw | ConvertFrom-Json).version

@@ -21,7 +21,7 @@ How Streamline looks and why: tokens, themes, components, the rendering profile 
 | `styles/mobile.css` | everything for phones, every selector under `body.mobile` (enforced by a unit test) |
 | `js/theme.js` | theme registry, legacy-key migration, applies the theme before first paint |
 | `js/ui-kit.js` | pure markup builders and a few DOM hooks (`UI`) |
-| `index.html` | links the stylesheets **tokens, app, player, mobile** in that order, then loads `theme.js` and `ui-kit.js` in `<head>`; contains the SVG sprite (`<symbol id="i-...">`, `brand-mark`, gradients) |
+| `index.html` | links the stylesheets **tokens, app, player, mobile** in that order, then loads `theme.js` and `ui-kit.js` in `<head>`; `<body class="no-media">` starts with `js/platform.js` (it sets the platform classes before the first layout); contains the SVG sprite (`<symbol id="i-...">`, `brand-mark`, gradients) |
 
 ## Tokens
 
@@ -38,9 +38,13 @@ Declared on `:root` (base scale), overridden per theme on `<html data-theme="...
 | effects | `--glass` (`blur(18px) saturate(1.5)`), `--glass-a`, `--sh-1/2/3`; derived `--glass-bg`, `--e1/e2/e3` (elevations), `--glow`, `--btn-glow` |
 | brand | `--g1/g2/g3` gradient stops, derived `--grad` (the brand gradient), `--live`, `--star`, `--heart`, `--ok`, `--danger`, `--ink-rgb` |
 | theme colours | `--bg`, `--surf`, `--surf-2`, `--hover`, `--line`, `--text`, `--mute`, `--faint`, `--acc` (+ `--acc-rgb`, `--acc-text`), `--acct` (label colour on the accent/gradient), `--shadow-rgb`, `--glass-rgb`, `color-scheme`; optional `--g1..3`, `--live`, `--ok`, `--danger`, `--ring-base`, `--sh-*` |
-| focus | derived `--ring` (gradient middle, or the accent in the light theme through `--ring-base`), `--ring-rgb` |
+| focus | derived `--ring` (the theme's own: `--ring-base` when a theme defines one, as Daylight does with its deeper accent, else the middle gradient stop `--g2`), `--ring-rgb`; the TV scale does **not** restate `--ring` (it once did, which gave Daylight a 2.1:1 ring) |
 
 A `var(--x)` without a fallback must be defined by a stylesheet; the only custom properties set by scripts are `--h`, `--p`, `--i`, `--a`, `--a2`, `--b`, `--s`, `--sub-bg`, `--sub-fg`, `--sub-sz` and `--sub-shadow` (a unit test keeps this list honest).
+
+### `::backdrop` does not see `:root` variables on webOS 25
+
+Before Chromium 122 (webOS 25 ships 120) a `::backdrop` pseudo-element does **not** inherit custom properties from `:root`: a rule on it that uses `var()` is invalid there, and the dialog scrim and the phone page backdrop were fully transparent (every dialog opened over a lit page). So every variable a `::backdrop` rule uses is declared on `::backdrop` itself: `--ink-rgb` in `:root,::backdrop{...}`, and `--bg` (plus the rest of the set) in every theme block, whose selector list also names `::backdrop` (`:root,[data-theme="ember"],::backdrop` for the default, `[data-theme="daylight"],[data-theme="daylight"] ::backdrop` for the others). `tests/unit/design-system.test.js` fails when a `::backdrop` rule uses a variable that is not declared on `::backdrop` (it reports the pre-fix stylesheets), and the theme test keeps both selector lists complete. A new `::backdrop` rule must only use variables that are declared that way.
 
 ## Themes
 
@@ -58,8 +62,8 @@ A `var(--x)` without a fallback must be defined by a stylesheet; the only custom
 ### Adding a theme
 
 1. **Registry** (`js/theme.js`): add `{ key, name, g: [3 hex stops], bg, surf }` (add `light: true` only for a light theme; the registry test pins **exactly one** light theme, so a second one means changing that assertion on purpose). Names must not borrow another product's name (the test bans `youtube`, `netflix`, `twitch`, `spotify`, `ocean`, `yt`) and start with a capital letter.
-2. **Tokens** (`styles/tokens.css`): add a `[data-theme="key"]{ ... }` block after the existing ones, closing with `}` on its own line, with the full set: `--bg --surf --surf-2 --hover --line --text --mute --faint --acc --acc-rgb --acc-text --acct --shadow-rgb --glass-rgb color-scheme` (plus gradient stops, `--live`, `--ok`, `--danger` where the base values would fail contrast). Theme colours are hex literals: the contrast test parses them.
-3. **Contrast** (`npm.cmd test`, `design-system.test.js`): every theme must meet WCAG ratios for text on page 7, text on panels 7, text on hover 4.5, muted text 4.5, placeholder 3, accent text 4.5, button label on each gradient stop and on the accent 4.5, error and success text 4.5, white on `--live` 4.5, focus ring against the page 3. The test also checks that `tokens.css` declares exactly the registered keys.
+2. **Tokens** (`styles/tokens.css`): add a `[data-theme="key"],[data-theme="key"] ::backdrop{ ... }` block after the existing ones (the selector list must also name `::backdrop`, see above), closing with `}` on its own line, with the full set: `--bg --surf --surf-2 --hover --line --text --mute --faint --acc --acc-rgb --acc-text --acct --shadow-rgb --glass-rgb color-scheme` (plus gradient stops, `--live`, `--ok`, `--danger` where the base values would fail contrast). Theme colours are hex literals: the contrast test parses them.
+3. **Contrast** (`npm.cmd test`, `design-system.test.js`): every theme must meet WCAG ratios for text on page 7, text on panels 7, text on hover 4.5, muted text 4.5, placeholder 3, accent text 4.5, button label on each gradient stop and on the accent 4.5, error and success text 4.5, white on `--live` 4.5, focus ring against the page 3 (checked a second time against the `body.tv-mode` block, so a future TV override of `--ring` is caught; the colour helper expands 3-digit hex, `#000` for Noir included). The test also checks that `tokens.css` declares exactly the registered keys.
 4. **Look at it**: [screenshot review](#screenshot-review) on all three profiles, home, a card grid, the player page, Settings, an empty state, with and without lite.
 5. Nothing else: the picker, `<meta name="theme-color">`, the status-bar tone and the mobile Settings previews are driven by the registry and the variables.
 
@@ -69,15 +73,19 @@ A `var(--x)` without a fallback must be defined by a stylesheet; the only custom
 |---|---|---|
 | `UI.esc(s)` | escaped string | use for every dynamic string in markup |
 | `UI.hue(name)` / `UI.hueClass(name)` | 0-359 / `hu0`..`hu23` | stable per title (case and space insensitive); the class paints the placeholder without a per-element style |
-| `UI.initials(name)` | 1 to 4 characters | acronyms stay whole, articles skipped, Arabic uses the first letters without "ال" |
+| `UI.initials(name)` | 1 to 4 characters, `'?'` when nothing is left | the monogram of a poster placeholder. Leading symbols, flags and emoji, and provider country tags (`AR\| `, `\|AR\| `, `UK: `, `US - `; `MBC-1` is a name, not a tag) are dropped first, only letters, digits and their marks are used, acronyms stay whole, articles are skipped, and the Arabic article "ال" goes with its diacritics (`AR\| قناة الجزيرة` gives `قج`, `🇪🇬 Nile TV` gives `NT`, the single word `الجزيرة` gives `ج`); it never starts on a combining mark |
 | `UI.dir(text)` | `'rtl'` or `'ltr'` | first strong letter (Unicode rule); use as `dir="${UI.dir(title)}"` |
 | `UI.ratingValue(r)` | `'7.4'` or `''` | one decimal for real ratings only |
-| `UI.badgesHtml(item, now?)` | `<span class="bdgs">...` | `NEW` (provider `added` within 21 days, never future) and `4K` (word match in name or group); movies and series only |
+| `UI.flags(item, now?)` | `{k4, isNew}` | `isNew`: the provider's `added` (seconds) is within 21 days and not in the future; `k4`: a word match on `4k`, `uhd` or `2160p` in the name or group |
+| `UI.badgesHtml(item, now?)` | `<span class="bdgs">...` | `NEW` and `4K` from `UI.flags`; movies and series only |
 | `UI.ico(name, cls?)` | inline `<svg><use href="#i-name">` | icons come from the sprite in `index.html`; no emoji (webOS fonts lack them) |
 | `UI.streams(cls?)` | brand mark as seven animated bars | loading and empty states |
 | `UI.state({icon, art, title, text, actions, tone})` | `.empty.state` block | `actions` are HTML strings; the root keeps `.empty` so the TV D-pad can focus its buttons; `tone: 'error'` |
+| `UI.hint(lead, term)` | `<p class="hint" role="status">` | one quiet line above results; the term is a bidi-isolated run (`<bdi dir="auto">`) so an Arabic word inside an English sentence keeps its direction |
+| `UI.correctedHint(matches)` | the hint "Showing results for ..." or `''` | reads the `corrected` text that `Core.Search` attaches to a result array |
+| `UI.chip(attr, label, count, {on, zero})` | `<button class="g">` | a category or season chip: a very long name is clipped with an ellipsis in `<bdi class="gn">` (tooltip when over 28 characters) while the count always stays visible |
 | `UI.skeleton(kind, label)` | `.sk` placeholder | kinds `home`, `grid`, `live`, `list`; announces itself to screen readers |
-| `UI.watchImages(document)` | DOM hook (runs at load) | a failed poster `<img>` is removed and its box gets `.nop` (placeholder shows); loaded images get `.ok`, only the first 8 of a burst fade in, the rest `.nf` |
+| `UI.watchImages(document)` | DOM hook (runs at load) | a failed poster `<img>` is removed and its box gets `.nop` (placeholder shows), a failed `.hero-poster` is removed (the hero shows its gradient); loaded images get `.ok`, only the first 8 of a burst fade in, the rest `.nf` |
 
 Two hooks also run on `DOMContentLoaded` (not exported): the search box clear button (`#qClear`) and the Settings "Visual effects" segmented control (`#fxSeg`, buttons `data-fx="auto|full|lite"`, kept in sync through `fx:change`).
 
@@ -88,12 +96,13 @@ The helpers are pure string builders (unit-tested in `tests/unit/design-system.t
 | Component | Markup / classes | Notes |
 |---|---|---|
 | button | `.pill`, `.pill.pri` (gradient, label colour `--acct`) | height `--ctl-h`, radius `--r-ctl` |
-| chip / tab | `#groups .g` (categories, with a count `span`), `#sections .sec` (rail sections), `.rail-btn` | selected state `.on` |
+| chip / tab | `#groups .g` (categories, built by `UI.chip`, with a count `span`), `#sections .sec` (rail sections), `.rail-btn` | selected state `.on`; `.zero` for an empty category |
 | segmented control | `.seg` with `button[role=radio]` | Settings "Visual effects" (`#fxSeg`) |
 | theme swatch | `.sw` (+ `.light`, `.on`) | built from `Theme.list`; swatch colours via `--a --a2 --b --s` |
 | row | `.ch` (list rows), with `.tx` (`<b>` title + `.gr` meta), `.star` (favourite), `.del-h` | `.on` marks the playing row |
 | card | `#list .ch.card` > `.thumb` (+ `.hu0..23`, `.nop`, `data-k`, `data-ini`) + title | poster grid and rows; `.pbar` progress, `.bdgs/.bdg`, `.card-rate`, `.card-fav`, `.live-tag`, `.ep-no` overlays |
-| hero | `.hero-banner#heroBanner` (built by `drawHero`), `.hero-title`, `.hero-dots`, `.hero-nav` | canvas backdrop 32x48 stretched by CSS (no blur filter) |
+| hero | `.hero-banner#heroBanner` (built by `drawHero`), `.hero-title`, `.hero-dots`, `.hero-nav` | a tiny canvas (a 3x2 colour field of the poster's upper half) stretched by CSS gives the soft backdrop without a blur filter; not drawn at all in fx-lite; a failed poster leaves the gradient |
+| hint | `p.hint` (`UI.hint`, `UI.correctedHint`) | a quiet pill above search results |
 | state | `UI.state(...)` | empty, error and first-run screens |
 | skeleton | `UI.skeleton(...)` | one shimmer sweeps the whole block |
 | dialog | `<dialog>`; on phones `dialog.page` with `.page-bar` | opened only through `DialogManager` |
@@ -103,24 +112,32 @@ The helpers are pure string builders (unit-tested in `tests/unit/design-system.t
 
 ## Rendering profile: fx-lite
 
-`Platform.fx` toggles `body.fx-lite` (Auto: TV, 2 GB of memory or less, or 4 cores or less; Settings can force Full or Lite; `?lite=1|0`). In `tokens.css` it swaps the expensive tokens for flat ones: `--glass: none` with an almost opaque `--glass-a`, no `--e1`, small `--e2/--e3`, no `--glow` or `--btn-glow`, durations 70, 100, 130 ms. In `app.css`/`player.css`: dialog and keyboard backdrops blur only under `body:not(.fx-lite)`, entrance and looping animations are off (the streaming bars switch to a soft pulse), hover scale on cards is off, and posters show immediately instead of fading in.
+`Platform.fx` toggles `body.fx-lite` (Auto: TV, 2 GB of memory or less, or 4 cores or less; Settings can force Full or Lite; `?lite=1|0`). In `tokens.css` it swaps the expensive tokens for flat ones: `--glass: none` with an almost opaque `--glass-a`, no `--e1`, small `--e2/--e3`, no `--glow` or `--btn-glow`, durations 70, 100, 130 ms. In `app.css`/`player.css`: dialog and keyboard backdrops blur only under `body:not(.fx-lite)`, entrance and looping animations are off (the streaming bars switch to a soft pulse), hover scale on cards is off, posters show immediately instead of fading in, and the hero draws no canvas backdrop.
 
 Rules for new styles:
 
 - A new `backdrop-filter`, `filter: blur`, big or animated `box-shadow`, or a looping animation **must have a flat equivalent under `body.fx-lite`** (or read a token that fx-lite flattens, like `var(--glass)`).
 - JavaScript that animates (Web Animations, class-triggered entrances, timers) asks `Platform.fx.lite` or `motionOk()` (`!lite && !prefers-reduced-motion`) first; the hero ticks at 250 ms instead of 100 ms in lite.
 - Do not animate layout properties or `box-shadow`; animate `transform` and `opacity`.
+- Cost is per element: the sprint's CSS bisect found no single selector kind (`:has()`, `:not()`, pseudo-elements, masks, shadows, `calc()`) measurable on its own; what costs is **more elements and more per-card work** (a card is about 6 elements, a 300-card grid about 32 ms at 1x). Keep markup lean before reaching for CSS tricks.
+- Phones skip rendering rows below the fold (`body.mobile #list .row-sec:nth-of-type(n+3){content-visibility:auto; contain-intrinsic-size:...}` in `mobile.css`); any new rule of that kind needs a real `contain-intrinsic-size`, and `content-visibility` needs Chromium 85 (webOS 25 is 120, but it is not applied on the TV profile).
 - A change that makes the TV profile slower than before needs a measurement ([PERFORMANCE.md](PERFORMANCE.md)).
+
+### Platform classes come first
+
+`js/platform.js` is the first script inside `<body>` and puts `mobile` and `tv-mode` on it before the first layout, so the first style pass already is the final layout (a desktop layout that `app.js` redid once it ran was about a quarter of the TV's boot main-thread work and a visible flash). `app.js` toggles the same classes later; a class that is already right costs nothing. Do not reintroduce a first paint that depends on a class `app.js` adds.
 
 ## TV focus rules
 
-Focus is a class: `setTvFocus(el)` adds `.tv-focus`. The ring is drawn by `.tv-focus` in `app.css`: a 3 px gap in `--bg`, a 4 px ring in `--ring`, a 5 px translucent halo and `--glow`; pills, chips, rail buttons, stars and keyboard keys also scale 1.05; list rows and cards get a hover background or a ring on the poster instead. Outside TV mode (a desktop with the D-pad emulated by keys) the same class is a thin 2 px ring.
+Focus is a class: `setTvFocus(el)` adds `.tv-focus`. **The ring is static: no scale and no transition.** It is drawn by `.tv-focus` in `app.css` as `box-shadow`: a 3 px gap in `--bg`, a 5 px ring in `--ring` (it was 4 px before the animation went), a 4 px halo at 0.3 alpha and `--glow`, a 12 px shell in all; an animated transform costs a compositor layer and an extra compositing pass per key press (measured at 6x CPU: key to painted 34 ms before, 24 ms after, 6/6 rounds). On a card the ring belongs to the poster (`#list .ch.card.tv-focus .thumb`; the card itself keeps `z-index:auto`, raising it costs an extra layout per press) and `body.tv-mode #list .card .thumb{transition:none}`: nothing on a card may transition on the TV. List rows and dialogs get a hover background. Outside TV mode (a desktop with the D-pad emulated by keys) the same class is a thin 2 px ring.
 
-- Never clip the ring: scroll containers are padded by `--ring-pad` (24 px on TV) with the same negative margin, and `scroll-padding` keeps focused items away from the edge. Keep overscan-safe margins (`--safe-x` 56, `--safe-y` 36 on TV).
+- Never clip the ring: scroll containers are padded by `--ring-pad` (24 px on TV) with the same negative margin, and `scroll-padding` keeps focused items away from the edge. Keep overscan-safe margins (`--safe-x` 56, `--safe-y` 36 on TV). `tests/e2e/design.test.js` measures that the ring and the text are never clipped or hidden behind the hint bar.
 - Every control must be reachable: add it to the focusable set (`collectFocusables`) by giving it a standard focusable element and the right container class; test with the D-pad ([tv-remote-check prompt](../.github/prompts/tv-remote-check.prompt.md)).
-- Focus rings use `--ring`, never a hard-coded colour; check it on every theme (the contrast test covers ring against page).
+- The ring must never be lost: after a key, a closed dialog or a redraw, `settleTvFocus()` moves it to something visible or scrolls it back ([ARCHITECTURE.md](ARCHITECTURE.md#8-tv-navigation-and-the-on-screen-keyboard)). A new dialog needs an entry in `getDefaultFocusInDialog`; while any dialog is open the remote's colour, transport and channel keys do nothing to the page behind it.
+- Focus rings use `--ring`, never a hard-coded colour and never a TV-only override of `--ring`; check it on every theme (the contrast test covers ring against page for the base scale and again for the TV block).
 - Do not use `:hover` for meaning on TV; do not rely on browser focus (inputs are blurred on TV so the system keyboard does not pop up).
 - Sizes come from the TV scale: 28 px body text, 64 px controls; do not shrink touch/mouse sizes onto the TV.
+- Chromium before 121 ignores `scrollbar-width` / `scrollbar-color`: `app.css` carries a cheap `::-webkit-scrollbar` fallback.
 
 ## Arabic and bidirectional text
 
@@ -131,18 +148,20 @@ Titles mix scripts ("Ocean 2 - الجزء الثاني"). The rules:
 - Poster boxes are `direction:ltr` so overlays (rating, favourite, badges) stay in place; the monogram uses `unicode-bidi:plaintext`.
 - The font stack falls back to Noto Sans Arabic / Segoe UI / Tahoma, never a serif face; check long Arabic titles for clipping with `text-overflow:ellipsis` and `min-width:0` on flex children.
 - Search folds Arabic letter variants ([ARCHITECTURE.md](ARCHITECTURE.md#search)); the hostile mock catalog includes full-diacritics and bidi-override titles.
+- A clipped line (`overflow:hidden` with `text-overflow` or `-webkit-line-clamp`) must not cut Arabic marks or Latin descenders: such text carries `padding-block:.1em;margin-block:-.1em` (the box grows by the same amount it gives back, so layout does not move). A title that can be one very long word needs `overflow-wrap:anywhere` and `min-width:0` on its flex parent.
+- Text built from data that can be Arabic inside an English sentence (the search hint, the chip name) goes into a `<bdi dir="auto">` run (`UI.hint`, `UI.chip`), so its direction stays its own and the words around it are not reordered.
 
 ## Motion rules
 
 - Durations are tokens (`--dur-1/2/3`), easing is `--ease` or `--ease-io`; no literal `.3s`.
-- Motion is feedback, not decoration: view changes fade as one layer (`enterView`), the hero cross-fades, dialogs and pages fade/slide in, the mini player uses a FLIP transform.
+- Motion is feedback, not decoration: view changes fade as one layer (`enterView`: opacity only, 160 ms, never on the first render, finished by a 320 ms timer so the list can never stay dimmed), the hero cross-fades, dialogs and pages fade/slide in, the mini player uses a FLIP transform. Do not animate every card or row separately: each one costs a layer and per-frame work.
 - `prefers-reduced-motion: reduce` sets every duration to 1 ms and stops looping animations; lite does the same for loops.
 - Nothing may loop on the TV profile except the soft loading pulse.
 - Gestures need real time between moves in tests (see [TESTING.md](TESTING.md#input-timing)).
 
 ## Generated poster fallbacks
 
-A missing, slow or broken poster never leaves a flat grey box or shifts the layout. `renderThumb` always renders the `.thumb` box with a hashed gradient (`hu0..hu23`) and a monogram (`data-ini`, drawn by `.nop::before`) plus a small kind icon (`data-k` = `live`, `series`, `ep`, default movie); `<img>` sits on top and fades in. `UI.watchImages` removes a failed image and adds `.nop`. Pseudo-elements exist only on `.nop` thumbs, so a loaded picture never resolves them (a unit test pins this), and no per-thumbnail custom property or inline style is used.
+A missing, slow or broken poster never leaves a flat grey box or shifts the layout. `renderThumb` always renders the `.thumb` box with a hashed gradient (`hu0..hu23`) and a monogram (`data-ini` from `UI.initials`, drawn by `.nop::before`; provider country tags, flags and emoji never become the monogram) plus a small kind icon (`data-k` = `live`, `series`, `ep`, default movie); `<img>` sits on top and fades in. `UI.watchImages` removes a failed image and adds `.nop`. Pseudo-elements exist only on `.nop` thumbs, so a loaded picture never resolves them (a unit test pins this), and no per-thumbnail custom property or inline style is used.
 
 ## Brand assets
 
