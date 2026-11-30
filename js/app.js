@@ -2529,7 +2529,7 @@ $('#closePlayerBtn').onclick=closePlayer;
 // Intents sent by UI modules that do not call the player directly (e.g. the mobile controls overlay).
 Events.on('player:retry',()=>{if(cur)play(cur)});
 Events.on('player:seek-to',({time}={})=>seekTo(time));
-Events.on('player:set-fullscreen',({on,lock}={})=>{if(Boolean(on)!==isFullscreen())toggleFullscreen({lock})});
+Events.on('player:set-fullscreen',({on,lock}={})=>setFullscreen(on,{lock}));
 // Back online after a failure that a retry can fix: try again without the viewer having to find the Retry button.
 Events.on('net:online',()=>{if(cur&&$('#msg').dataset.state==='error'&&lastFailureRetryable)play(cur)});
 function isFsCtrlVisible(){
@@ -2604,42 +2604,63 @@ function toggleFsPlayAndBar(){
   }
   showFsCtrlBar('play');
 }
+let fsSelfExit=false; // a document.exitFullscreen() started by the app is still in flight
 function isFullscreen(){
-  return Boolean(document.fullscreenElement||document.webkitFullscreenElement||document.body.classList.contains('stage-fs'));
+  const el=document.fullscreenElement||document.webkitFullscreenElement;
+  // The stage in browser fullscreen without its class is what a quick enter/leave pair leaves behind until syncStageFullscreen() undoes it.
+  return document.body.classList.contains('stage-fs')||Boolean(el&&el!==document.getElementById('stage'));
 }
 function setMobileLandscape(on,lock=true){
   if(Platform.profile.lockLandscapeInFullscreen&&(lock||!on))NativeBridge.lockLandscape(on);
   if(Platform.isMobile)NativeBridge.setImmersive(on);
+}
+function leaveBrowserFullscreen(){
+  fsSelfExit=true;
+  try{document.exitFullscreen().catch(()=>{fsSelfExit=false})}catch{fsSelfExit=false}
+}
+/** The Fullscreen API answers later than the stage-fs class changes, so a quick enter/leave pair can leave the browser in the
+ *  opposite state. After every change on either side the browser is brought in line with the class (the app's wish). */
+function syncStageFullscreen(){
+  if(tvMode||!Platform.profile.fullscreenApi)return;
+  const stage=document.getElementById('stage');
+  const wanted=document.body.classList.contains('stage-fs');
+  if(wanted&&!document.fullscreenElement&&stage.requestFullscreen)stage.requestFullscreen().catch(()=>{});
+  else if(!wanted&&document.fullscreenElement===stage)leaveBrowserFullscreen();
 }
 function exitFullscreenMode(){
   lastFsToggleAt=Date.now();
   hideFsCtrlBar();
   document.body.classList.remove('stage-fs');
   setMobileLandscape(false);
-  if(document.fullscreenElement){try{document.exitFullscreen()}catch{}}
+  if(document.fullscreenElement)leaveBrowserFullscreen();
   else if(document.webkitFullscreenElement&&document.webkitExitFullscreen){try{document.webkitExitFullscreen()}catch{}}
   $('#fs').textContent='Fullscreen';
   if(tvMode)setTvFocus($('#stage'));
   showSeekHud('← Minimized');
   renderSubOverlayNow();
 }
+/** Applies an explicit fullscreen state at once. Only user toggles are debounced: an intent sent by another module
+ *  (the mobile overlay turning the phone back within 300 ms) must never be swallowed. */
+function setFullscreen(on,opts){
+  if(Boolean(on)===isFullscreen())return;
+  lastFsToggleAt=Date.now();
+  if(!on){
+    exitFullscreenMode();
+    return;
+  }
+  pushTvBackHistory('fullscreen');
+  document.body.classList.add('stage-fs');
+  $('#fs').textContent='Exit Fullscreen';
+  setMobileLandscape(true,opts?.lock!==false);
+  syncStageFullscreen();
+  showFsCtrlBar('timeline');
+  showSeekHud('Fullscreen · Left/Right Seek Timeline · OK Pause/Controls · BACK Minimize');
+  renderSubOverlayNow();
+}
+/** Key, tap or button: a double press must not enter and leave again. */
 function toggleFullscreen(opts){
   if(Date.now()-lastFsToggleAt<300)return;
-  lastFsToggleAt=Date.now();
-  if(isFullscreen()){
-    exitFullscreenMode();
-  }else{
-    pushTvBackHistory('fullscreen');
-    document.body.classList.add('stage-fs');
-    $('#fs').textContent='Exit Fullscreen';
-    setMobileLandscape(true,opts?.lock!==false);
-    if(!tvMode&&Platform.profile.fullscreenApi&&$('.stage').requestFullscreen){
-      $('.stage').requestFullscreen().catch(()=>{});
-    }
-    showFsCtrlBar('timeline');
-    showSeekHud('Fullscreen · Left/Right Seek Timeline · OK Pause/Controls · BACK Minimize');
-    renderSubOverlayNow();
-  }
+  setFullscreen(!isFullscreen(),opts);
 }
 /** Runs independent UI updates one after the other: if one throws (subtitles, progress, controls) the others still run. */
 function isolated(...steps){
@@ -2683,7 +2704,10 @@ function isolated(...steps){
   });
   ['playing','canplay','seeked','pause','ended','emptied'].forEach(type=>v.addEventListener(type,()=>clearTimeout(stallTimer)));
   document.addEventListener('fullscreenchange',()=>{
-    if(!document.fullscreenElement&&!tvMode)document.body.classList.remove('stage-fs');
+    // Esc or a system gesture removes the class; an exit the app started itself is not the viewer leaving (a newer wish may stand)
+    if(!document.fullscreenElement&&!tvMode&&!fsSelfExit)document.body.classList.remove('stage-fs');
+    fsSelfExit=false;
+    syncStageFullscreen();
     $('#fs').textContent=isFullscreen()?'Exit Fullscreen':'Fullscreen';
     if(slTextTrack)slTextTrack.mode=document.fullscreenElement===v&&subState.enabled&&subState.cues.length?'showing':'hidden';
     renderSubOverlayNow();
