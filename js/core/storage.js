@@ -14,7 +14,7 @@
   const NO_MEMORY_KEYS = /^catalogV\d+$/;
 
   function isQuotaError(e) {
-    return Boolean(e) && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014 || /quota/i.test(String(e.name || e.message || '')));
+    return Boolean(e) && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014 || /quota/i.test(`${e.name} ${e.message}`));
   }
   const attempt = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
 
