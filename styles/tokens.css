@@ -17,7 +17,7 @@
   /* controls */
   --ctl-h:40px;--ctl-px:18px;--ic:20px;
   /* layout */
-  --rail-w:88px;--card-w:clamp(148px,10.4vw,210px);--card-gap:16px;--safe-x:0px;--safe-y:0px;
+  --rail-w:88px;--card-w:clamp(148px,10.4vw,210px);--card-gap:16px;--safe-x:0px;--safe-y:0px;--ring-pad:12px;
   /* motion */
   --dur-1:120ms;--dur-2:180ms;--dur-3:240ms;
   --ease:cubic-bezier(.2,.7,.2,1);--ease-io:cubic-bezier(.4,0,.2,1);
@@ -94,16 +94,19 @@ body{
 body.tv-mode{
   --sp-1:6px;--sp-2:12px;--sp-3:18px;--sp-4:24px;--sp-5:36px;--sp-6:48px;--sp-7:72px;--sp-8:96px;
   --r-xs:8px;--r-sm:14px;--r-md:18px;--r-lg:24px;--r-xl:30px;
-  --t-cap:24px;--t-body:28px;--t-label:28px;--t-title:28px;--t-row:40px;--t-h3:40px;--t-h2:44px;--t-hero:62px;
-  --ctl-h:68px;--ctl-px:34px;--ic:32px;
+  --t-cap:24px;--t-body:28px;--t-label:28px;--t-title:28px;--t-row:34px;--t-h3:40px;--t-h2:44px;--t-hero:50px;
+  --lh-title:1.3;
+  --ctl-h:64px;--ctl-px:34px;--ic:32px;
   --rail-w:152px;--card-w:clamp(184px,10.6vw,212px);--card-gap:var(--sp-4);--safe-x:56px;--safe-y:36px;
+  /* room kept around every focusable item for the focus ring (12 px shell) plus the poster's 5% scale */
+  --ring-pad:24px;
   --ring:var(--g2);
 }
 
 /* ---------- mobile (phone/tablet WebView) ---------- */
 body.mobile{
   --t-cap:12px;--t-title:13.5px;--t-row:17px;--t-h3:18px;--t-h2:17px;--t-hero:20px;
-  --ctl-h:40px;--ctl-px:16px;--ic:22px;--rail-w:0px;--card-w:140px;--card-gap:12px;
+  --ctl-h:40px;--ctl-px:16px;--ic:22px;--rail-w:0px;--card-w:140px;--card-gap:12px;--ring-pad:0px;
   --r-md:12px;--r-xl:20px;--m-pad:16px;--mini-h:60px;
 }
 

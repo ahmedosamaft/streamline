@@ -3,13 +3,16 @@ const api=window.streamline||null;
 // Pure data-layer logic lives in js/core/* (unit-tested under tests/unit); app.js keeps the state and the DOM.
 const Core=window.StreamlineCore;
 const{esc,norm,cleanTitle,dispName,itemTitle,fmtCount,fmtTime,fmtAgo,urlBaseName}=Core.Text;
-const{store,kv:idbCache}=Core.Storage.create(window);
+const{store,kv:idbCache,onIssue:onDataIssue,report:reportData}=Core.Storage.create(window);
 let catalog={live:[],vod:[],series:[]},xtSession=null;
 let catalogGroupIndex=Core.Catalog.buildGroupIndex(catalog);
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
 const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the indexed search answers in a few ms
-let shownItems=[],fav=new Set(Core.Library.sanitizeFavorites(store.get('fav',[],'array'))),cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
-let historyList=Core.Library.sanitizeHistory(store.get('watchHistory',[],'array')),watchProg=Core.Library.sanitizeProgressMap(store.get('watchProg',{},'object')),seriesLast=Core.Library.sanitizeProgressMap(store.get('seriesLast',{},'object'));
+const watchState=Core.Library.loadWatchState(store);
+watchState.issues.forEach(i=>reportData('WARN',i.message,i.details)); // reaches the app log through onDataIssue (below) once it exists
+Core.Storage.RETIRED_KEYS.forEach(k=>store.remove(k)); // written by older builds, never read by anything
+let shownItems=[],fav=watchState.fav,cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
+let historyList=watchState.history,watchProg=watchState.watchProg,seriesLast=watchState.seriesLast;
 let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',series:'All',history:'All'};
 let resumeTarget=0,resumeApplied=true,lastProgSaveTs=0,isStreamLoading=false;
 // Playback supervisor (see failPlayback): every stream must end up playing or in an error card, never an endless spinner.
@@ -168,6 +171,9 @@ if(api){
   api.getLogs().then(info=>{uiLogs=info.entries||[];logFilePath=info.logFilePath||'';activeUA=info.currentUA||activeUA}).catch(()=>{});
   api.onLog(entry=>pushLogEntry(entry));
 }
+// Storage trouble (damaged settings, a full disk, IndexedDB unavailable) and anything else the data layer reports lands in the same log.
+onDataIssue(e=>logApp(e.level,e.message,e.details));
+Core.Search.onError(err=>reportData('WARN','Search index failed: using the slower fallback search',err?.message||String(err)));
 
 const HEART_PATH='M12 21.5C5 16.5 2 12.5 2 8.6 2 5.6 4.3 3.5 7 3.5c2 0 3.9 1.1 5 2.9 1.1-1.8 3-2.9 5-2.9 2.7 0 5 2.1 5 5.1 0 3.9-3 7.9-10 12.9z';
 function heartIcon(on){return`<svg class="ic heart${on?' on':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`}
@@ -227,16 +233,22 @@ const buildCatalogGroupIndex=Core.Catalog.buildGroupIndex;
 
 async function persistCatalog(cat,xs){
   const payload=Core.Catalog.persistPayload(cat,xs);
+  // Storage failures are logged by the storage layer itself (onDataIssue); the lines below add what they mean for the catalog.
   // 1. Save lightweight Fast-Boot snapshot to synchronous localStorage (instant 0ms startup render)
-  try{store.set('fastBootV1',Core.Catalog.fastBootSnapshot(cat,xs))}catch{}
+  try{store.set('fastBootV1',Core.Catalog.fastBootSnapshot(cat,xs))}
+  catch(err){logApp('WARN','The fast-start snapshot could not be built',err?.message||String(err))}
   // 2. Save full catalog to IndexedDB (unlimited capacity on LG webOS TV & browser)
   const savedToIdb=await idbCache.set('catalogV3',payload);
   // 3. Also save to Electron disk cache when running on Desktop
   let saved=false;
-  if(api){try{saved=Boolean(await api.saveCatalog(payload))}catch{}}
+  if(api){
+    try{saved=Boolean(await api.saveCatalog(payload))}
+    catch(err){logApp('WARN','Saving the catalog to disk failed',err?.message||String(err))}
+  }
   // The localStorage copy is only a fallback: with a disk/IndexedDB copy it would be a second, quota-eating, JSON.stringify of the whole catalog
   if(saved||savedToIdb){store.remove('cache');store.remove('cacheV2');return}
-  store.set('cacheV2',payload);
+  if(store.set('cacheV2',payload))logApp('INFO','The catalog was saved to the browser storage fallback (IndexedDB did not accept it)');
+  else logApp('WARN','The catalog could not be cached anywhere: the next start downloads it again');
 }
 
 function showAppLoader(msg='Loading catalog…'){
@@ -263,8 +275,10 @@ function trackSeriesEpisodes(sItem){
 }
 function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   const hadSeries=catalog.series.length>0;
-  xtSession=nextXtSession;
+  // Hydrate first: a damaged payload throws here (the start-up guard logs it and drops that cache) and must not leave a half-applied state behind.
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
+  xtSession=nextXtSession;
+  if(hydrated.skipped)logApp('WARN','Some saved catalog entries were unusable and skipped',Core.Catalog.damageText(hydrated.skipped));
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
   seriesEpisodeCache.clear();
@@ -299,6 +313,8 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
 async function openSeries(sItem){
   activeSeries=sItem;
   activeSeason='All Seasons';
+  // Loading must be set before the first render, or the "couldn't load" page flashes while the cache and the provider answer.
+  seriesLoading=!Array.isArray(sItem.episodes)&&Boolean(sItem.seriesId&&xtSession?.base);
   pushTvBackHistory('series');
   $('#list').scrollTop=0;
   render();
@@ -322,9 +338,6 @@ async function openSeries(sItem){
     }
     return;
   }
-  if(!Array.isArray(sItem.episodes)){
-    seriesLoading=true;render();
-  }
   try{
     const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
     const u=`${xtSession.base}/player_api.php?username=${eu}&password=${ep}&action=get_series_info&series_id=${encodeURIComponent(sItem.seriesId)}`;
@@ -343,7 +356,7 @@ async function openSeries(sItem){
     logApp('ERROR',`Failed to load episodes for "${sItem.name}"`,err.message);
     if(!Array.isArray(sItem.episodes))sItem.episodesError=err.message;
   }finally{
-    seriesLoading=false;
+    if(activeSeries===sItem)seriesLoading=false; // another series may have been opened meanwhile: its flag is not ours to clear
     render();
   }
 }
@@ -389,9 +402,9 @@ function buildCard(it,idx,showGroup=false){
   const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
   const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
   const title=dispName(it),d=UI.dir(title);
-  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
     ${renderThumb(it,badge,prog,extra)}
-    <b dir="${d}">${esc(title)}</b><span class="gr" dir="${d}">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
+    <b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
 }
 function heroMetaHtml(it){
   const rate=UI.ratingValue(it.rating);
@@ -407,7 +420,7 @@ function heroInner(it,i,n){
   const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async">`:'';
   const dots=Array.from({length:n},(_,k)=>`<span class="hero-seg ${k===i?'cur':''}"><i></i></span>`).join('');
   const favLabel=faved?'Remove from favorites':'Add to favorites';
-  return `<canvas class="hero-bg" width="32" height="48" aria-hidden="true"></canvas>
+  return `<canvas class="hero-bg" width="3" height="2" aria-hidden="true"></canvas>
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
       <h2 class="hero-title">${esc(title)}</h2>
@@ -426,9 +439,9 @@ function paintHeroBackdrop(el){
   const cv=el.querySelector('canvas.hero-bg'),img=el.querySelector('.hero-poster');
   if(!cv||!img)return;
   const paint=()=>{
-    // Only the upper part of the poster: its lower edge usually carries credits and logos that would turn into a grey smudge.
-    const w=img.naturalWidth,h=img.naturalHeight;
-    try{const g=cv.getContext('2d');g.filter='saturate(1.35)';g.drawImage(img,0,0,w,h*.7,0,0,cv.width,cv.height)}catch{}
+    // A 3x2 colour field of the poster's upper half: the browser's smoothing turns it into an ambient wash without
+    // recognisable shapes (the lower edge of a poster carries bright titles and logos that would smear across the hero).
+    try{const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.filter='saturate(1.4)';g.drawImage(img,0,0,img.naturalWidth,img.naturalHeight*.5,0,0,cv.width,cv.height)}catch{}
   };
   if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true});
 }
@@ -606,19 +619,20 @@ function render(){
 
   // History tab
   if(sec==='history'){
-    const inProgAll=hydratedHist.filter(h=>{const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5});
+    // While a search is active the chips count that search's matches (empty ones are dimmed, not removed).
+    const inProgAll=histMatches.filter(h=>{const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5});
     $('#seriesNav').hidden=true;
     $('#seriesNav').innerHTML='';
     const hGrp=groupBySec.history||'All';
     const hChips=[
-      ['All',hydratedHist.length],
+      ['All',histMatches.length],
       ['In Progress',inProgAll.length],
-      ['Channels',hydratedHist.filter(h=>h.kind==='live').length],
-      ['Movies',hydratedHist.filter(h=>h.kind==='vod').length],
-      ['Series',hydratedHist.filter(h=>h.kind==='episode').length]
+      ['Channels',histMatches.filter(h=>h.kind==='live').length],
+      ['Movies',histMatches.filter(h=>h.kind==='vod').length],
+      ['Series',histMatches.filter(h=>h.kind==='episode').length]
     ];
     const clearBtn=hydratedHist.length?'<button class="g danger" id="clearHistBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>Clear All</button>':'';
-    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
+    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
 
     const filteredHist=histMatches.filter(h=>{
       if(hGrp==='In Progress'){const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5}
@@ -654,7 +668,7 @@ function render(){
       const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
       return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
         ${renderThumb(it,badge,p)}
-        <div class="tx"><b dir="${UI.dir(dispTitle)}">${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
+        <div class="tx" dir="${UI.dir(dispTitle)}"><b>${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
         ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">${UI.ico('close')}</button></div>`;
     }).join('');
@@ -692,11 +706,13 @@ function render(){
       return;
     }
     const eps=s.episodes;
-    const sCounts=new Map();
-    eps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
-    const seasonChips=[['All Seasons',eps.length],...sCounts.entries()];
-    if(activeSeason!=='All Seasons'&&!sCounts.has(activeSeason))activeSeason='All Seasons';
-    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
+    const countEps=hasQ?filterAndRankItems(eps,qp,false):eps;
+    const sCounts=new Map(),sAll=new Set();
+    eps.forEach(e=>sAll.add(e.season));
+    countEps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
+    const seasonChips=[['All Seasons',countEps.length],...[...sAll].map(sn=>[sn,sCounts.get(sn)||0])];
+    if(activeSeason!=='All Seasons'&&!sAll.has(activeSeason))activeSeason='All Seasons';
+    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}${hasQ&&!n?' zero':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
 
     const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
     const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
@@ -707,7 +723,7 @@ function render(){
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
       return `<div class="ch ep ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" data-item-id="${esc(e.id)}" role="button" tabindex="0">
         ${renderThumb(e,'EP',epProg,`<span class="ep-no">${esc(e.epNum||idx+1)}</span>`)}
-        <div class="tx"><b dir="${UI.dir(e.name)}">${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
+        <div class="tx" dir="${UI.dir(e.name)}"><b>${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
         ${favButton(e,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
     }).join('')
       :(hasQ?UI.state({icon:'search',title:`No episodes match “${rawQ.trim()}”`,text:`Nothing in “${dispName(s)}” matches your search.`,actions:[`<button class="pill" type="button" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button>`]})
@@ -737,16 +753,30 @@ function render(){
   ];
   if(activeGrp==='Continue'&&!continueCount)groupBySec[sec]=pinnedGroups[0]?.[0]||'All';
   const effGrp=groupBySec[sec];
-  $('#groups').innerHTML=groupItems.map(([g,n])=>`<button class="g ${g===effGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('');
-
   const secMatched=sec==='live'?liveMatches:(sec==='vod'?vodMatches:seriesMatches);
+  const isContinue=it=>{
+    if(sec==='vod'){const p=getProg(it);return Boolean(p&&!p.completed&&p.pos>=5)}
+    return sec==='series'&&Boolean(seriesLast[it.id]);
+  };
+  // While a search is active the chips count that search's matches (empty ones are dimmed, not removed) instead of the section totals.
+  const qGroups=new Map();
+  let qFav=0,qCont=0;
+  if(hasQ)for(const it of secMatched){
+    const g=it.group||'Other';
+    qGroups.set(g,(qGroups.get(g)||0)+1);
+    if(isFav(it))qFav++;
+    if(isContinue(it))qCont++;
+  }
+  const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
+  $('#groups').innerHTML=groupItems.map(([g,total])=>{
+    const n=chipCount(g,total);
+    return `<button class="g ${g===effGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`;
+  }).join('');
+
   const filtered=secMatched.filter(it=>{
     if(effGrp==='All')return true;
     if(effGrp==='Favorites')return isFav(it);
-    if(effGrp==='Continue'){
-      if(sec==='vod'){const p=getProg(it);return Boolean(p&&!p.completed&&p.pos>=5)}
-      if(sec==='series')return Boolean(seriesLast[it.id]);
-    }
+    if(effGrp==='Continue')return isContinue(it);
     return it.group===effGrp;
   });
   shownItems=filtered.slice(0,500);
@@ -807,7 +837,7 @@ function render(){
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
     return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
-      <div class="tx"><b dir="${UI.dir(dispName(it))}">${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
+      <div class="tx" dir="${UI.dir(dispName(it))}"><b>${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
@@ -1089,7 +1119,7 @@ function play(c,opts={}){
   isStreamLoading=true;
   playFailures=[];
   setStageStatus('loading',resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…');
-  store.set('last',item.id||item.url);render();
+  render();
   Events.emit('player:open',item);
   const plan=buildPlayPlan(item);
   logApp('INFO',`Playing "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
@@ -1572,7 +1602,6 @@ async function loadPlaylist(){
       }else{
         nextCat=parseM3UCatalog(res.text);
       }
-      store.set('src',{tab:'url',u:redactClient(u)});
     }
     throwIfAborted(signal);
     const total=(nextCat?.live?.length||0)+(nextCat?.vod?.length||0)+(nextCat?.series?.length||0);
@@ -1616,7 +1645,7 @@ $('#sections').onclick=e=>{
   const nextSec=b.dataset.sec;
   heroRandomState={key:'',picks:[]};
   if(sec==='series'&&nextSec==='series'&&activeSeries){activeSeries=null;render();return}
-  sec=nextSec;store.set('lastSec',sec);render();$('#list').scrollTop=0;
+  sec=nextSec;render();$('#list').scrollTop=0;
 };
 $('#seriesNav').onclick=e=>{
   if(e.target.closest('#backSeries')){
@@ -1666,7 +1695,7 @@ $('#groups').onclick=e=>{
 }
 $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
-  if(jump){sec=jump.dataset.jump;store.set('lastSec',sec);activeSeries=null;render();$('#list').scrollTop=0;return}
+  if(jump){sec=jump.dataset.jump;activeSeries=null;render();$('#list').scrollTop=0;return}
   if(e.target.closest('[data-reset-grp]')){groupBySec[sec]='All';render();return}
   if( e.target.closest('[data-open-xt]')){switchDlgTab('xt');openDialogModal($('#dlg'));return}
   if(e.target.closest('#searchAllSeriesBtn')){activeSeries=null;render();return}
@@ -2471,7 +2500,7 @@ $('#restartBtn').onclick=()=>{
 $('#openSeriesCurBtn').onclick=()=>{
   if(cur?.kind!=='episode')return;
   const parent=catalog.series.find(s=>s.id===cur.seriesKey||(cur.seriesId&&String(s.seriesId)===String(cur.seriesId))||s.name===cur.seriesName);
-  if(parent){sec='series';store.set('lastSec','series');openSeries(parent)}
+  if(parent){sec='series';openSeries(parent)}
 };
 function closePlayer(){
   if(!cur)return;
@@ -3520,7 +3549,6 @@ function cycleSectionTab(){
   const nextSec=order[(order.indexOf(sec)+1)%order.length];
   activeSeries=null;
   sec=nextSec;
-  store.set('lastSec',sec);
   render();
   $('#list').scrollTop=0;
   const secBtn=$(`#sections .sec[data-sec="${sec}"]`);

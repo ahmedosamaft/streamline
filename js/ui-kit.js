@@ -85,16 +85,14 @@
   /* ---------- DOM hooks ---------- */
   function watchImages(doc){
     // A failed image falls back to the generated placeholder behind it. Image events do not bubble, so this listens in the
-    // capture phase on the document, which also makes it work for images inserted before the page has finished loading.
-    const inList=el=>el&&el.tagName==='IMG'&&el.closest('#list');
+    // capture phase on the document, which also covers images inserted before the page has finished loading.
+    const thumbImg=el=>el&&el.tagName==='IMG'&&el.parentElement&&el.parentElement.classList.contains('thumb');
     doc.addEventListener('error',e=>{
-      const img=e.target;
-      if(!inList(img))return;
-      const box=img.parentElement;
-      if(box&&box.classList.contains('thumb'))box.classList.add('nop');
-      img.remove();
+      if(!thumbImg(e.target))return;
+      e.target.parentElement.classList.add('nop');
+      e.target.remove();
     },true);
-    doc.addEventListener('load',e=>{if(inList(e.target))e.target.classList.add('ok')},true);
+    doc.addEventListener('load',e=>{if(thumbImg(e.target))e.target.classList.add('ok')},true);
   }
 
   function wireSearchBox(doc){

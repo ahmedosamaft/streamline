@@ -53,15 +53,23 @@ test('hydrate takes the session from the payload and tolerates empty/odd input',
   assert.equal(m.series[0].id, 'm3u-series:0');
 });
 
-test('hydrate survives a damaged cache payload', () => {
-  const h = C.hydrate({ live: { not: 'array' }, vod: [null, 5, 'x', { sId: 3, name: 'ok' }, []], series: [undefined, { seriesId: 4, name: 'S', episodes: [null, { id: 'e' }, 7] }] }, { base: null, user: 'u', pass: 'p' });
+test('hydrate skips damaged entries and reports them; a cache with nothing usable throws', () => {
+  const h = C.hydrate({ live: { not: 'array' }, vod: [null, 5, 'x', { sId: 3, name: 'ok' }, []], series: [undefined, { seriesId: 4, name: 'S', episodes: [null, { id: 'e' }, 7] }] }, SESSION);
   assert.deepEqual(h.live, []);
   assert.equal(h.vod.length, 1);
-  assert.equal(h.vod[0].url, '/movie/u/p/3.mp4');
+  assert.equal(h.vod[0].url, `${SESSION.base}/movie/demo_user/demo_pass/3.mp4`);
   assert.equal(h.vod[0].id, 'vod:3');
   assert.equal(h.series.length, 1);
   assert.deepEqual(h.series[0].episodes.map(e => e.id), ['e']);
-  assert.deepEqual(C.hydrate({ live: 'x', vod: 5, series: true }, null), { live: [], vod: [], series: [], xtSession: null });
+  assert.deepEqual(h.skipped, { live: 0, vod: 4, series: 1, episodes: 2, sections: ['live'] });
+  assert.equal(C.damageText(h.skipped), '4 movies, 1 series, 2 episodes, unreadable list: live');
+  assert.equal('skipped' in C.hydrate({ vod: [{ sId: 1 }] }, SESSION), false, 'nothing skipped, nothing to report');
+  assert.deepEqual(C.hydrate({ live: [], vod: [], series: [] }, null), { live: [], vod: [], series: [], xtSession: null }, 'an empty catalog is not a damaged one');
+  // Nothing usable left: the start-up guard needs the error to drop the cache and load from the provider.
+  assert.throws(() => C.hydrate({ live: 'x', vod: 5, series: true }, null), /damaged.*unreadable lists: live, vod, series/);
+  assert.throws(() => C.hydrate({ vod: [null, 7] }, null), /no usable entries \(2 movies\)/);
+  assert.throws(() => C.hydrate({ vod: [{ sId: 3 }] }, { base: '', user: 'u', pass: 'p' }), /no server address/);
+  assert.throws(() => C.hydrate({ vod: [{ sId: 3 }] }, { user: 'u' }), /no server address/);
 });
 
 test('hydrate keeps M3U episodes and marks them as VOD with the series name', () => {
@@ -206,7 +214,11 @@ test('classifyEntry: series by episode name, /series/ url or series group; movie
   assert.equal(k('Misc', 'http://h/files/clip.mp4', 'mp4'), 'vod', 'video file outside /live/');
   assert.equal(k('Misc', 'http://h/live/clip.mp4', 'mp4'), 'live');
   assert.equal(k('Movies HD', 'http://h/u/p/1', ''), 'vod');
-  assert.equal(k('أفلام أجنبية', 'http://h/u/p/1.m3u8', 'm3u8'), 'vod', 'movie group wins whatever the extension (unchanged behaviour)');
+  assert.equal(k('أفلام أجنبية', 'http://h/u/p/1.m3u8', 'm3u8'), 'vod', 'movie group wins whatever the extension without a /live/ url (unchanged behaviour)');
+  assert.equal(k('EN | Movies', 'http://h/live/u/p/9.ts', 'ts'), 'live', 'a channel in a group called Movies is still a channel');
+  assert.equal(k('أفلام', 'http://h/live/u/p/9.m3u8', 'm3u8'), 'live');
+  assert.equal(k('Movies', 'http://h/movie/u/p/9.mp4', 'mp4'), 'vod');
+  assert.equal(k('Movies', 'http://h/u/p/9.ts', 'ts'), 'vod', 'without /live/ in the url the group still decides');
   assert.equal(k('News', 'http://h/u/p/1.m3u8', 'm3u8'), 'live');
   assert.equal(k('Sports', 'http://h/u/p/1.ts', 'ts'), 'live');
 });
@@ -256,6 +268,19 @@ test('fromM3U deliberate improvements: commas in titles, nameless entries, #EXTG
   const c = C.fromM3U(text);
   assert.deepEqual(c.live.map(x => [x.name, x.group]), [['Hello, World', 'G'], ['nameless.m3u8', 'G'], ['Plain', 'Grouped'], ['Dup', 'G'], ['Dup', 'H']]);
   assert.equal(c.series[0].episodes.length, 1);
+});
+
+test('fromM3U keeps /live/ entries as channels even in groups called Movies or Series', () => {
+  const text = [
+    '#EXTINF:-1 group-title="EN | Movies",Movie Channel', 'http://h/live/u/p/1.ts',
+    '#EXTINF:-1 group-title="Series",Series Channel HD', 'http://h/live/u/p/2.m3u8',
+    '#EXTINF:-1 group-title="EN | Movies",Heat', 'http://h/movie/u/p/3.mp4',
+    '#EXTINF:-1 group-title="Movies",Old Film', 'http://h/files/old-film.ts'
+  ].join('\n');
+  const c = C.fromM3U(text);
+  assert.deepEqual(c.live.map(x => x.name), ['Movie Channel', 'Series Channel HD']);
+  assert.deepEqual(c.vod.map(x => x.name), ['Heat', 'Old Film']);
+  assert.equal(c.series.length, 0);
 });
 
 test('fromM3U falls back to the group "Other" and handles empty input', () => {

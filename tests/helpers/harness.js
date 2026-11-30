@@ -264,6 +264,7 @@ async function openApp(opts = {}) {
       if (login === 'ui') {
         await loginViaUi();
         await waitReady({ timeout });
+        await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 50 });
         return 'ui';
       }
       try {
@@ -275,6 +276,7 @@ async function openApp(opts = {}) {
       // The seeded boot did not produce a catalog (storage format changed?): fall back to the real login form.
       await loginViaUi();
       await waitReady({ timeout });
+      await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 50 });
       return 'ui-fallback';
     }
 
@@ -299,6 +301,8 @@ async function openApp(opts = {}) {
       snapshot,
       waitFor,
       waitReady,
+      /** Resolves when no <dialog> is open (the login dialog closes a little after the catalog first shows). */
+      waitNoDialogs: ({ timeout = 15000 } = {}) => page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout, polling: 50 }),
       fillLogin,
       loginViaUi,
       evaluate: (fn, arg) => page.evaluate(fn, arg),
@@ -346,9 +350,9 @@ async function openApp(opts = {}) {
       clearSearch: () => api.search(''),
       cardTitles: () => page.$$eval(SEL.cardTitle, (els) => els.map((e) => e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent.trim() : e.textContent.trim())),
       /** Category chips (or season chips inside a series): [{ name, count, on }]. */
-      chips: () => page.$$eval(SEL.chip, (els) => els.map((e) => {
+      chips: () => page.$$eval(SEL.chip, (els) => els.filter((e) => e.dataset.g !== undefined || e.dataset.sn !== undefined).map((e) => {
         const span = e.querySelector('span');
-        return { name: e.dataset.g !== undefined ? e.dataset.g : e.dataset.sn !== undefined ? e.dataset.sn : e.textContent.trim(), count: span ? Number(span.textContent.replace(/[^\d]/g, '')) : null, on: e.classList.contains('on') };
+        return { name: e.dataset.g !== undefined ? e.dataset.g : e.dataset.sn, count: span ? Number(span.textContent.replace(/[^\d]/g, '')) : null, on: e.classList.contains('on') };
       })),
       activeSection: () => page.evaluate(() => { const on = document.querySelector('#sections .sec.on'); return on ? on.dataset.sec : ''; }),
       chip: (name) => page.locator(`${SEL.chip}[data-g="${name.replace(/"/g, '\\"')}"]`).first(),
