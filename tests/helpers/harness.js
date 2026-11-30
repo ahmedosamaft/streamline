@@ -350,9 +350,9 @@ async function openApp(opts = {}) {
       clearSearch: () => api.search(''),
       cardTitles: () => page.$$eval(SEL.cardTitle, (els) => els.map((e) => e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent.trim() : e.textContent.trim())),
       /** Category chips (or season chips inside a series): [{ name, count, on }]. */
-      chips: () => page.$$eval(SEL.chip, (els) => els.map((e) => {
+      chips: () => page.$$eval(SEL.chip, (els) => els.filter((e) => e.dataset.g !== undefined || e.dataset.sn !== undefined).map((e) => {
         const span = e.querySelector('span');
-        return { name: e.dataset.g !== undefined ? e.dataset.g : e.dataset.sn !== undefined ? e.dataset.sn : e.textContent.trim(), count: span ? Number(span.textContent.replace(/[^\d]/g, '')) : null, on: e.classList.contains('on') };
+        return { name: e.dataset.g !== undefined ? e.dataset.g : e.dataset.sn, count: span ? Number(span.textContent.replace(/[^\d]/g, '')) : null, on: e.classList.contains('on') };
       })),
       activeSection: () => page.evaluate(() => { const on = document.querySelector('#sections .sec.on'); return on ? on.dataset.sec : ''; }),
       chip: (name) => page.locator(`${SEL.chip}[data-g="${name.replace(/"/g, '\\"')}"]`).first(),
