@@ -4,6 +4,7 @@
 
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const h = require('../helpers/harness');
 const R = require('../helpers/robust');
 const { createMockServer, CREDENTIALS } = require('../mock/xtream-server');
@@ -818,6 +819,88 @@ describe('core data layer', () => {
           assert.ok(await waitForCalls(app) > 0, 'the full catalog is requested');
           await app.waitReady();
           assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod));
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
+  for (const profile of h.profiles(['desktop'])) {
+    describe(`[${profile}] credentials never reach the log`, () => {
+      const USER = 'USERNAME777';
+      const PASS = 'PASSWORD888';
+      const TOKEN = 'TOKEN999zz';
+      const logLines = (app) => app.evaluate(() => uiLogs.map((l) => `[${l.level}] ${l.message}${l.details ? ` | ${l.details}` : ''}`));
+      const leaks = (lines, words) => lines.filter((l) => words.some((w) => l.includes(w)));
+
+      /** An M3U provider that is not Xtream: links shaped /USER/PASS/ID, and a 404 page that echoes the path, like many panels do. */
+      async function startPlainProvider() {
+        const server = http.createServer((req, res) => {
+          const base = `http://127.0.0.1:${server.address().port}`;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          if (req.url.startsWith('/get.php')) {
+            res.setHeader('Content-Type', 'audio/x-mpegurl');
+            res.end(['#EXTM3U',
+              '#EXTINF:-1 tvg-id="a" group-title="News",Chan One', `${base}/${USER}/${PASS}/4242.ts`,
+              '#EXTINF:-1 group-title="News",Chan Two', `${base}/live/${USER}/${PASS}/4243.m3u8?token=${TOKEN}`, ''].join('\n'));
+            return;
+          }
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'text/plain');
+          res.end(`Cannot GET ${req.url}`);
+        });
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        return {
+          base: `http://127.0.0.1:${server.address().port}`,
+          close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); })
+        };
+      }
+
+      test(`[${profile}] a pasted playlist link and the /USER/PASS/ID stream links of its channels are logged without the login`, async () => {
+        const provider = await startPlainProvider();
+        const app = await h.openApp({ profile, stack, browser, login: 'none', ready: 'none' });
+        try {
+          await app.evaluate(async (link) => {
+            switchDlgTab('url');
+            document.querySelector('#url').value = link;
+            await loadPlaylist();
+          }, `${provider.base}/get.php?username=${USER}&password=${PASS}&type=m3u_plus&output=ts`);
+          assert.equal(await app.evaluate(() => catalog.live.length), 2, 'the playlist was loaded');
+          for (const name of ['Chan One', 'Chan Two']) {
+            await app.evaluate((n) => { play(catalog.live.find((c) => c.name === n)); }, name);
+            await app.waitFor((n) => uiLogs.some((l) => l.message === `Could not play "${n}"`), name, { timeout: 40000 });
+          }
+          const lines = await logLines(app);
+          assert.deepEqual(leaks(lines, [USER, PASS, TOKEN]), [], 'no part of the login is in the log');
+          const log = lines.join('\n');
+          assert.match(log, /Fetching M3U playlist link \| http:\/\/127\.0\.0\.1:\d+\/get\.php\?username=\*\*\*&password=\*\*\*&type=m3u_plus&output=ts/, 'the link stays readable around the masks');
+          assert.match(log, /Playing "Chan One" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/\*\*\*\/\*\*\*\/4242\.ts/, 'host, port, id and extension stay');
+          assert.match(log, /Playing "Chan Two" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/live\/\*\*\*\/\*\*\*\/4243\.m3u8\?token=\*\*\*/);
+          // What the Logs dialog shows is what the Copy button copies: check the rendered box as well.
+          const shown = await app.evaluate(async () => { await openLogs(); return document.querySelector('#logBox').innerText; });
+          assert.ok(!shown.includes(USER) && !shown.includes(PASS) && !shown.includes(TOKEN), 'the Logs dialog does not show it either');
+          assert.ok(shown.includes('get.php'), 'and it is not empty');
+        } finally {
+          await app.close();
+          await provider.close();
+        }
+      });
+
+      test(`[${profile}] an Xtream login, its API calls and its stream links are logged without the login`, async () => {
+        const app = await h.openApp({ profile, stack, browser, login: 'ui' });
+        try {
+          await app.search('Midnight Harbor');
+          await app.tap(app.card('Midnight Harbor'));
+          await app.waitPlaying({ minTime: 1 });
+          await app.closePlayerUi();
+          const lines = await logLines(app);
+          const log = lines.join('\n');
+          assert.doesNotMatch(log, /(?:username|password)=demo\b/i, 'the Xtream API calls are masked');
+          assert.doesNotMatch(log, /\/demo\/demo\//, 'so are the stream links');
+          assert.match(log, /Authenticating with Xtream Player API \| http:\/\/127\.0\.0\.1:\d+\/player_api\.php\?username=\*\*\*&password=\*\*\*/);
+          assert.match(log, /Playing "Midnight Harbor[^"]*" \| mode=\w+, url=http:\/\/127\.0\.0\.1:\d+\/movie\/\*\*\*\/\*\*\*\/\d+\.\w+/);
+          app.assertNoErrors();
         } finally {
           await app.close();
         }

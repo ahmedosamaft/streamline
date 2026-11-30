@@ -12,6 +12,7 @@ const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the in
 const watchState=Core.Library.loadWatchState(store);
 watchState.issues.forEach(i=>reportData('WARN',i.message,i.details)); // reaches the app log through onDataIssue (below) once it exists
 Core.Storage.RETIRED_KEYS.forEach(k=>store.remove(k)); // written by older builds, never read by anything
+{const saved=store.get('xtMeta',null,'object');if(saved&&typeof saved.p==='string')Core.Redact.register(saved.p)} // the saved password is masked in every log line from the first one on
 let shownItems=[],fav=watchState.fav,cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
 let historyList=watchState.history,watchProg=watchState.watchProg,seriesLast=watchState.seriesLast;
 let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',series:'All',history:'All'};
@@ -133,13 +134,9 @@ const AUTO_UAS=[
   'VLC/3.0.20 LibVLC/3.0.20'
 ];
 
-function redactClient(s){
-  return String(s||'').replace(/([?&](?:password|pass|pwd)=)[^&#\s"']*/gi,'$1***')
-    .replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi,'$1***$2');
-}
 function logApp(level,msg,details=''){
   if(api)api.log(level,msg,details);
-  else pushLogEntry({ts:new Date().toISOString(),level,source:'ui',message:redactClient(msg),details:redactClient(details)});
+  else pushLogEntry({ts:new Date().toISOString(),level,source:'ui',message:Core.Redact.text(msg),details:Core.Redact.text(details)});
 }
 function pushLogEntry(entry){
   uiLogs.push(entry);
@@ -290,6 +287,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   // Hydrate first: a damaged payload throws here (the start-up guard logs it and drops that cache) and must not leave a half-applied state behind.
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
   xtSession=nextXtSession;
+  if(typeof xtSession?.pass==='string')Core.Redact.register(xtSession.pass);
   if(hydrated.skipped)logApp('WARN','Some saved catalog entries were unusable and skipped',Core.Catalog.damageText(hydrated.skipped));
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
@@ -1435,6 +1433,8 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
   const user=userRaw.trim();
   const passTrimmed=passRaw.trim();
   if(!server||!user)throw Error('Enter server and username.');
+  Core.Redact.register(passRaw);
+  Core.Redact.register(passTrimmed);
   if(api){
     await api.registerSecret(passRaw);
     if(passTrimmed)await api.registerSecret(passTrimmed);
@@ -1594,7 +1594,7 @@ async function loadPlaylist(){
       try{
         const pu=new URL(u);
         const pw=pu.searchParams.get('password')||pu.searchParams.get('pass');
-        if(pw&&api)await api.registerSecret(pw);
+        if(pw){Core.Redact.register(pw);if(api)await api.registerSecret(pw)}
       }catch{}
       logApp('INFO','Fetching M3U playlist link',u);
       const res=await fetchWithFallback(u,uas,signal);
