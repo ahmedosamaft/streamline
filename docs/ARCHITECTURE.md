@@ -1,8 +1,8 @@
 # Streamline architecture
 
-How the code is put together, verified against commit `3f05445` (version 1.2.0). Entry point for agents: [AGENTS.md](../AGENTS.md). How to build things: [VIBE-CODING.md](VIBE-CODING.md). How to build and ship: [BUILD-RELEASE.md](BUILD-RELEASE.md).
+How the code is put together (version 1.2.0), verified against the integration tree after the overnight quality sprint (`58ec1a1`), plus the Android hardening of `sprint/android` where marked. Entry point for agents: [AGENTS.md](../AGENTS.md). Deep dives: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md), [TESTING.md](TESTING.md), [ANDROID.md](ANDROID.md), [PERFORMANCE.md](PERFORMANCE.md), [VIBE-CODING.md](VIBE-CODING.md), [BUILD-RELEASE.md](BUILD-RELEASE.md).
 
-Line numbers are approximate and drift; search for the function names instead. Blocks marked **Planned / in-flight** name changes other branches are making; the coordinator refreshes them after merging.
+Line numbers are approximate and drift; search for the function names instead.
 
 **Contents:** [1 Runtime model](#1-runtime-model-and-platform-profiles) · [2 Script order](#2-script-load-order-and-why) · [3 Module map](#3-module-map) · [4 Event catalogue](#4-event-catalogue) · [5 Back chain](#5-backnavigator-handler-chain) · [6 Data flow](#6-data-flow) · [7 Playback](#7-playback-pipeline) · [8 TV navigation](#8-tv-navigation-and-the-on-screen-keyboard) · [9 Electron](#9-electron-main-and-preload) · [10 Android](#10-capacitor-and-the-android-native-layer) · [11 Build pipeline](#11-build-pipeline) · [12 Persistence](#12-persistence-inventory) · [13 Security](#13-secrets-and-privacy) · [14 External services](#14-external-services)
 
@@ -13,11 +13,11 @@ One page (`index.html`) and one set of scripts run everywhere. Only the shell ar
 | Shell | Entry | Page origin | HTTP to the provider | Media requests |
 |---|---|---|---|---|
 | LG webOS TV | `.ipk` containing the staged bundle (`dist/lg-webos`) | `file://` | `fetch` straight to the provider; XHR fallback; optional "TV Companion Proxy" URL (`#proxyUrl`, `store 'proxyUrl'`) | direct, or `proxyUrl/proxy?url=` |
-| Windows (Electron) | `main.js`: `win.loadFile('index.html')` | `file://` | IPC `http:request` (Node `http`/`https`, own User-Agent, redirects, TLS relax); `webSecurity:false` | Chromium network stack, headers rewritten in `session.defaultSession.webRequest.onBeforeSendHeaders` |
+| Windows (Electron) | `main.js`: `win.loadFile('index.html')` | `file://` | IPC `http:request` (Node `http`/`https`, own User-Agent, redirects, TLS relax, cancellable); `webSecurity:false` | Chromium network stack, headers rewritten in `session.defaultSession.webRequest.onBeforeSendHeaders` |
 | Android (Capacitor) | WebView on `android/app/src/main/assets/public` (copy of `www/`) | `http://localhost` (`androidScheme: http`) | `fetch`/XHR patched by `CapacitorHttp` (native HTTP, no CORS); cleartext allowed | direct URL |
-| LAN browser | `server.js` serves the repo root | `http://<host>:8787` | `/ping` answers `ok` so `proxy=true`: every request goes `/proxy?url=...&ua=...` | `/proxy` (Range passthrough) |
+| LAN browser | `server.js` serves an allow-list of the repo root | `http://<host>:8787` | `/ping` answers `ok` so `proxy=true`: every request goes `/proxy?url=...&ua=...` | `/proxy` (Range passthrough) |
 
-`const api=window.streamline||null` in `js/app.js` is the Electron bridge (only the preload defines it); when it is `null` the code uses `fetch` with an XHR fallback (`singleRequest`).
+`const api=window.streamline||null` in `js/app.js` is the Electron bridge (only the preload defines it); when it is `null` the code uses `fetch` with an XHR fallback (`singleRequest`, `xhrRequest`).
 
 ### Platform detection (`js/platform.js`)
 
@@ -30,7 +30,13 @@ isMobile    = forced ? forced==='mobile' : (!isSmartTv && (isNativeApp || looksM
 profile     = isMobile ? mobile : ((isSmartTv || forced==='tv') ? tv : desktop)
 ```
 
-Consequences: the overrides exist for previews and tests. `?desktop=1` helps only when the user agent would otherwise look like a phone; on a real TV user agent the profile is still `tv`. `Platform` is frozen and exports `profile`, `isMobile`, `isSmartTv`, `isNativeApp`, `forceTvQuery` (`?tv=1`) and `PROFILES`.
+The overrides exist for previews and tests. `?desktop=1` helps only when the user agent would otherwise look like a phone; on a real TV user agent the profile is still `tv`. `Platform` is frozen and exports `profile`, `isMobile`, `isSmartTv`, `isNativeApp`, `forceTvQuery` (`?tv=1`), `fx` and `PROFILES`.
+
+| Query | Effect | Read by |
+|---|---|---|
+| `?mobile=1`, `?tv=1`, `?desktop=1` | force the profile | `js/platform.js` |
+| `?lite=1`, `?lite=0` | force the `fx-lite` rendering profile on or off | `Platform.fx.refresh` |
+| `?theme=<key>` | use (and store) that theme | `Theme.initial` |
 
 ### Profile flags (Strategy)
 
@@ -38,15 +44,20 @@ Consequences: the overrides exist for previews and tests. `?desktop=1` helps onl
 |---|---|---|---|---|
 | `dialogPresentation` | `modal` | `modal` | `page` | `DialogManager.presenterFor` |
 | `nativeVideoControls` | true | true | false | `applyTvModeState`: `video.controls = !tvMode && flag` |
-| `fullscreenBar` | true | true | false | `showFsCtrlBar` (the TV-style fullscreen control bar) |
-| `fullscreenApi` | true | true | `!isNativeApp` | `toggleFullscreen`: HTML5 Fullscreen API only when true and not in TV mode |
+| `fullscreenBar` | true | true | false | the TV-style fullscreen control bar (`showFsCtrlBar`) |
+| `fullscreenApi` | true | true | `!isNativeApp` | `syncStageFullscreen`: HTML5 Fullscreen API only when true and not in TV mode |
 | `lockLandscapeInFullscreen` | false | false | true | `setMobileLandscape` calls `NativeBridge.lockLandscape` |
 | `heroMeta` | rate, year, genre, group, ago | same | rate, year, ago | `heroMetaHtml` |
-| `dpadNavigation`, `onScreenKeyboard`, `nativeFullscreen` | declared | declared | declared | **not read anywhere today**: D-pad and keyboard are gated by `tvMode` and `isMobile` |
+
+The unused flags `dpadNavigation`, `onScreenKeyboard` and `nativeFullscreen` were removed: the D-pad and the keyboard are gated by `tvMode`, dialog state and `isMobile`.
+
+### Rendering profile: `Platform.fx`
+
+`Platform.fx` decides the `fx-lite` class on `<body>` (no backdrop blur, flat shadows, short transitions, no looping animation; see [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md)). `fx.mode` is `'auto' | 'full' | 'lite'` (stored under `fx`, Settings row "Visual effects", `#fxSeg`). Auto means lite on the TV profile, on devices reporting 2 GB of memory or less, or 4 cores or less; Full and Lite are explicit; `?lite=1|0` beats everything. `fx.set(mode)` stores the choice, refreshes the class and emits `fx:change`. Code that animates from JavaScript asks `Platform.fx.lite` (for example `motionOk()` and the hero tick in `app.js`).
 
 ### TV mode is a setting, not a platform
 
-`tvMode` (`js/app.js`) = `!isMobile && Boolean(store.get('tvMode', true) || isSmartTv || ?tv=1)`. So the app **starts in TV mode on every non-mobile profile** (the stored default is `true`); a smart TV or `?tv=1` forces it at boot; the Settings button `#tvModeBtn` toggles it and stores it; mobile is always `false`. To test the desktop experience use `?desktop=1` **and** `localStorage.tvMode = 'false'` (values are JSON; `store` in `app.js` JSON-encodes everything).
+`tvMode` (`js/app.js`) = `!isMobile && Boolean(store.get('tvMode', true) || isSmartTv || ?tv=1)`. So the app **starts in TV mode on every non-mobile profile** (the stored default is `true`); a smart TV or `?tv=1` forces it at boot; the Settings button `#tvModeBtn` toggles it and stores it; mobile is always `false`. To test the desktop experience use `?desktop=1` **and** `localStorage.tvMode = 'false'` (values are JSON; the test harness seeds this for its desktop profile).
 
 ### Body and root classes
 
@@ -54,86 +65,117 @@ Consequences: the overrides exist for previews and tests. `?desktop=1` helps onl
 |---|---|---|
 | `mobile` | `js/app.js` once at boot from `Platform.isMobile` | the whole mobile UI; every rule of `styles/mobile.css` hangs on it |
 | `tv-mode` | `applyTvModeState` (boot, Settings toggle) | 10-foot sizes, D-pad navigation, remote legend |
+| `fx-lite` | `Platform.fx.refresh` | flat rendering profile |
 | `no-media` | `render()` (`!cur`) | no player open: `<main>` hidden, catalog uses the full width |
-| `stage-fs` | `toggleFullscreen` / `exitFullscreenMode` | CSS fullscreen of `#stage` (also used when the HTML5 API is unavailable) |
+| `stage-fs` | `setFullscreen` / `exitFullscreenMode` | CSS fullscreen of `#stage` (also used when the HTML5 API is unavailable) |
 | `search-kbd-open` | `openVirtualKeyboard` / `closeVirtualKeyboard` for `#q` | search keyboard docked left, results right |
 | `hide-footer` | `applyFooterState` | hides the colour-key legend `#tvRemoteBar` |
 | `m-bar-hidden` | `HidingTopBar` in `js/mobile.js` | top bar slid away while scrolling down |
 | `pip` | `PlaybackSession` on the native `pip` event | system picture-in-picture window: only the picture is shown |
 | `mini` | `MiniPlayer.set` in `js/mobile-player.js` | in-app mini player docked above the bottom navigation |
 | `mini-drag`, `mini-anim` | `MiniPlayer` | transient states while dragging / animating the picture |
-| `<html data-theme="...">` | `applyTheme(key)` | colour theme (also stored as `theme`) |
+| `<html data-theme="...">` | `Theme.apply` (`js/theme.js`) | colour theme (also stored as `theme`, mirrored into `<meta name="theme-color">`) |
 
 ## 2. Script load order and why
 
 `index.html` is the manifest. No `defer`, no modules: scripts run in document order.
 
-| # | File | Needs | Why here |
+| Where | File | Needs | Why here |
 |---|---|---|---|
-| head | `hls.js`, `mpegts.js` (`node_modules/...`; staged bundles rewrite to `vendor/hls.min.js`, `vendor/mpegts.js`) | none | globals `Hls` and `mpegts` must exist before `app.js` plays anything |
-| head | `styles/app.css`, then `styles/mobile.css` | none | mobile rules come second so they win at equal specificity, but only inside `body.mobile` |
+| head | `<script id="playback-libs" type="application/json">` | none | data, not code: the locations of `hls.js` and `mpegts.js` (`node_modules/...`); `scripts/stage-web.js` rewrites them to `vendor/...` |
+| head | `js/core/redact.js` | none | the shared credential redactor; the safety net right after it logs through it |
+| head | `js/safety-net.js` | `StreamlineCore.Redact` (soft), `Events` (lazy) | catches errors of every later script; boot guard, toasts, offline banner |
+| head | `js/lib-loader.js` | the JSON block above | `LibraryLoader`: loads hls.js / mpegts.js on first use, nothing at page load |
+| head | `styles/tokens.css`, `app.css`, `player.css`, `mobile.css` | none | tokens first, mobile last so its `body.mobile` rules win at equal specificity |
+| head | `js/theme.js`, `js/ui-kit.js` | none | the theme is applied before the first paint (no flash); `UI` builders are pure strings |
 | 1 | `js/platform.js` | none | everything else asks `Platform` |
 | 2 | `js/events.js` | none | `Events` bus |
-| 3 | `js/native-bridge.js` | `Platform.isNativeApp` | picks the adapter once at load |
+| 3 | `js/native-bridge.js` | `Platform`, `Events` | picks the adapter once at load; turns native memory pressure into `memory:low` |
 | 4 | `js/dialogs.js` | `Platform`, `Events` | emits `dialog:*` |
 | 5 | `js/navigation.js` | none | `BackNavigator` |
-| 6 | `js/app.js` | 1 to 5, DOM, `Hls`, `mpegts` | registers back handlers; the boot IIFE at its end calls `setCatalog(fastBootV1)` **synchronously**, before the mobile scripts exist |
-| 7 | `js/mobile.js` | `Platform`, `Events`, `NativeBridge`, DOM ids | exits at once unless mobile; subscribes with `{replay:true}` (see below) |
-| 8 | `js/mobile-player.js` | the same + `BackNavigator` | needs the player DOM built by `index.html`; registers the `miniplayer` back handler |
+| 6 | `js/core/text.js`, `lru.js`, `storage.js`, `m3u.js`, `catalog.js`, `library.js`, `search.js`, `subtitles.js`, `memory.js` | each needs the ones before it | the data layer; `tests/unit/core-umd.test.js` fails when the tags and their order disagree with the dependencies |
+| 7 | `js/app.js` | 1 to 6, DOM | registers back handlers; the boot IIFE at its end calls `setCatalog(fastBootV1)` **synchronously**, before the mobile scripts exist, then ends with `SafetyNet.markReady()` |
+| 8 | `js/mobile.js` | `Platform`, `Events`, `NativeBridge`, DOM ids | exits at once unless mobile; subscribes with `{replay:true}` (see below) |
+| 9 | `js/mobile-player.js` | the same + `BackNavigator` | needs the player DOM built by `index.html`; registers the `miniplayer` back handler |
 
 Why it matters:
 
 - **Replay.** `app.js` emits `catalog:change` during its synchronous boot, before `mobile.js` has subscribed. `Events.on(name, fn, {replay:true})` hands late subscribers the latest payload; `SettingsPage` relies on it.
-- **Classic scripts** because the LG and Electron bundles load from `file://`, where module scripts are unreliable (a maintainer lesson from earlier iterations; not enforced by code), and because there is no build step. Do not introduce `import`/`export`. Modules shared with Node tests must be UMD.
-- **Global scope.** Top-level `function` declarations in `app.js` are `window` properties (tests can read and wrap them, e.g. `render`); top-level `let`/`const` (`cur`, `catalog`, `sec`, `shownItems`) are global bindings reachable from `page.evaluate` but not from `window.x`. Mobile modules deliberately do not use them.
-- **Back order is by priority, not by load order**: `miniplayer` registers last but sits at priority 95.
-- New script: add the `<script>` tag here. `scripts/stage-web.js` copies the whole `js/` and `styles/` folders, so staging needs no change, and Electron's `files` globs (`js/**/*`, `styles/**/*`) already cover them.
-
-> **Planned / in-flight:** the player work adds `js/lib-loader.js` and `js/safety-net.js` and edits `index.html` and `scripts/stage-web.js`; the data-layer work adds `js/core/*.js` (UMD) before `app.js`. After merging, replace the table above with the real order.
+- **Classic scripts** because the LG and Android bundles load from `file://` or a custom origin where module scripts are unreliable, and because there is no build step. Do not introduce `import`/`export`. Modules shared with Node tests are UMD (`(function(root,factory){...})`): `StreamlineCore.*` registers on `window`, `module.exports` under Node.
+- **Global scope.** Top-level `function` declarations in `app.js` are `window` properties (tests can read and wrap them, e.g. `render`); top-level `let`/`const` (`cur`, `catalog`, `sec`, `shownItems`, `uiLogs`) are global bindings reachable from `page.evaluate` but not from `window.x`. Mobile modules deliberately do not use them.
+- **Back order is by priority, not by load order**: `miniplayer` registers last but sits at priority 85.
+- New script: add the `<script>` tag here. `scripts/stage-web.js` copies the whole `js/` and `styles/` folders, so staging needs no change, and Electron's `files` globs (`js/**/*`, `styles/**/*`) already cover them. A new **core** module also needs an entry in `ORDER` of `tests/unit/core-umd.test.js` (recipe: [VIBE-CODING.md](VIBE-CODING.md)).
 
 ## 3. Module map
 
 | File | Lines | Role | Pattern | Public surface |
 |---|---|---|---|---|
-| `js/platform.js` | 67 | detection and capability profiles | Strategy | `Platform` |
-| `js/events.js` | 28 | publish/subscribe | Observer | `Events.on/off/emit` |
-| `js/native-bridge.js` | 85 | native shell features | Adapter | `NativeBridge` |
-| `js/dialogs.js` | 78 | opens/closes `<dialog>`s, presenter per platform | Facade + Strategy | `DialogManager` |
-| `js/navigation.js` | 26 | ordered back handlers | Chain of Responsibility | `BackNavigator` |
-| `js/app.js` | 4092 | catalog, search, player, history, subtitles, keyboard, TV navigation, boot | (regions below) | globals; listens to `player:*` intents |
-| `js/mobile.js` | 180 | mobile features: `SettingsEntry`, `HidingTopBar`, `SettingsPage`, `StatusBarTone`, `PlaybackSession` | feature modules with `init()` | none |
-| `js/mobile-player.js` | 599 | overlay (`Overlay`, `Controls`, `COMMANDS`, `Gestures`, `Scrubber`, `Orientation`, `FailureCard`, `MiniPlayer`, `Session`) | feature modules | none |
-| `styles/app.css` | 414 | themes, tokens, rail, hero, cards, dialogs, player card, `body.tv-mode` | | |
-| `styles/mobile.css` | 334 | everything under `body.mobile` (shell, dialog pages, overlay, PiP, mini player, settings) | | |
-| `main.js` / `preload.js` | 456 / 19 | Electron main process / `window.streamline` | Adapter | IPC channels (section 9) |
-| `server.js` | 220 | static server, `/ping`, `/proxy` (HLS manifest rewriting, Range passthrough) | | `PORT` env, default 8787 |
+| `js/platform.js` | 90 | detection, capability profiles, rendering profile | Strategy | `Platform` (`profile`, `fx`, ...) |
+| `js/events.js` | 25 | publish/subscribe | Observer | `Events.on/off/emit` |
+| `js/native-bridge.js` | 107 | native shell features | Adapter | `NativeBridge` |
+| `js/dialogs.js` | 71 | opens/closes `<dialog>`s, presenter per platform | Facade + Strategy | `DialogManager` |
+| `js/navigation.js` | 24 | ordered back handlers | Chain of Responsibility | `BackNavigator` |
+| `js/safety-net.js` | 214 | global error handling, boot guard, offline banner | | `SafetyNet` |
+| `js/lib-loader.js` | 73 | lazy hls.js / mpegts.js | | `LibraryLoader` |
+| `js/theme.js` | 58 | theme registry, legacy-key migration | registry | `Theme` |
+| `js/ui-kit.js` | 136 | pure markup helpers and a few DOM hooks | | `UI` |
+| `js/core/text.js` | 223 | escaping, titles, formatting, search folding | pure | `StreamlineCore.Text` |
+| `js/core/lru.js` | 90 | bounded map with eviction | pure | `StreamlineCore.LRU` |
+| `js/core/storage.js` | 301 | never-throwing localStorage store, IndexedDB kv, key registry | | `StreamlineCore.Storage` |
+| `js/core/m3u.js` | 103 | M3U/EXTINF parser | pure | `StreamlineCore.M3U` |
+| `js/core/catalog.js` | 496 | hydrate/serialise, M3U classification, group index, Xtream list mapping, section merge | pure | `StreamlineCore.Catalog` |
+| `js/core/library.js` | 237 | favourites, history, progress, per-section lookups | pure | `StreamlineCore.Library` |
+| `js/core/search.js` | 547 | indexed search with Arabic folding and typo tolerance | | `StreamlineCore.Search` |
+| `js/core/subtitles.js` | 476 | subtitle parsing, language codes, result ranking | pure | `StreamlineCore.Subtitles` |
+| `js/core/memory.js` | 106 | memory-pressure policy | | `StreamlineCore.Memory` |
+| `js/core/redact.js` | 305 | credential redactor shared by renderer, safety net and Electron main | pure | `StreamlineCore.Redact` |
+| `js/app.js` | ~3.7k | state and DOM: catalog, player, subtitles UI, keyboard, TV navigation, boot | (regions below) | globals; listens to `player:*` intents |
+| `js/mobile.js` | 179 | mobile features: `SettingsEntry`, `SearchHint`, `HidingTopBar`, `SettingsPage`, `StatusBarTone`, `PlaybackSession` | feature modules with `init()` | none |
+| `js/mobile-player.js` | 582 | overlay (`AppButtons`, `Overlay`, `Controls`, `COMMANDS`, `Gestures`, `Scrubber`, `Orientation`, `FailureCard`, `MiniPlayer`, `Session`) | feature modules | none |
+| `styles/tokens.css` | 117 | the only file with raw colours, sizes, timings; themes; TV/mobile scales; fx-lite | | CSS variables |
+| `styles/app.css` | 454 | base, shell, controls, catalog, dialogs, settings, `body.tv-mode`, fx-lite switches | | |
+| `styles/player.css` | 118 | stage, now-playing, fullscreen bar, subtitles | | |
+| `styles/mobile.css` | 282 | everything under `body.mobile` | | |
+| `main.js` / `preload.js` | 524 / 19 | Electron main process / `window.streamline` | Adapter | IPC channels (section 9) |
+| `server.js` | 577 | allow-listed static server, `/ping`, hardened `/proxy` | | `PORT` and `PROXY_*` env (section 11) |
+
+### The data layer (`js/core/*`), what each module owns
+
+| Module | Main API (all pure or injected; unit-tested in `tests/unit/core-*.test.js`) |
+|---|---|
+| `Text` | `esc`, `norm`, `cleanTitle`, `dispName`, `itemTitle`, `fmtCount`, `fmtTime`, `fmtAgo`, `fmtSize`, `urlBaseName`, `fold` / `foldInto` / `tokenize` (the canonical search form: case, Latin diacritics, Arabic alef/hamza/ya/taa-marbuta variants, tashkeel, tatweel, digit scripts) |
+| `LRU` | `new LRU(max)` or `{max, maxCost, cost, canEvict, onEvict}`: `get`, `peek`, `set`, `touch`, `delete`, `trimTo(n)`, `size`; pinned entries (`canEvict` false) are skipped |
+| `Storage` | `create(window)` returns `{store, kv, onIssue, report}`. `store.get(key, fallback, guard)` (guard: `'array'`, `'object'`, `'string'`, `'number'`, `'boolean'` or a function) never throws and returns the fallback for a missing, damaged or wrongly shaped value; `store.set` returns a boolean and, on a full quota, drops regenerable caches first (`REGENERABLE_KEYS`: `cache`, `cacheV2`, `fastBootV1`, in that order). `kv` is the promise-based IndexedDB cache with a small in-memory LRU (`get`, `set`, `remove`, `keys`, `dropMemory`, `evictRegenerable`). `KEYS` is the registry of everything persisted; `RETIRED_KEYS` lists dead keys that start-up removes |
+| `M3U` | `parse(text, onEntry?, {attrs})`: one tolerant pass, BOM/CRLF, quoted attributes with commas, `#EXTGRP` |
+| `Catalog` | `hydrate`, `serialize`, `persistPayload`, `partialOf`, `fastBootSnapshot`, `buildGroupIndex`, `fromM3U`, `classifyEntry`, `parseEpisodeName`, `seriesEpisodes`, `xtreamSection`, `mergeSections`, `sameAccount`, `sectionLabels`, `describeFailure`, `findPreferredVodGroup`, `dedupe` |
+| `Library` | `loadWatchState(store)`, `makeHistoryEntry`, `pushHistory`, `hydrateHistoryItem`, `createSeriesLookup`, `isFav`, `toggleFav`, `getProg`, `sectionView(pool)` (`byGroup`, `favoriteItems`, `continueItems`, counts), `dropViews` |
+| `Search` | `parseQuery`, `rank`, `search(pool, query, opts)` returning `{items, total, corrected?}`, `warm(getPools)`, `refresh(pool, item)`, `clearMemo`, `dropVocabulary`, `dropIndexes`, `stats`, `onError` |
+| `Subtitles` | `parse` (SRT, WebVTT, ASS/SSA, MicroDVD), `decodeText`, `activeAt`, `shiftWindow`, language helpers (`LANGUAGES`, `normLang`, `langName`), source mappers (`fromServer`, `fromOpenSubtitles`, `fromOpenSubtitlesRest`, `fromHlsTracks`), `rank`, `filterByLanguage`, translation batching |
+| `Memory` | `create({log})` returns a governor (`add(level, name, drop)`, `handle(info)`, `underPressure()`, `releases()`); `registerDataLayer(governor, parts)` registers the data layer's caches |
+| `Redact` | `text(x)` / `url(x)` / `object(x)` (copy with secrets masked), `register(secret)`, `forget()`, `isSecretName(name)` |
 
 ### `js/app.js` regions (approximate lines)
 
 | Lines | Region | Main names |
 |---|---|---|
-| 1 to 66 | storage and state | `$`, `api`, `store` (JSON in localStorage), `memCache`, `idbCache`, `catalog`, `xtSession`, `cur`, `sec`, `fav`, `historyList`, `watchProg`, `seriesLast`, `SUPERVISOR`, `DEFAULT_XT_*`, `tvMode` |
-| 67 to 152 | boot helpers | `pushTvBackHistory`, `DialogManager.configure`, `captureTvFocusDescriptor` / `restoreTvFocusDescriptor` |
-| 153 to 215 | subtitle state, logging | `subState`, `AUTO_UAS`, `redactClient`, `logApp`, `pushLogEntry`, `openLogs` |
-| 216 to 377 | text, history, favourites | `esc`, `norm`, `cleanTitle`, `dispName`, `itemTitle`, `fmtTime`, `hydrateHistoryItem`, `recordHistory`, `toggleFav` |
-| 378 to 495 | search | `parseQuery`, `scoreItemMatch`, `filterAndRankItems` (Arabic alef expansion, exact-match-first) |
-| 496 to 741 | catalog model | `hydrateCatalog`, `serializeCatalogForDisk`, `persistCatalog`, `parseM3UCatalog`, `buildCatalogGroupIndex`, `setCatalog` |
-| 742 to 844 | series | `openSeries` (episodes on demand) |
-| 845 to 1016 | cards and hero | `buildCard`, `heroInner`, `drawHero`, `startHeroRotation`, `openItem`, `renderCardsView` |
-| 1017 to 1267 | list rendering | `render()` |
-| 1268 to 1390 | seek, resume, progress | `seekBy`, `seekTo`, `applyResumeIfNeeded`, `updatePlaybackProgress`, `onPlaybackEnded` |
-| 1391 to 1544 | playback pipeline | `setStageStatus`, `failPlayback`, `playFailure`, `modesForUrl`, `buildPlayPlan`, `play`, `tryPlay`, `step` |
-| 1545 to 1792 | HTTP and Xtream | `singleRequest`, `fetchWithFallback`, `xhrRequest`, `loadViaXtream` |
-| 1793 to 1970 | playlist dialog, click delegation | `switchDlgTab`, `loadPlaylist`, handlers for `#sections`, `#groups`, `#list`, `#seriesNav` |
-| 1971 to 2735 | subtitles and player buttons | `SUB_LANGS`, `parseSubtitlesToCues`, `fetchSubsForImdb`, `searchOnlineSubtitles`, `openSubDialog`, `#playPauseBtn` etc. handlers |
-| 2736 to 2932 | closing, fullscreen, video events | `closePlayer`, `toggleFullscreen`, the `<video>` listener block, `#stage` click |
-| 2933 to 3221 | on-screen keyboard, option picker | `vkState`, `VK_ROWS`, `openVirtualKeyboard`, `openTvSelectPicker` |
-| 3222 to 3643 | TV navigation | `setTvFocus`, `getFocusableCandidates`, `moveInCards`, `moveTvFocus`, `activateTvFocused` |
-| 3644 to 3753 | Back and modes | `openDialogHandler`, `BackNavigator.register`, `handleTvBack`, `cycleSectionTab`, `applyTvModeState` |
-| 3754 to 3987 | keys | global `keydown` / `keyup` handlers |
-| 3988 to 4092 | start-up | saved login, `THEMES` and `applyTheme`, the boot IIFE |
+| 1 to 135 | state and constants | `$`, `api`, `Core`, `store`, `idbCache`, `catalog`, `xtSession`, `catalogSavedAt`, `cur`, `sec`, `fav`, `historyList`, `watchProg`, `seriesLast`, `SUPERVISOR`, `SEARCH_DEBOUNCE_MS`, `tvMode`, `DialogManager.configure`, `captureTvFocusDescriptor` |
+| 136 to 222 | log, favourites, history | `logApp`, `pushLogEntry`, `renderLogs`, `openLogs`, `persistWatchState`, `recordHistory`, `renderStageIdlePrompt`, `toggleFav` |
+| 223 to 405 | catalog glue | `persistCatalog`, `seriesEpisodeCache`, `memoryGovernor`, `setCatalog`, `reportRefresh`, `applyLoaded`, `openSeries` |
+| 406 to 618 | thumbnails, hero, cards | `renderThumb`, `enterView`, `buildCard`, `paintHeroBackdrop`, `drawHero`, `startHeroRotation`, `renderCardsView` |
+| 619 to 895 | list rendering | `render()` |
+| 897 to 1035 | seek, resume, progress | `scheduleWatchSave`, `seekBy`, `seekTo`, `applyResumeIfNeeded`, `updatePlaybackProgress`, `onPlaybackEnded` |
+| 1037 to 1250 | playback pipeline | `setStageStatus`, `teardown`, `failPlayback`, `playFailure`, `modesForUrl`, `buildPlayPlan`, `play`, `tryPlay`, `step` |
+| 1252 to 1432 | HTTP | `NET`, `fetchBuffered`, `singleRequest`, `fetchWithFallback`, `httpHint`, `describeNetworkError` |
+| 1433 to 1745 | Xtream load, playlist dialog, click delegation, hero swipe | `loadViaXtream`, `beginLoad`, `loadPlaylist` |
+| 1746 to 2260 | subtitles UI | `applySubAppearance`, `searchOnlineSubtitles`, `selectSubtitleItem`, `translateActiveSubtitles`, `openSubDialog` |
+| 2262 to 2512 | closing, fullscreen, video events | `closePlayer`, `setFullscreen`, `isolated`, the `<video>` listener block, `#q` handler |
+| 2513 to 2800 | on-screen keyboard, option picker | `openVirtualKeyboard`, `closeVirtualKeyboard`, `openTvSelectPicker` |
+| 2802 to 3272 | TV navigation | `visibleRect`, `setTvFocus`, `collectFocusables`, `moveInCards`, `moveTvFocus`, `activateTvFocused` |
+| 3274 to 3376 | Back and modes | `openDialogHandler`, `BackNavigator.register`, `handleTvBack`, `cycleSectionTab`, `applyTvModeState` |
+| 3378 to 3625 | LG system events, keys | `keyboardStateChange`, global `keydown` / `keyup` |
+| 3627 to 3688 | start-up | saved login, theme picker, `bootStage`, `refreshCatalogInBackground`, the boot IIFE |
 
-> **Planned / in-flight:** the data-layer extraction moves storage (`idbCache`, `store`), LRU and text helpers (`norm`, `cleanTitle`, search scoring) to `js/core/storage.js`, `lru.js`, `text.js` and possibly more. Update this table when it lands.
+Rule of thumb for new code: pure logic goes to `js/core/` with a unit test; DOM and state glue stays in the right region of `app.js` (do not scatter it); mobile-only features go to `js/mobile*.js`.
 
 ## 4. Event catalogue
 
@@ -144,11 +186,14 @@ Why it matters:
 | Event | Payload | Emitter | Listeners |
 |---|---|---|---|
 | `dialog:open` | the `<dialog>` element | `DialogManager.open` (`js/dialogs.js`), only when the dialog was closed | `SettingsPage` (mobile.js): re-renders when `dlg.id==='settingsDlg'` |
-| `dialog:close` | the `<dialog>` element | `DialogManager.close` | `Session` (mobile-player.js): shows the overlay controls again if a title is open |
+| `dialog:close` | the `<dialog>` element | `DialogManager.close` | `app.js` (closing `#dlg` cancels the load in flight); `Session` (mobile-player.js): shows the overlay controls again if a title is open |
 | `catalog:change` | `{server, live, vod, series}`: base URL of the Xtream session or `''`, and the three counts | `setCatalog` (app.js) | `SettingsPage` (mobile.js), with `replay:true` |
-| `theme:change` | theme key string, e.g. `'yt-dark'` | `applyTheme` (app.js) | `StatusBarTone` (mobile.js) |
+| `theme:change` | theme key string, e.g. `'ember'` | `applyTheme` (app.js, after `Theme.apply`) | `StatusBarTone` (mobile.js) |
+| `fx:change` | `{mode, lite}` | `Platform.fx.set` (platform.js) | `wireEffectsSwitch` (ui-kit.js): updates the Settings segmented control |
+| `memory:low` | `{level:'moderate'\|'low'\|'critical', background:boolean, trim:number}` | `NativeBridge` adapter, from the Android `Shell` plugin's `memory` event (js/native-bridge.js) | `app.js`: `memoryGovernor.handle(info)` |
+| `net:offline`, `net:online` | none | `SafetyNet` (js/safety-net.js), from the browser `offline` / `online` events | `app.js`: `net:online` retries a failed playback (when `lastFailureRetryable`) and the failed start-up refresh (`refreshRetry`) |
 | `player:open` | the item being played (`cur`: `id, kind, name, url, altUrl, isVod, group, logo, ...`) | `play()` (app.js), after `render()` | `StatusBarTone`, `PlaybackSession` (mobile.js); `MiniPlayer`, `Session` (mobile-player.js) |
-| `player:status` | `{state, text, retryable?}`, `state` is `loading`, `ready` or `error`; `retryable:false` means the device cannot play the container | `setStageStatus` (app.js) | `PlaybackSession`, `FailureCard`, `MiniPlayer`, `Session` |
+| `player:status` | `{state, text, retryable?}`, `state` is `loading`, `ready` or `error`; `retryable:false` means the device cannot play the container | `setStageStatus` (app.js) | `PlaybackSession` (mobile.js); `FailureCard`, `MiniPlayer`, `Session` (mobile-player.js) |
 | `player:close` | none | `closePlayer` (app.js) | `StatusBarTone`, `PlaybackSession`, `MiniPlayer`, `Session` |
 | `player:pip` | `{active:boolean}` the system PiP window opened or closed | `PlaybackSession` (mobile.js), from the native `pip` event | `Session` (mobile-player.js) |
 | `player:mini` | `{active:boolean}` the in-app mini player docked or expanded | `MiniPlayer.set` (mobile-player.js) | `StatusBarTone` (mobile.js) |
@@ -159,7 +204,7 @@ Why it matters:
 |---|---|---|---|
 | `player:retry` | none | `FailureCard` ("Try again") | app.js: `play(cur)` |
 | `player:seek-to` | `{time:seconds}` | `Scrubber.finish`; `PlaybackSession.ACTIONS.seekTo` (native seek bar) | app.js: `seekTo(time)` |
-| `player:set-fullscreen` | `{on:boolean, lock?:boolean}`; `lock:false` skips the orientation lock | `COMMANDS.dismiss`, `COMMANDS.episodes`, `Orientation.apply` (mobile-player.js) | app.js: `toggleFullscreen({lock})` when the state differs |
+| `player:set-fullscreen` | `{on:boolean, lock?:boolean}`; `lock:false` skips the orientation lock | `COMMANDS.dismiss`, `COMMANDS.episodes`, `Orientation.apply` (mobile-player.js) | app.js: `setFullscreen(on, {lock})` |
 | `player:enter-pip` | none | `COMMANDS.pip` (mobile-player.js) | `PlaybackSession` (mobile.js): pushes state, then `NativeBridge.playback.enterPip()` |
 
 ### Native to JS (Capacitor listeners, reached through `NativeBridge`)
@@ -168,11 +213,12 @@ Why it matters:
 |---|---|---|
 | `Playback` plugin event `action` | `{action:'play'\|'pause'\|'seekBack'\|'seekForward'\|'seekTo'\|'stop', position?:seconds}` | `NativeBridge.playback.onAction` -> `PlaybackSession.ACTIONS` (presses the app's own buttons / sends `player:seek-to`) |
 | `Playback` plugin event `pip` | `{active:boolean}` | `NativeBridge.playback.onPipChange` -> `body.pip` and `player:pip` |
+| `Shell` plugin event `memory` | `{level, background, trim}` | `NativeBridge.onMemoryPressure` -> `memory:low` |
 | `App` plugin event `backButton` | none | `NativeBridge.onHardwareBack(cb)` -> `handleTvBack()`, then `exitApp()` when nothing handled it |
 
 ### Other browser events the app depends on
 
-`popstate` (Back through the history entries pushed by `pushTvBackHistory`), `keydown`/`keyup` captured on `window` (all remote and keyboard handling), `keyboardStateChange` (webOS on-screen keyboard visibility), `visibilitychange` (background-resume logic in `PlaybackSession`), `fullscreenchange`, `matchMedia('(orientation:landscape) and (max-height:500px)')` and `screen.orientation` `change` (auto-fullscreen), `beforeunload` (saves progress), pointer events (hero swipe, scrubber, mini-player drag).
+`popstate` (Back through the history entries pushed by `pushTvBackHistory`), `keydown`/`keyup` captured on `window` (all remote and keyboard handling), `keyboardStateChange` (webOS on-screen keyboard visibility), `visibilitychange` / `pagehide` / `beforeunload` (progress is flushed, background-resume logic in `PlaybackSession`), `fullscreenchange`, `matchMedia('(orientation:landscape) and (max-height:500px)')` and `screen.orientation` `change` (auto-fullscreen), pointer events (hero swipe, scrubber, mini-player drag), and the window `error` / `unhandledrejection` events owned by `SafetyNet`.
 
 Rules: emit from the module that owns the fact; keep payloads small, plain and documented here; never emit from a hot path (`timeupdate`); prefer intents (`player:*`) over reaching into another module's internals.
 
@@ -190,10 +236,12 @@ Rules: emit from the module that owns the fact; keep payloads small, plain and d
 | 60 | `dlg` | app.js | Add playlist open | closes it |
 | 70 | `settingsDlg` | app.js | settings open | closes it |
 | 80 | `fullscreen` | app.js | `isFullscreen()` | `exitFullscreenMode` |
+| 85 | `miniplayer` | js/mobile-player.js (**mobile only**) | `MiniPlayer.covering()`: a title is open and the expanded player is on screen (not docked, not fullscreen, not PiP) | `minimize()` when `canMinimize()` (not failed); a failed stream cannot be docked, so it closes the player (`AppButtons.press('close')`) |
 | 90 | `series` | app.js | `sec==='series' && activeSeries` | closes the series page (`activeSeries=null`, `render()`, focus the series row) |
-| 95 | `miniplayer` | js/mobile-player.js (mobile only) | `MiniPlayer.canMinimize()`: a title is open, not failed, not already mini, not fullscreen, not PiP | `MiniPlayer.minimize()` |
-| 100 | `player` | app.js | `Boolean(cur)` | `closePlayer` |
+| 100 | `player` | app.js | `Boolean(cur)` | `closePlayer` (this also closes a docked mini bar) |
 | after the chain | `handleRootBack` | app.js | smart-TV user agent | opens `#tvExitDlg`; otherwise `webOS.platformBack()` when that exists; otherwise "not handled" (Android then calls `NativeBridge.exitApp()`) |
+
+Consequences on **mobile**: with the expanded player open Back goes dialogs, fullscreen, then shrinks the player to the mini bar (even over a series page), then the series page closes, and a docked mini bar is a persistent bar that Back closes last. On **TV and desktop** `js/mobile-player.js` returns at once, no `miniplayer` handler exists and the order is unchanged: dialogs, fullscreen, series, player.
 
 Where Back comes from: `keydown` and `keyup` of `GoBack`/461, `XF86Back`, `BrowserBack`, `Escape` (and `Backspace` when no text field is being typed in), `popstate`, and on Android `NativeBridge.onHardwareBack`. `handleTvBack` ignores a second Back within 250 ms and, after a layer consumed one, pushes a guard history entry so the next Back still produces a `popstate` (`appinfo.json` has `disableBackHistoryAPI:false`). History entries are pushed at boot, on every dialog open (`DialogManager` `beforeOpen` hook), when a series opens, when the first player opens and when fullscreen starts.
 
@@ -202,25 +250,29 @@ Where Back comes from: `keydown` and `keyup` of `GoBack`/461, `XF86Back`, `Brows
 ## 6. Data flow
 
 ```text
-sources                         normalise                            cache layers                                   render
-Xtream player_api.php  --+
-Xtream /get.php (M3U)  --+--> loadViaXtream / parseM3UCatalog --> catalog{live,vod,series} --> persistCatalog --+--> localStorage fastBootV1  (<= 220 movies)
-M3U URL, file, paste   --+     (hydrateCatalog builds stream URLs)       |                                     +--> IndexedDB  catalogV3      (everything)
-                                                                         |                                     +--> Electron IPC catalog-cache.json   (else localStorage cacheV2)
-                                                                         +--> setCatalog --> buildCatalogGroupIndex --> render()
-boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  legacy "cache"  ->  background refresh when older than 4 h
+sources                  fetch + map (per section)                       merge + apply                           cache layers                                  render
+Xtream player_api.php --> loadViaXtream --> Catalog.xtreamSection  --+
+Xtream /get.php (M3U)  -> parseM3UCatalog = Catalog.fromM3U          +--> applyLoaded: Catalog.mergeSections --> setCatalog --+--> persistCatalog:
+M3U URL, file, paste  --+                                                                                                  |     localStorage fastBootV1  (<= 220 movies)
+                                                                                                                           |     IndexedDB catalogV3       (everything)
+                                                                                                                           |     Electron IPC catalog-cache.json  (else localStorage cacheV2)
+                                                                                                                           +--> buildGroupIndex, Search.warm, render()
+boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  legacy "cache"  ->  background refresh when older than 4 h, partial, or nothing cached
 ```
 
 ### Xtream load (`loadViaXtream`)
 
-1. `normalizeServerUrl`: adds `http://` when the scheme is missing and strips a trailing `/get.php`, `/player_api.php` or `/xmltv.php` plus trailing slashes.
+1. `normalizeServerUrl`: adds `http://` when the scheme is missing and strips a trailing `/get.php`, `/player_api.php` or `/xmltv.php` plus trailing slashes. The password is registered with `Core.Redact.register` (and with the Electron main process, `api.registerSecret`) before anything is logged.
 2. `player_api.php?username&password` returns `user_info`: `auth=0` is an error ("Invalid username or password"), a non-`active` status is an error, `active_cons >= max_connections` is only a warning. `allowed_output_formats` decide `primaryExt` (`m3u8`, else `ts`) and `altExt`.
-3. **Movies first**: `get_vod_categories` + `get_vod_streams` in parallel; when there is no movie catalog yet, an immediate `setCatalog` + `persistCatalog` lets the default Movies screen render while the rest loads.
-4. `get_live_categories` + `get_live_streams`, then `get_series_categories` + `get_series`. Episodes are loaded on demand by `openSeries` (`get_series_info&series_id=`) and cached under `seriesEps:<id>` (cached copy shown first, then refreshed).
-5. If `player_api` fails or is empty: `/get.php?...&type=m3u_plus&output=ts` then `m3u8`, parsed by `parseM3UCatalog`. (Later, the subtitle search for an Xtream movie also calls `get_vod_info&vod_id=` for the IMDb id and any server-listed subtitle URLs.)
-6. Requests go through `fetchWithFallback`, which retries with the next User-Agent (`getUaCandidates`: the saved `workingUA` first, then `AUTO_UAS`) on 401, 403, 405, 406, 429 or 520; in Electron a Chromium `fetch` retry covers Cloudflare/TLS checks.
+3. **Movies first**: `get_vod_categories` + `get_vod_streams` in parallel, mapped by `Catalog.xtreamSection('vod', ...)`; when there is no movie catalog yet, an immediate `setCatalog` + a partial `persistCatalog` lets the default Movies screen render while the rest loads.
+4. `get_live_*`, then `get_series_*`. Episodes are loaded on demand by `openSeries` (`get_series_info&series_id=`, mapped by `Catalog.seriesEpisodes`) and cached under `seriesEps:<id>` (cached copy shown first, then refreshed).
+5. If `player_api` fails or is empty: `/get.php?...&type=m3u_plus&output=ts` then `m3u8`, parsed by `Catalog.fromM3U`.
+6. Requests go through `fetchWithFallback`, which retries with the next User-Agent (`getUaCandidates`: the saved `workingUA` first, then `AUTO_UAS`) on 401, 403, 405, 406, 429 or 520. Every request takes an `AbortSignal`: `beginLoad()` creates the scope of the load in flight (the "+ Playlist" dialog or the start-up refresh); starting another one or closing the dialog aborts it, and a cancelled load never touches the screen.
+7. HTTP limits (`NET` in `app.js`): 25 s to the first byte, 25 s of silence, 100 MB body cap (`fetchBuffered`). Failures are described for humans by `describeNetworkError` / `httpHint` / `formatHttpError`.
 
-`parseM3UCatalog` classifies each entry: series by `SxxExx`, `1x02`, "Episode N", a `/series/` URL or a series-like group; movies by a `/movie/` URL, a video file extension (`mp4 mkv avi mov m4v wmv flv webm`) or a movie-like group; everything else is live.
+**Sections fail independently.** `xtreamSection` tells a healthy empty list from a failed one (HTTP error, HTML page, truncated JSON, a bare `false`); junk rows are skipped and counted. `applyLoaded` runs `Catalog.mergeSections(prev, next, failed, {sameAccount, degraded})`: a failed section keeps what was saved for the same account (`kept`), a section whose category names could not be read keeps the old group names by id, and the cache is stamped incomplete (`partial: [...]`) **with its old time**, so the next start asks the provider again. `reportRefresh` writes one WARN line and a toast.
+
+`Catalog.fromM3U` classifies each entry: series by `SxxExx`, `1x02`, "Episode N" / الحلقة, a `/series/` URL or a series-like group; movies by a `/movie/` URL, a video file extension or a movie-like group (never when the URL is `/live/`); everything else is live.
 
 ### Item shapes
 
@@ -231,30 +283,49 @@ boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  lega
 | series | `id:'series:<series_id>'`, `seriesId`, `kind:'series'`, `name`, `logo`, `group`, `genre`, `rating`, `year`, `episodes` (null until opened) |
 | episode | `id:'ep:<episode_id>'`, `epId`, `seriesId`, `seriesKey`, `kind:'episode'`, `isVod:true`, `seriesName`, `season`, `seasonNum`, `epNum`, `name`, `ext`, `duration`, `logo`, `group`, `url`, `altUrl` |
 
-`hydrateCatalog` builds stream URLs from the session: `<base>/live/<user>/<pass>/<id>.<primaryExt>`, `<base>/movie/<user>/<pass>/<id>.<ext>`, `<base>/series/<user>/<pass>/<epId>.<ext>`; `altUrl` swaps `mp4` and `mkv` (live: `altExt`). Everything stored on disk is slimmed by `serializeCatalogForDisk` (no URLs for Xtream items) and rebuilt on load.
+`Catalog.hydrate` builds stream URLs from the session: `<base>/live/<user>/<pass>/<id>.<primaryExt>`, `<base>/movie/<user>/<pass>/<id>.<ext>`, `<base>/series/<user>/<pass>/<epId>.<ext>`; `altUrl` swaps `mp4` and `mkv` (live: `altExt`). Everything stored on disk is slimmed by `Catalog.serialize` (no URLs for Xtream items) and rebuilt on load. `hydrate` skips non-object entries and reports them in `skipped`; it throws when nothing usable is left, which the start-up guard turns into "drop that cache and ask the provider".
 
 ### Cache layers and boot
 
 | Layer | Where | Key | Holds | Written by |
 |---|---|---|---|---|
 | Fast-boot | `localStorage` | `fastBootV1` | up to 220 movies (preferred group + Top 100 IMDB) or the first 160, plus `xtSession`; renders on the first frame | `persistCatalog` |
-| Catalog | IndexedDB `streamline_cache_db`, store `kv` | `catalogV3` | the whole catalog + `savedAt` | `persistCatalog`, boot |
+| Catalog | IndexedDB `streamline_cache_db`, store `kv` | `catalogV3` | the whole catalog + `savedAt` (+ `partial`); never copied into the in-memory layer | `persistCatalog`, boot |
 | Disk (Electron) | `<userData>/catalog-cache.json` through IPC `catalog:save` / `catalog:load`; password encrypted with `safeStorage` (DPAPI) or a base64 fallback | n/a | the whole catalog + session | `persistCatalog` |
-| Legacy | `localStorage` | `cacheV2`, `cache` | older copies of the catalog (`cacheV2` is only written when there is no Electron or its IPC save failed; `cache` is the old M3U list, removed after a successful Electron save) | `persistCatalog` fallback |
-| Series, subtitles | IndexedDB `kv` | `seriesEps:<id>`, `subSearch:<imdb>:<type>:<s>:<e>:<lang>`, `subCm:<type>:<query>`, `subCues:<id>` | episodes of a series; subtitle search results, title matches, parsed cues | `openSeries`, `fetchSubsForImdb`, `searchOnlineSubtitles`, `selectSubtitleItem` |
-| Memory | `memCache` Map inside `idbCache` | same keys | read-through copy of every IndexedDB value | `idbCache.get/set` |
+| Legacy | `localStorage` | `cacheV2`, `cache` | `cacheV2` is only written when neither IndexedDB nor the disk took the catalog; `cache` is the old M3U list of version 1, read once to migrate | `persistCatalog` fallback |
+| Series, subtitles | IndexedDB `kv` | `seriesEps:<id>`, `subSearch:*`, `subCm:*`, `subCues:*` | episodes of a series; online subtitle lookups and parsed cues | `openSeries`, `fetchSubsForImdb`, `searchOnlineSubtitles`, `selectSubtitleItem` |
+| Memory | LRU (64 entries / 20,000 cost) inside `kv` | same keys | read-through copy of IndexedDB values (not `catalogV*`) | `kv.get/set` |
 
-Boot IIFE (end of `app.js`): (1) `fastBootV1` -> `setCatalog` synchronously; (2) `catalogV3` from IndexedDB, else the Electron disk copy (mirrored into IndexedDB); (3) if nothing was loaded yet: `cacheV2`, then the legacy `cache` list; (4) fetch again when nothing was cached, when only the fast-boot subset exists (no IndexedDB catalog and no Electron disk cache) or when the cache is older than 4 hours, provided a complete saved login exists (server, user and password from `xtMeta`, the password possibly restored from the cached session); the cached UI stays live meanwhile; (5) with no catalog and no complete login the Add playlist dialog opens. `setCatalog(next, session, preserveState)` rebuilds the group index, emits `catalog:change`, hides the loader and renders; `sec` defaults to History when watch history exists, else Movies, Channels or Series.
+Boot IIFE (end of `app.js`), each step wrapped by `bootStage(name, fn, cleanup)` so a failing step is logged, its cache dropped, and the app still starts: (1) `fast-boot`: `fastBootV1` -> `setCatalog` synchronously; (2) `catalog-cache`: `catalogV3` from IndexedDB, else the Electron disk copy (mirrored into IndexedDB); (3) `legacy-cache` when nothing was loaded: `cacheV2`, then the legacy `cache` list; (4) fetch again when nothing was cached, when only the fast-boot subset exists (no IndexedDB catalog and no Electron disk cache), when the cache is older than 4 hours, or when it is marked partial, provided a complete saved login exists; the cached UI stays live meanwhile and a refresh that fails for lack of a connection is retried on `net:online`; (5) with no catalog and no complete login the Add playlist dialog opens.
 
-### Search and groups
+### Storage rules (what `Core.Storage` guarantees and what you must do)
 
-`parseQuery` normalises the text (`norm`) and expands a non-initial Arabic `ا` to `ا`, `أ`, `إ`; `scoreItemMatch` ranks exact name (1000), variants, prefix (880/840), whole-word phrase (740), substring (620), all tokens (450/400) and index-only matches (250/200); `filterAndRankItems` de-duplicates and sorts. Typing is debounced 1 s (`#q` `oninput`); **Done** on the keyboard searches at once. `buildCatalogGroupIndex` pins groups first: movies "2026 Arabic" and "Top 100 IMDB"; series groups matched by `SERIES_PIN_RES` (excluding `SERIES_PIN_EXCLUDE`); the first pinned series group is the Series default.
+- Read with a type: `store.get('fav', [], 'array')`. A damaged or wrongly typed value gives the fallback and one WARN in the log, never an exception. `watchState` loading drops unusable entries and reports them.
+- `store.set` returns `false` instead of throwing; on a quota error it first drops the regenerable caches. Check the result only when it matters.
+- Every persisted key must be in `Storage.KEYS`; `tests/unit/core-keys.test.js` scans the scripts and fails when a key is written but never read (or the reverse) or the registry disagrees with the code. Dead keys go to `RETIRED_KEYS` (`lastSec`, `last`, `src`).
+- Storage problems flow through `report` / `onIssue` into the app log; do not `console.warn` them.
+
+### Search
+
+`Core.Search` builds an index per catalog array (cached by array identity, rebuilt when the length changes): every name is folded once into one haystack string, a query is a few native `indexOf` scans plus a counting sort. Every query token must occur in the item's name or its other searchable text (file name, series name, extension, year, genre, episode titles). Tiers on the name, best first: exact, word-prefix, prefix, whole word, word start, contains, all tokens, anywhere. For series cards the phrase tiers ignore episode markers (`s01e02`, `ep3`, `season`). `Search.warm(getPools)` folds the three catalogs in the background after `setCatalog` (idle slices of about 4 ms) unless the app is under memory pressure; `Search.refresh(pool, item)` re-indexes one series after its episodes loaded.
+
+A query that finds nothing is retried with each long unknown word replaced by its most common one-edit neighbour; the result then carries `corrected` (the text actually searched), exposed on the array returned by `rank()` as a non-enumerable `corrected`. Typing is debounced by `SEARCH_DEBOUNCE_MS = 140`; **Done** on the on-screen keyboard searches at once. `Library.sectionView(pool)` gives per-section lookups (`byGroup`, `favoriteItems`, `continueItems`) cached per array. `Catalog.buildGroupIndex` pins groups first: movies "2026 Arabic" and "Top 100 IMDB"; series groups matched by `SERIES_PIN_RES` (excluding `SERIES_PIN_EXCLUDE`); the first pinned series group is the Series default.
 
 ### Render and watch state
 
-`render()` chooses the view: History tab, an open series page (seasons + episodes), or a section. With no player open (or the search keyboard open) a section is the hero plus poster rows (`renderCardsView`: up to 14 rows of 20 cards) or a grid for a chosen category; with a player open it is a vertical list. Lists are capped at 500 items. The hero shows 5 picks (random per `section::group::count`, cached in `heroRandomState`), rotates every 9 s (`HERO_MS`, 100 ms tick). Watch state: `watchHistory` (max 250 entries, no credentialed URL when Xtream ids exist), `watchProg` (position, duration, percent, completed), `seriesLast`; progress is computed at most once a second and persisted every 4 s.
+`render()` chooses the view: History tab, an open series page (seasons + episodes), or a section. With no player open (or the search keyboard open) a section is the hero plus poster rows (`renderCardsView`: up to `CARD_ROWS_MAX = 14` rows of `CARD_ROW_LIMIT = 20` cards) or a grid for a chosen category; with a player open it is a vertical list. Lists are capped at 500 items ("Showing first 500 of N"). The hero shows 5 picks (random per `section::group::count`, cached in `heroRandomState`), rotates every `HERO_MS = 9000` ms (100 ms tick, 250 ms in lite). Watch state: `watchHistory` (max 250 entries, no credentialed URL when Xtream ids exist), `watchProg` (position, duration, percent, completed), `seriesLast`; progress is held in memory on every tick and written lazily (`WATCH_SAVE_MS = 1500`), and flushed on `pagehide`, `beforeunload`, `visibilitychange` (hidden) and `closePlayer`.
 
-> **Planned / in-flight:** the extraction into `js/core/*` will move storage, caches and pure helpers out of `app.js`, and the test harness adds a mock Xtream provider that serves exactly the endpoints and fields listed here. Keep this section as the contract.
+### Memory pressure (`Core.Memory`)
+
+Android's `onTrimMemory` becomes `memory:low {level, background, trim}`. `Core.Memory.registerDataLayer` registers only what can be rebuilt, cheapest first, cumulative by level:
+
+| Level | Dropped |
+|---|---|
+| `moderate` | the typo word lists, the remembered search results, half of the cached series episode lists |
+| `low` | + the search index, the in-memory copies of IndexedDB entries |
+| `critical` | + the remaining episode lists, the list lookups (`Library.dropViews`) |
+
+Never dropped: the catalog behind the visible list, favourites, history, watch progress, the playing item, the series on screen (the episode LRU `seriesEpisodeCache` pins them). One log line per drop that freed something. After a `low` or `critical` event `memoryGovernor.underPressure()` is true for two minutes and `setCatalog` does not warm the search index. The cap of the episode LRU is 40 series.
 
 ## 7. Playback pipeline
 
@@ -271,15 +342,18 @@ Boot IIFE (end of `app.js`): (1) `fastBootV1` -> `setCatalog` synchronously; (2)
 
 Engines: `hls` = hls.js (`lowLatencyMode` for live, `startPosition` = resume point), `ts` = mpegts.js (`isLive` for live), `native` = `video.src`. `buildPlayPlan(item)` lists those steps for `item.url`, then for `item.altUrl` when it differs (`mp4` and `mkv` swapped for movies; the second live format for channels). When a proxy is active (`proxy`, set by `server.js`'s `/ping`, or a custom `proxyUrl`) every URL is wrapped by `buildProxyUrl` (`/proxy?url=...&ua=...`).
 
-### `play(item, {fromStart})`
+**Libraries load on demand.** `ENGINE_LIBRARY = {hls:'hls', ts:'mpegts'}`; `tryPlay` is `async` and awaits `LibraryLoader.load(name)`, which resolves the library or `null` (never rejects; one in-flight promise per library; a failure is not remembered, so the next play retries). An engine whose library cannot load is skipped exactly like an unsupported one. The native engine needs no library, so a movie starts without ever loading ~630 KB of JavaScript.
+
+### `play(item, {fromStart})` and generations
 
 1. Hydrates a history entry into a full item (`hydrateHistoryItem`) and returns when there is no URL.
-2. Saves the previous title's progress, clears its subtitles, sets `cur`, pushes a back-history entry for the first player.
-3. Works out `resumeTarget` from `watchProg` (a saved position of 5 s or more that is not completed; `fromStart` clears it), records history, sets `#title` and `#sub`.
-4. `setStageStatus('loading', ...)`, `render()`, **`Events.emit('player:open', item)`**.
-5. Builds the plan, arms the start timer, calls `tryPlay(item, plan, 0)`.
+2. **`const gen = ++playGen`.** Every `play()` and `closePlayer()` starts a new generation. Engine events, supervisor timers and library loads of an older generation compare against `playGen` and drop out, so zapping A, B, C always ends with exactly C playing. The previous engine and `<video>` are torn down immediately, not when the new engine is ready.
+3. Saves the previous title's progress, clears its subtitles, sets `cur`, pushes a back-history entry for the first player.
+4. Works out `resumeTarget` from `watchProg` (a saved position of 5 s or more that is not completed; `fromStart` clears it), records history, sets `#title` and `#sub`.
+5. `setStageStatus('loading', ...)`, `render()`, **`Events.emit('player:open', item)`**.
+6. Builds the plan, arms the start timer, calls `tryPlay(item, plan, 0, gen)`.
 
-`tryPlay(item, plan, i)` tears down the previous engine, records `activeStep=i`, sets `failStep` to "advance to step i+1", and starts the engine. A step that fails calls `failStep(reason)`; a late event from a step that was already replaced is ignored (`cur!==item || activeStep!==i`). With no steps left, `failPlayback`.
+`tryPlay(item, plan, i, gen)` tears down the previous engine, records `activeStep=i`, sets `failStep` to "advance to step i+1", and starts the engine. A step that fails calls `failStep(reason)`; a late event from a step that was already replaced is ignored (`gen !== playGen || activeStep !== i`). With no steps left, `failPlayback`.
 
 ### The supervisor: a stream plays or ends in an error card, never an endless spinner
 
@@ -289,11 +363,17 @@ Engines: `hls` = hls.js (`lowLatencyMode` for live, `startPosition` = resume poi
 | `stallMs` | 30000 | `waiting` with `readyState<3` for 30 s while playing: `failPlayback('Playback stalled ...')` |
 | `mediaRecoveries` | 2 | hls.js `recoverMediaError()` attempts (fatal `MEDIA_ERROR` or a `<video>` error in `hls` mode) before the engine is abandoned |
 
-One `error` listener on the `<video>` serves every engine: hls.js recovers first; while still starting it hands over to the next engine (`failStep`), after playback began it shows the error card (`failPlayback`). Do not add per-engine `onerror` handlers; tune the constants. `playFailure(item)` chooses the text: an unsupported container (`.mkv`/`.avi` where `canPlayType` answers empty, e.g. Matroska in a browser built without it) is final (`retryable:false`, "This device can't play MKV files ...", reached within about a second); a timeout or stall says the stream stopped responding; otherwise "Could not play this stream", adding "(server replied N)" only for HTTP 400 and above. The result is `setStageStatus('error', text, {retryable})`, which updates `#msg` and emits `player:status`.
+One `error` listener on the `<video>` serves every engine: hls.js recovers first; while still starting it hands over to the next engine (`failStep`), after playback began it shows the error card (`failPlayback`). Do not add per-engine `onerror` handlers; tune the constants. `playFailure(item)` chooses the text: an unsupported container (`.mkv`/`.avi` where `canPlayType` answers empty) is final (`retryable:false`, "This device can't play MKV files ..."); offline says so; HTTP 401/403 names a blocked or expired account or the connection limit; 404 a removed stream; 429 rate limiting; 5xx a server problem; a timeout or stall says the stream stopped responding; otherwise a generic line. The result is `setStageStatus('error', text, {retryable})`, which updates `#msg` and emits `player:status`. `failPlayback` also tears down the engine and empties the `<video>` so a dead stream keeps no connection or decoder. When `net:online` arrives while an error with `lastFailureRetryable` is showing, the title is retried automatically.
+
+The `<video>` event handlers run through `isolated(...steps)`: each step is guarded, so a throwing subtitle or control update cannot stop the progress update after it (`SafetyNet.report` logs it).
 
 ### Status, resume, progress, end
 
-`clearLoadingMsg()` (first data) cancels the start timer and emits `player:status {state:'ready'}`. `applyResumeIfNeeded()` seeks to `resumeTarget` once the duration is known (hls: also on `MANIFEST_PARSED`). `updatePlaybackProgress()` stores position, duration and percent (a title counts as completed when the position is within 20 s of the end or past 96 percent, for durations over 30 s) and `seriesLast` for episodes. `onPlaybackEnded()` marks completion and auto-advances to the next episode. `step(d)` (CH up/down, PageUp/PageDown) plays the previous or next item of the current list. `closePlayer()` saves progress, leaves fullscreen, stops the supervisor and engines, clears `src`, renders and emits `player:close`.
+`clearLoadingMsg()` (first data) cancels the start timer and emits `player:status {state:'ready'}`. `applyResumeIfNeeded()` seeks to `resumeTarget` once the duration is known (hls: also on `MANIFEST_PARSED`). `updatePlaybackProgress()` stores position, duration and percent (a title counts as completed when the position is within 20 s of the end or past 96 percent, for durations over 30 s) and `seriesLast` for episodes. `onPlaybackEnded()` marks completion and auto-advances to the next episode. `step(d)` (CH up/down, PageUp/PageDown) plays the previous or next item of the current list. `closePlayer()` bumps the generation, saves progress, leaves fullscreen, stops the supervisor and engines, clears `src`, renders and emits `player:close`.
+
+### Safety net (`js/safety-net.js`)
+
+Loaded first so it sees every later script. Window `error` and `unhandledrejection` events are logged (the app forwards them into its log with `SafetyNet.subscribe`) and shown as a small toast, rate limited (one per 5 s, three per minute); benign noise (`ResizeObserver loop`, aborted plays) is ignored. **Boot guard:** if the app script throws before `SafetyNet.markReady()`, or does not finish within 25 s, a card "Streamline hit a problem while starting" offers Reload and "Clear cached catalog" (only the catalog snapshots and the cache database; logins, favourites and history stay). **Connectivity:** an offline banner and the `net:offline` / `net:online` events. All messages pass through `StreamlineCore.Redact` (two regex rules remain as a fallback if it failed to load). `SafetyNet.guard(name, fn, fallback)` wraps a feature entry point; `SafetyNet.toast(text, {kind, ms})` is the way to show a short message.
 
 ### Mobile overlay (`js/mobile-player.js`)
 
@@ -303,9 +383,9 @@ A thin view over the existing player: it reads state from the `<video>`, the app
 |---|---|
 | `AppButtons` | maps names to `#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#fs`, `#closePlayerBtn`; `press`, `shown`, `on`, `observe` |
 | `Overlay` | builds `.mp` inside `#stage` (before `#subOv`) and mirrors state as classes: `paused live loading err fav cc can-restart can-episodes can-pip show scrub` |
-| `Controls` | show / auto-hide after 3.5 s; pinned while paused, loading, failed or scrubbing |
+| `Controls` | show / auto-hide after 3.5 s (`AUTO_HIDE_MS`); pinned while paused, loading, failed or scrubbing |
 | `COMMANDS` | what each button does (press an app button or emit `player:set-fullscreen` / `player:enter-pip`) |
-| `Gestures` | one tap toggles the controls; a quick second tap on the left or right third skips -/+10 s and keeps counting |
+| `Gestures` | one tap toggles the controls; a quick second tap (`DOUBLE_TAP_MS` 280) on the left or right third skips -/+10 s (`SKIP_SECONDS`) and keeps counting |
 | `Scrubber` | drag the progress bar; commits `player:seek-to` on release (VOD only, live has no seek bar) |
 | `Orientation` | turned sideways (landscape-shaped window **and** rotated screen) enters fullscreen with `lock:false`; leaves when turned back, only if it entered |
 | `FailureCard` | adds "Try again" (only when `retryable!==false`) and "Close" to `#msg` on error |
@@ -314,19 +394,19 @@ A thin view over the existing player: it reads state from the `<video>`, the app
 
 ### Mini player (mobile)
 
-Dragging the picture down (or the top-left chevron) shrinks it into a 60 px bar (`--mini-h`) right above the bottom navigation while the catalog stays usable. The `<video>` element is never moved or re-created: `body.mini` re-lays `<main>` as the bar, a hairline progress is `main::before/::after` (width from `--p`), and the move is a FLIP animation (Web Animations API, `MINI_MOVE_MS` 240). A drag docks when it travels more than `min(30% of the picture height, 90 px)`, or when it travels more than 24 px at a speed above 0.45 px/ms (`MINIMIZE_FLING`, a quick flick); otherwise it springs back. Tap the bar or swipe up to expand; the cross stops the player. `holdClick()` swallows the click that ends a drag for 350 ms. Picking another title or a playback error expands it; turning the phone does **not** (the bar stays a bar, `Orientation.apply` returns early while docked), but expanding while the phone is already sideways goes straight to fullscreen. Every mini rule is scoped `:not(.pip)`, so the system PiP window shows only the picture. Velocity comes from `performance.now()` samples, which is why scripted drags need real delays between moves.
+Dragging the picture down (or the top-left chevron) shrinks it into a 60 px bar (`--mini-h`) right above the bottom navigation while the catalog stays usable. The `<video>` element is never moved or re-created: `body.mini` re-lays `<main>` as the bar, a hairline progress is `main::before/::after` (width from `--p`), and the move is a FLIP animation (Web Animations API, `MINI_MOVE_MS` 240). A drag docks when it travels more than `min(30% of the picture height, 90 px)`, or when it travels more than 24 px at a speed above 0.45 px/ms (`MINIMIZE_FLING`, a quick flick); otherwise it springs back. Tap the bar or swipe up to expand; the cross stops the player. The click that ends a drag is swallowed for 350 ms. Picking another title or a playback error expands it; turning the phone does **not** (the bar stays a bar, `Orientation.apply` returns early while docked), but expanding while the phone is already sideways goes straight to fullscreen. Every mini rule is scoped `:not(.pip)`, so the system PiP window shows only the picture. Velocity comes from `performance.now()` samples, which is why scripted drags need real delays between moves.
 
 ### Background playback and picture-in-picture (Android; `PlaybackSession` in `js/mobile.js`)
 
-Once a title actually plays (`playing`), `PlaybackSession.push()` sends `NativeBridge.playback.update({title, subtitle, playing, live, position, duration, ratio, rect})` on `playing`, `pause`, `seeked`, `durationchange`, `loadedmetadata` and stage resize; `ended`, a failed stream (`player:status` error) and `player:close` end the session with `playback.stop()`. Native buttons come back as one `action` event and are turned into presses of the app's own buttons (`ACTIONS`: `play`, `pause`, `seekBack`, `seekForward`, `seekTo`, `stop`). The WebView pauses a playing `<video>` when the page is hidden (app left, PiP window closed, screen off), sometimes again right after the first resume: `carryOnInBackground` resumes a title that was playing, at most 5 times within 10 s (`BACKGROUND_RESUME_TRIES`, `BACKGROUND_RESUME_MS`), and respects a pause the user asked for natively. The notification, lock screen and headset live in the foreground service; the audio focus is left to the WebView (requesting it natively makes the WebView pause itself). Details of the native side: section 10.
+Once a title actually plays (`playing`), `PlaybackSession.push()` sends `NativeBridge.playback.update({title, subtitle, playing, live, position, duration, ratio, rect})` on `playing`, `pause`, `seeked`, `durationchange`, `loadedmetadata` and stage resize; `ended`, a failed stream (`player:status` error) and `player:close` end the session with `playback.stop()`. Native buttons come back as one `action` event and are turned into presses of the app's own buttons (`ACTIONS`: `play`, `pause`, `seekBack`, `seekForward`, `seekTo`, `stop`). The WebView pauses a playing `<video>` when the page is hidden (app left, PiP window closed, screen off), sometimes again right after the first resume: `carryOnInBackground` resumes a title that was playing, at most 5 times within 10 s (`BACKGROUND_RESUME_TRIES`, `BACKGROUND_RESUME_MS`), and respects a pause the user asked for natively. The notification, lock screen and headset live in the foreground service; the audio focus is left to the WebView (requesting it natively makes the WebView pause itself). Native side: section 10 and [ANDROID.md](ANDROID.md).
 
 ### Subtitles (short)
 
-`subState` holds the active cues and the look (size, colours, background alpha, delay; persisted). Sources: subtitles the IPTV server lists for an Xtream movie (`get_vod_info&vod_id=`, ranked first), in-manifest HLS tracks, Stremio's OpenSubtitles add-on and Cinemeta lookup, `rest.opensubtitles.org` (section 14), and local `.srt/.vtt/.ass/.ssa/.sub/.txt` files. Text is decoded with a charset hint (`decodeClientBuffer`; Electron `decodeTextBuffer`), parsed to cues and drawn into `#subOv` by a 100 ms ticker (`ensureSubTicker`, `renderSubOverlayNow`), with a native `TextTrack` fallback in fullscreen. Auto-translation uses Google's public translate endpoint. Results are cached in IndexedDB.
+`subState` holds the active cues and the look (size, colours, background alpha, delay; persisted). Parsing, language codes, ranking and translation batching are pure and live in `Core.Subtitles`. Sources: subtitles the IPTV server lists for an Xtream movie (`get_vod_info&vod_id=`, ranked first), in-manifest HLS tracks, Stremio's OpenSubtitles add-on and Cinemeta lookup, `rest.opensubtitles.org` (section 14), and local `.srt/.vtt/.ass/.ssa/.sub/.txt` files. Text is decoded with a charset hint (`decodeClientBuffer`; Electron `decodeTextBuffer`), parsed to cues and drawn into `#subOv` by a 100 ms ticker (`ensureSubTicker`, `renderSubOverlayNow`), with a native `TextTrack` fallback in fullscreen. Auto-translation uses Google's public translate endpoint. Results are cached in IndexedDB.
 
 ## 8. TV navigation and the on-screen keyboard
 
-TV focus is a class, not browser focus: `setTvFocus(el)` removes `.tv-focus` from the previous element, adds it to `el`, scrolls it into view and calls `el.focus({preventScroll:true})` (inputs, selects and textareas are blurred instead, so the system keyboard does not pop up). `getFocusableCandidates()` is the set of focusable elements: inside the top dialog (`DialogManager.active()`) its buttons, inputs, selects, `.subitem`, `.tv-opt`, `#logBox`; otherwise the header, rail, `#stage`, `#continueStageBtn`, `.acts button`, `#seriesNav button`, `#groups .g`, and in `#list` the hero buttons, `.ch`, `.star`, `.del-h` and empty-state buttons. D-pad handling is active when `(tvMode || a dialog is open) && !isMobile`. Focus survives re-rendering: `render()` captures a descriptor of the focused element (`captureTvFocusDescriptor`) and restores it.
+TV focus is a class, not browser focus: `setTvFocus(el)` removes `.tv-focus` from the previous element, adds it to `el`, scrolls it into view and calls `el.focus({preventScroll:true})` (inputs, selects and textareas are blurred instead, so the system keyboard does not pop up). `collectFocusables()` gathers the focusable elements in one pass (`getFocusableCandidates()` returns its `els`): inside the top dialog (`DialogManager.active()`) its buttons, inputs, selects, `.subitem`, `.tv-opt`, `#logBox`; otherwise the header, rail, `#stage`, `#continueStageBtn`, `.acts button`, `#seriesNav button`, `#groups .g`, and in `#list` the hero buttons, `.ch`, `.star`, `.del-h` and empty-state buttons. Visibility is `visibleRect(el)` (cached rect, `checkVisibility()` on Chromium 105+). D-pad handling is active when `(tvMode || a dialog is open) && !isMobile`. Focus survives re-rendering: `render()` captures a descriptor of the focused element (`captureTvFocusDescriptor`) and restores it. The mover was optimised in the sprint and is held to the pre-optimisation behaviour by an oracle test (`tests/e2e/player-tvnav.test.js`), so **any change to focus movement needs that test green**.
 
 ### Key handling order (global `keydown`, capture phase on `window`)
 
@@ -341,32 +421,37 @@ TV focus is a class, not browser focus: `setTvFocus(el)` removes `.tv-focus` fro
 
 ### `moveTvFocus(dir)` zones, in the order it checks them
 
-The subtitles dialog (row-based, so colour swatches are reachable); then, when the focused element is inside it: 1 keyboard rows, 2 option picker, 3 log box scroll, 4 subtitle results, 5 the main list (`moveInCards` for the hero and poster rows/grid; vertical rows with `.star`/`.del-h` while a player is open), 5b the player frame `#stage` (Right to the active row, Down to the action buttons, Left to the rail), 5c `#seriesNav`, 6 `#groups` chips, 7 the left rail (`#rail .rail-btn, #rail .sec`; Right enters the content). Anything else falls back to geometric scoring over `getFocusableCandidates()` (`primary distance + perpendicular offset`, overlap preferred). Hero buttons Right: Play, Favorite, swapper; the swapper's Left/Right change the pick and hand focus to the rail or the first card at the edges. A Left from the first poster focuses the rail (`focusRail`).
+The subtitles dialog (row-based, so colour swatches are reachable); then, when the focused element is inside it: 1 keyboard rows, 2 option picker, 3 log box scroll, 4 subtitle results, 5 the main list (`moveInCards` for the hero and poster rows/grid; vertical rows with `.star`/`.del-h` while a player is open), 5b the player frame `#stage` (Right to the active row, Down to the action buttons, Left to the rail), 5c `#seriesNav`, 6 `#groups` chips, 7 the left rail (`#rail .rail-btn, #rail .sec`; Right enters the content). Anything else falls back to geometric scoring over the focusable candidates (`primary distance + perpendicular offset`, overlap preferred). Hero buttons Right: Play, Favorite, swapper; the swapper's Left/Right change the pick and hand focus to the rail or the first card at the edges. A Left from the first poster focuses the rail (`focusRail`).
 
 ### On-screen keyboard and option picker
 
-`openVirtualKeyboard(el)` opens `#vkbdDlg` for any text, search, URL, password, number or textarea field (in TV mode a capture-phase click listener intercepts clicks on inputs and selects; `select` opens `#tvSelectDlg`). `vkState` keeps `target`, `mode` (`lower`, `upper`, `sym`), `lang` (`en`, `ar`) and password visibility. Layouts `VK_ROWS`: `en_lower`, `en_upper`, `sym`, `ar` (6 columns), a number pad for `type=number`; a quick-chip row per field (`getQuickChipsForInput`: server, ports and TLDs for the server field; user-name symbols; URL fragments; M3U fragments; search tags such as 4K, FHD, AR for the search box). `applyVkInputChange` writes the value and dispatches `input` and `change` on the real field, so the field's own listeners (the 1 s search debounce, the Xtream login draft saver) work unchanged. The search box uses `search-dock` (keyboard left, results right, `body.search-kbd-open`). **Done** closes and submits (search renders at once, subtitle query searches); the "TV IME" button hands the field to the native input (`allowNativeInputFocus`). Icons are inline SVG (`SVG_IC`), because webOS fonts lack many glyphs.
+`openVirtualKeyboard(el)` opens `#vkbdDlg` for any text, search, URL, password, number or textarea field (in TV mode a capture-phase click listener intercepts clicks on inputs and selects; `select` opens `#tvSelectDlg`). `vkState` keeps `target`, `mode` (`lower`, `upper`, `sym`), `lang` (`en`, `ar`) and password visibility. Layouts `VK_ROWS`: `en_lower`, `en_upper`, `sym`, `ar` (6 columns), a number pad for `type=number`; a quick-chip row per field (`getQuickChipsForInput`: server, ports and TLDs for the server field; user-name symbols; URL fragments; M3U fragments; search tags such as 4K, FHD, AR for the search box). `applyVkInputChange` writes the value and dispatches `input` and `change` on the real field, so the field's own listeners (the 140 ms search debounce, the Xtream login draft saver) work unchanged. The search box uses `search-dock` (keyboard left, results right, `body.search-kbd-open`). **Done** closes and submits (search renders at once, subtitle query searches); the "TV IME" button hands the field to the native input (`allowNativeInputFocus`). Icons are inline SVG (`SVG_IC`), because webOS fonts lack many glyphs.
 
 ## 9. Electron main and preload
 
-`main.js` (Node, full privileges) and `preload.js` (the only bridge) are small and separate from the page: `webPreferences` has the default `contextIsolation`, no `nodeIntegration`, `webSecurity:false` (no CORS limits for playlists and streams) and `autoplayPolicy:'no-user-gesture-required'`. The page sees only `window.streamline`.
+`main.js` (Node, full privileges) and `preload.js` (the only bridge) are small and separate from the page: `webPreferences` has the default `contextIsolation`, no `nodeIntegration`, `webSecurity:false` (no CORS limits for playlists and streams), `autoplayPolicy:'no-user-gesture-required'` and `backgroundThrottling:false` (a covered window keeps playing, so timers and the stall supervisor must not be throttled). The page sees only `window.streamline`.
 
 | `window.streamline` | IPC channel | Main-process work |
 |---|---|---|
-| `httpRequest(opts)` | `http:request` (invoke) | `nodeHttpRequest`: GET with the chosen User-Agent, up to 5 redirects, gzip/brotli/deflate decoding, charset decoding, 80 MB cap, 25 s timeout; relaxes TLS for a host after a certificate error (logged as WARN) |
+| `httpRequest(opts)` | `http:request` (invoke) | `nodeHttpRequest`: GET with the chosen User-Agent, up to 5 redirects, gzip/brotli/deflate decoding bounded against decompression bombs, charset decoding, wire and decoded size caps, per-request timeout and overall deadline; relaxes TLS for a host after a certificate error (logged as WARN). `opts`: `url`, `ua`, `charsetHint`, `timeoutMs`, `requestId` |
+| `abortRequest(requestId)` | `http:abort` (send) | cancels the request registered under that id (`activeRequests`); the page calls it when a load is cancelled |
 | `setUserAgent(ua)` | `net:set-ua` | `currentUA`, applied to every request in `webRequest.onBeforeSendHeaders` (also media and hls.js requests); `Origin` and `Referer` are always stripped, `Sec-Fetch-*` and `sec-ch-ua*` unless the UA is a browser UA |
-| `registerSecret(s)` | `log:register-secret` | adds the password (trimmed and URL-encoded forms) to the redaction set |
-| `saveCatalog(data)` / `loadCatalog()` | `catalog:save` / `catalog:load` | `catalog-cache.json` in `userData`; the session password is encrypted with `safeStorage` (DPAPI) or base64 (`encMode`) and decrypted on load |
-| `log(level, msg, details)` | `log:write` (send) | `addLog`: redacts, keeps 600 entries, appends to `<userData>/logs/streamline.log` (emptied at start-up when above 2 MB) and pushes `log:entry` to all windows |
+| `registerSecret(s)` | `log:register-secret` | `Redact.register(s)` in the main process |
+| `saveCatalog(data)` / `loadCatalog()` | `catalog:save` / `catalog:load` | `catalog-cache.json` in `userData` (written array by array to a `.tmp` file, then renamed); the session password is encrypted with `safeStorage` (DPAPI) or base64 (`encMode`) and decrypted on load |
+| `log(level, msg, details)` | `log:write` (send) | `addLog`: redacts with `js/core/redact.js`, keeps 600 entries, appends to `<userData>/logs/streamline.log` (emptied at start-up when above 2 MB) and pushes `log:entry` to all windows |
 | `getLogs()`, `clearLogs()`, `openLogFile()` | `log:get-all`, `log:clear`, `log:open-file` | log viewer support |
 | `onLog(cb)` | `log:entry` (main to renderer) | live log lines |
 | `toggleDevTools()` | `win:devtools` | also bound to F12 and Ctrl+Shift+I; F11 toggles fullscreen |
 
-Window: 1360x840 (minimum 900x600), single-instance lock, no menu, `loadFile('index.html')`. Redaction (`redact` in `main.js`, `redactClient` in the page) masks `password=`/`pass=`/`pwd=` values, the `<user>/<pass>` pair in `/live|movie|series/` URLs and every registered secret.
+Environment knobs (they exist so tests can exercise the limits with small payloads): `STREAMLINE_MAX_WIRE_MB` (80), `STREAMLINE_MAX_DECODED_MB` (256), `STREAMLINE_REQUEST_DEADLINE_MS` (300000), `STREAMLINE_HANG_RELOAD_MS` (20000).
+
+**Resilience.** A renderer that crashed or hung is reloaded (`recoverWindow`: at most 3 times in 60 s, then an error dialog with Reload / Quit); `render-process-gone`, `unresponsive` / `responsive`, `child-process-gone` and `did-fail-load` are logged; a main-frame navigation cancels every request in flight (same-document `pushState` does not). Window: 1360x840 (minimum 900x600), single-instance lock, no menu, `loadFile('index.html')`.
 
 ## 10. Capacitor and the Android native layer
 
-`capacitor.config.json`: `appId com.streamline.iptv`, `webDir www`, `server.androidScheme http`, `server.cleartext true`, `android.allowMixedContent true`, `CapacitorHttp.enabled true`, `StatusBar.overlaysWebView false`. The manifest sets `usesCleartextTraffic`, `windowSoftInputMode=adjustResize`, `supportsPictureInPicture`, `launchMode=singleTask`, and `configChanges` for orientation, screen size, density and more (the activity is not recreated on rotation). SDK: `minSdk 24`, `compileSdk`/`targetSdk 36`, Java 21.
+Summary here; the full map, build, device tooling and crash handling are in [ANDROID.md](ANDROID.md).
+
+`capacitor.config.json`: `appId com.streamline.iptv`, `webDir www`, `backgroundColor #0B0C14`, `server.androidScheme http`, `server.cleartext true`, `android.allowMixedContent true`, `CapacitorHttp.enabled true`, `StatusBar {overlaysWebView:false, backgroundColor:#0B0C14, style:DARK}`, `SystemBars {style:DARK, initialViewportFitValueHint:cover}`. The manifest sets `usesCleartextTraffic`, `windowSoftInputMode=adjustResize`, `supportsPictureInPicture`, `launchMode=singleTask`, and `configChanges` for orientation, screen size, density, font scale and more (the activity is not recreated on rotation or a font-size change). SDK: `minSdk 24`, `compileSdk`/`targetSdk 36`, Java 21.
 
 ### Capacitor plugins the page uses (all through `NativeBridge`)
 
@@ -378,20 +463,21 @@ Window: 1360x840 (minimum 900x600), single-instance lock, no menu, `loadFile('in
 | `SystemBars` | Capacitor core | `setStyle({style, bar:'StatusBar'})` |
 | `CapacitorHttp` | Capacitor core | patches `fetch`/XHR to native HTTP: no CORS, cleartext works |
 | `Playback` | this repo (`PlaybackPlugin`) | native media session and picture-in-picture |
-
-`CapacitorCookies` and `WebView` exist in Capacitor core but are not used by the page.
+| `Shell` | this repo (`ShellPlugin`) | `ready()` (first paint: the launch splash can go), `setBackdrop({color, remember})`, event `memory` |
 
 ### Status bar rule
 
-`NativeBridge.setStatusBarBackdrop(color)` is given the colour painted behind the bar (`StatusBarTone`: black on the watch page, the theme `--bg` elsewhere, including while the mini player is shown). It derives light or dark icons and sets **both** `SystemBars` and `StatusBar` to the same style (and `StatusBar` background colour below Android 15): each re-applies the last style it received on configuration changes such as rotation, so setting only one lets a stale value win (icons stayed white on a white page).
+`NativeBridge.setStatusBarBackdrop(color)` is given the colour painted behind the bar (`StatusBarTone`: black on the watch page, the theme `--bg` elsewhere, including while the mini player is shown). It derives light or dark icons and sets **both** `SystemBars` and `StatusBar` to the same style (and `StatusBar` background colour below Android 15): each re-applies the last style it received on configuration changes such as rotation, so setting only one lets a stale value win (icons stayed white on a white page). `NativeBridge.setWindowBackdrop(color, {remember})` additionally tells the native window and WebView the page colour (`Shell.setBackdrop`) so no other colour shows before the first frame or while resizing.
 
 ### Java classes (`android/app/src/main/java/com/streamline/iptv/`)
 
 | Class | Job |
 |---|---|
-| `MainActivity` | `BridgeActivity`; registers `PlaybackPlugin` before `super.onCreate` |
-| `PlaybackPlugin` | Capacitor plugin `Playback`. JS to native: `isPipSupported()`, `update({title, subtitle, playing, live, position, duration, ratio, rect})`, `stop()`, `enterPip()`. Native to JS events: `action` and `pip`. Asks `POST_NOTIFICATIONS` once (Android 13+) with the first `update`; converts the CSS `rect` into window pixels as the PiP source-rect hint |
-| `PlaybackService` | foreground service (`mediaPlayback`): `MediaSession`, notification with transport buttons (live has no seek), headset and Bluetooth buttons, "becoming noisy" pause; keeps the process alive. Does **not** request audio focus |
+| `MainActivity` | `BridgeActivity`; registers `PlaybackPlugin` and `ShellPlugin` before `super.onCreate`; shows `LaunchSplash`; recreates itself when the WebView renderer dies (at most 3 losses in 60 s, then it ends quietly with a toast); text zoom follows the system font scale |
+| `LaunchSplash`, `Backdrop` | brand splash over the WebView until `Shell.ready()` (8 s safety limit); remembered page colour for the window and WebView |
+| `ShellPlugin` | Capacitor plugin `Shell`; maps `onTrimMemory` levels to the JS event `memory` |
+| `PlaybackPlugin` | Capacitor plugin `Playback`. JS to native: `isPipSupported()`, `update({title, subtitle, playing, live, position, duration, ratio, rect})`, `stop()`, `enterPip()`. Native to JS events: `action` and `pip`. Asks `POST_NOTIFICATIONS` once (Android 13+) with the first `update` |
+| `PlaybackService` | foreground service (`mediaPlayback`): `MediaSession`, notification with transport buttons (live has no seek), headset and Bluetooth buttons, "becoming noisy" pause; keeps the process alive; stops with the task. Does **not** request audio focus. If Android refuses it (background start limits), `refused` stops retries and the player keeps working |
 | `PictureInPicture` | PiP params (aspect ratio clamped to 2.38, actions rewind / play-pause / forward, source rect, `setAutoEnterEnabled` on Android 12+, `onUserLeaveHint` before) |
 | `MediaActions` | one broadcast (`com.streamline.iptv.MEDIA_ACTION`) with `name` and optional `positionMs`; `PendingIntent` factory for system-drawn buttons |
 | `NowPlaying` | value object for the service intent |
@@ -402,53 +488,69 @@ Window: 1360x840 (minimum 900x600), single-instance lock, no menu, `loadFile('in
                                                                                        '-> PlaybackService (MediaSession + notification; startForegroundService)
 notification / lock screen / headset / PiP buttons -> MediaActions broadcast -> PlaybackPlugin receiver -> notifyListeners('action') -> PlaybackSession.ACTIONS -> app buttons
 Activity PiP mode change -> notifyListeners('pip') -> body.pip + Events 'player:pip'
+Android onTrimMemory -> ShellPlugin.notifyListeners('memory') -> NativeBridge.onMemoryPressure -> Events 'memory:low' -> Core.Memory governor
+page first paint (FCP) -> Capacitor adapter in native-bridge.js -> Shell.ready() -> MainActivity.onFirstPaint -> LaunchSplash.dismiss
 ```
 
 Constraints that shaped it: a freshly started app rejected a scripted `video.play()` until the first real touch (observed on the emulator; Capacitor's `Bridge` already sets `setMediaPlaybackRequiresUserGesture(false)`); Capacitor's `BridgeWebChromeClient.onShowCustomView` immediately hides the custom view, so the HTML5 Fullscreen API cannot work and fullscreen is CSS (`body.stage-fs` + `ScreenOrientation` + `StatusBar.hide`); Android does not allow `startForegroundService` while the app is in the background (swallowed, playback continues).
-
-> **Planned / in-flight:** a native-hardening pass changes the Java classes and possibly the manifest; refresh the tables above after merging.
 
 ## 11. Build pipeline
 
 ```text
 index.html + js/ + styles/ + node_modules/{hls.js,mpegts.js}/dist + icon.ico
-        |  scripts/stage-web.js  stageWeb(outDir): copies, rewrites the two node_modules script paths to vendor/
-        |-- build-lg-tv.js  -> dist/lg-webos/ (+ appinfo.json, icon.png 80x80, largeIcon.png 130x130)
+        |  scripts/stage-web.js  stageWeb(outDir): copies, rewrites the playback-libs paths to vendor/ (fails loudly if one is missing or any node_modules/ path is left)
+        |-- build-lg-tv.js  -> dist/lg-webos/ (+ appinfo.json, the committed icon.png 80x80 / largeIcon.png 130x130)
         |                      -> ares-package (else the built-in Node packager) -> dist/com.streamline.iptv_<version>_all.ipk
         |-- build-android.js -> www/ -> npx cap sync android -> android/app/src/main/assets/public
         |                      -> android\gradlew.bat assembleDebug -> android/app/build/outputs/apk/debug/app-debug.apk
         '-- electron-builder (package.json "build": main.js, preload.js, index.html, styles/**, js/**, icon.ico, package.json + production deps)
                                -> dist/Streamline Setup <version>.exe, dist/Streamline <version>.exe (portable)
+scripts/build-brand.js: assets/brand/*.svg -> icon.png, largeIcon.png, icon.ico, Android mipmaps and splash mark (needs playwright-core and Chrome; run it only when the brand changes)
 ```
 
-`stageWeb` recreates `<out>/vendor`, copies `hls.min.js` and `mpegts.js` there, copies `icon.ico`, `styles/` and `js/` recursively and writes `index.html` with the two script paths rewritten. New files under `js/` or `styles/` ship automatically (the copy is recursive) but still need their tag in `index.html`. `build-lg-tv.js` also regenerates `icon.png` and `largeIcon.png` in the repo root from `icon.ico`. The Electron app loads `index.html` straight from the repo layout, so its libraries come from `node_modules`. `server.js` maps `/vendor/hls.min.js` and `/vendor/mpegts.js` to `node_modules` as well. Full commands and troubleshooting: [BUILD-RELEASE.md](BUILD-RELEASE.md).
+`stageWeb` recreates `<out>/vendor`, copies `hls.min.js` and `mpegts.js` there, copies `icon.ico`, `styles/` and `js/` recursively and writes `index.html` with the library paths in the `playback-libs` block rewritten (`rewriteLibraryPaths`). New files under `js/` or `styles/` ship automatically (the copy is recursive) but still need their tag in `index.html`. `build-lg-tv.js` keeps the committed brand `icon.png` / `largeIcon.png` and rebuilds them from `icon.ico` only when one is missing; `STREAMLINE_DIST_DIR` moves its output away from `./dist`, `STREAMLINE_PACKAGER=auto|ares|builtin` picks the packager. `build-android.js --no-sync` only stages `www/`; with sync it runs `cap sync` and then makes the Gradle paths relative again (`keepGradlePathsPortable`). The Electron app loads `index.html` straight from the repo layout, so its libraries come from `node_modules`. `server.js` maps `/vendor/hls.min.js` and `/vendor/mpegts.js` to `node_modules` as well. CI (`.github/workflows/ci.yml`): `npm test`, the Android staging and the LG package on Node 22, plus the e2e suite on system Chrome. Full commands and troubleshooting: [BUILD-RELEASE.md](BUILD-RELEASE.md).
 
-> **Planned / in-flight:** the player work edits `scripts/stage-web.js`, `index.html` and `server.js` (PORT=0, gzip/ETag/cache headers, proxy timeouts and caps). Refresh this section and the `server.js` row of the module map after merging.
+### `server.js` (LAN browser build and test server)
+
+A zero-dependency Node server. Static files come from an **allow-list**: `index.html`, the three icons, `js/` and `styles/` assets, and the two libraries (`vendor/...` aliases); path segments are checked (no dot files, no Windows device names, case-insensitive matching). Responses are gzipped (32 MB cache), carry ETags, `no-cache` for app files and `max-age=86400` for libraries. `/ping` answers `ok`. `/proxy?url=...&ua=...` forwards GET/HEAD/OPTIONS with Range passthrough, rewrites HLS manifests (only real playlists), aborts the upstream request when the viewer leaves, relaxes TLS per host after certificate errors, and is guarded:
+
+| Rule | Behaviour |
+|---|---|
+| targets | link-local, unspecified, multicast, reserved, cloud-metadata addresses and the server itself are always refused; loopback is refused unless `PROXY_ALLOW_LOOPBACK=1`; the DNS answer is checked again at connect time (`guardedLookup`, anti DNS rebinding) and every redirect is re-checked |
+| callers | cross-site browser requests (`Sec-Fetch-Site: cross-site` or a foreign `Origin`) get 403 and no CORS headers, unless `PROXY_ALLOW_CROSS_SITE=1` (needed by the "TV Companion Proxy" setting of the webOS and Android apps, which call the server from `file://` or `http://localhost`) |
+| Host header | must be an IP, `localhost`, a single-label name, `.local`/`.lan`/`.home`/`.internal`, the machine's own hostname, or listed in `PROXY_ALLOWED_HOSTS` (DNS-rebinding guard) |
+| responses | `nosniff` and `Content-Security-Policy: sandbox` on proxied bodies |
+| other env | `PORT` (8787 default, `0` = pick a free port), `HOST` (`0.0.0.0`), `PROXY_TIMEOUT_MS` (25000), `PROXY_MAX_BYTES` (80 MB) |
+
+The startup banner prints the active proxy policy. Command-line flags (`--allow-loopback`, `--allow-cross-site`, `--allowed-hosts`) and an `npm run tv-server:companion` script are **planned and not in the tree yet**: use the environment variables.
 
 ## 12. Persistence inventory
 
-All `localStorage` values are JSON (`store.get/set` in `app.js`).
+Everything persisted is registered in `Core.Storage.KEYS` (the unit test `core-keys.test.js` keeps this table and the code honest). `localStorage` values are JSON text.
 
-| Key | Holds | Notes |
-|---|---|---|
-| `xtMeta` | `{s, u, p}`: server, user, **password** of the Xtream login form | read at boot; saved on every keystroke in the form; a secret, never export it |
-| `fastBootV1`, `cacheV2`, `cache` | catalog snapshots (section 6) | `fastBootV1` and `cacheV2` contain the Xtream session with the password |
-| `watchHistory`, `watchProg`, `seriesLast`, `fav` | history (max 250), progress, last episode per series, favourite ids | |
-| `theme`, `tvMode`, `hideFooter`, `vol` | appearance and volume | `tvMode` is not written on mobile |
-| `proxyUrl`, `uaChoice`, `workingUA` | proxy URL, User-Agent choice, the UA that last worked | |
-| `subSize`, `subColor`, `subBgColor`, `subBgAlpha`, `subLang`, `subLangPref` | subtitle look and language | |
-| `lastSec`, `last`, `src` | written but never read today | |
+| Key | Where | Holds | Notes |
+|---|---|---|---|
+| `xtMeta` | localStorage | `{s, u, p}`: server, user, **password** of the Xtream login form | read at boot; saved on every keystroke in the form; a secret, never export it |
+| `fastBootV1`, `cacheV2`, `cache` | localStorage | catalog snapshots (section 6) | cache keys: `fastBootV1` and `cacheV2` contain the Xtream session with the password; `cache` is legacy (read once) |
+| `catalogV3` | IndexedDB | full catalog `{live, vod, series, xtSession, savedAt, partial?}` | rebuildable |
+| `seriesEps:*`, `subSearch:*`, `subCm:*`, `subCues:*` | IndexedDB | episodes of a series, online subtitle lookups, parsed cues | rebuildable; dropped first when space runs out |
+| `watchHistory`, `watchProg`, `seriesLast`, `fav` | localStorage | history (max 250), progress, last episode per series, favourite ids | |
+| `theme`, `fx`, `tvMode`, `hideFooter`, `vol` | localStorage | theme key, `'auto'|'full'|'lite'`, booleans, volume | `tvMode` is not written on mobile |
+| `proxyUrl`, `uaChoice`, `workingUA` | localStorage | proxy URL, User-Agent choice, the UA that last worked | |
+| `subSize`, `subColor`, `subBgColor`, `subBgAlpha`, `subLang`, `subLangPref` | localStorage | subtitle look and language | |
+| `lastSec`, `last`, `src` | localStorage | retired: written by old builds, never read | removed at start-up (`RETIRED_KEYS`) |
 
-IndexedDB `streamline_cache_db` (version 1), object store `kv`: `catalogV3`, `seriesEps:*`, `subSearch:*`, `subCm:*`, `subCues:*`. Electron `userData`: `catalog-cache.json`, `logs/streamline.log`. Android `SharedPreferences` `playback`: `askedForNotifications`.
+IndexedDB `streamline_cache_db` (version 1), object store `kv`. Electron `userData`: `catalog-cache.json`, `logs/streamline.log`. Android `SharedPreferences`: `playback` (`askedForNotifications`) and `backdrop` (the remembered page colour).
 
 ## 13. Secrets and privacy
 
 - The password lives in `xtMeta`, in the `xtSession` inside `fastBootV1`/`catalogV3`/`cacheV2`, in memory (`xtSession.pass`) and in stream URLs built at runtime. In Electron the on-disk catalog copy stores it encrypted (DPAPI when available). The other stores are plain JSON in the app's private storage. Never dump these stores into logs, reports, screenshots or fixtures.
+- **Every log passes through `Core.Redact`**: `logApp` redacts in the page, `main.js` redacts with the same module, `SafetyNet` redacts its own entries. It masks query credentials (`?username=&password=`), `user:pass@host`, the `<user>/<pass>` pair in `/live|movie|series|...` paths, `Authorization`/`Cookie`/Bearer values, JWTs, secret-looking keys in JSON and plain text, and every `register`ed secret (raw and URL-encoded). The app registers the saved password at start-up and every password it uses (`setCatalog`, `loadViaXtream`). New code that logs a URL or an object with credentials uses `logApp(...)`, `Core.Redact.text(x)` or `Core.Redact.object(x)`, never a raw `console.log`.
 - `recordHistory` stores no URL for Xtream items (ids only; URLs are rebuilt from the session), so history never contains credentials.
-- Logs redact passwords and `/live|movie|series/<user>/<pass>/` URLs (`redactClient`, `redact`), but a hand-written `console.log` of a URL would not be redacted. Never log raw stream URLs.
-- The repo pre-fills a provider URL and user name as defaults (`DEFAULT_XT_SERVER`, `DEFAULT_XT_USER` in `js/app.js`, and in the Add playlist markup in `index.html`). Do not add more such data and never a password.
-- `server.js` listens on `0.0.0.0`, answers CORS `*` and `/proxy` fetches any URL it is given: run it only on a trusted network.
+- The repo pre-fills a provider URL and user name as defaults (`DEFAULT_XT_SERVER`, `DEFAULT_XT_USER` in `js/app.js`, and in the Add playlist markup in `index.html`). Do not add more such data, never copy those values into docs, tests or fixtures, and never add a password. Tests use the mock provider (`demo`/`demo`).
+- `server.js` listens on `0.0.0.0` by default and is hardened (section 11), but it is still meant for a trusted network. Without `PROXY_ALLOW_CROSS_SITE` it sends no CORS headers.
 - After a certificate error (self-signed provider certificates are common) `main.js` and `server.js` retry that host with relaxed TLS verification for the rest of the session (a WARN is logged in Electron). Streams from such hosts are not authenticated.
+- Android: the WebView storage holds the login in clear text, so the `sprint/android` build disables Auto Backup, `adb backup` and device-to-device transfer (`allowBackup=false`, `fullBackupContent=false`, `dataExtractionRules` excluding every domain).
 - Accessibility snapshots, `page.content()` and screenshots echo input values (the password once the Add playlist page is open): close it first, and use the mock provider in tests.
 
 ## 14. External services
@@ -459,6 +561,6 @@ IndexedDB `streamline_cache_db` (version 1), object store `kv`: `catalogV3`, `se
 | `opensubtitles-v3.strem.io`, `rest.opensubtitles.org`, `subs5.strem.io` | subtitle search and download | `fetchSubsForImdb` |
 | `v3-cinemeta.strem.io` | title to IMDb id | `searchOnlineSubtitles` |
 | `translate.googleapis.com` | subtitle auto-translation | `translateActiveSubtitles` |
-| provider logo hosts (`stream_icon`, `cover`) | posters | `renderThumb` (`loading="lazy"`) |
+| provider logo hosts (`stream_icon`, `cover`) | posters | `renderThumb` (`loading="lazy"`; a failed image falls back to the generated placeholder) |
 
-Tests must stub all of them (see `.github/instructions/tests.instructions.md`).
+Tests must stub all of them (see [TESTING.md](TESTING.md); the harness's `isolate` option aborts every non-local request).
