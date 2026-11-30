@@ -585,21 +585,22 @@ describe('core data layer', () => {
       });
 
       // Start-up decides whether to download again from what the cache held, not from the raw payload (which is released once hydrated).
+      // The mock keeps only its last 500 requests, so every test starts from a cleared log.
       const providerCalls = () => stack.stats().log.filter((e) => e.p.includes('player_api.php')).length;
-      const waitForCalls = async (app, above, ms = 15000) => {
+      const waitForCalls = async (app, ms = 15000) => {
         const until = Date.now() + ms;
-        while (providerCalls() <= above && Date.now() < until) await app.sleep(100);
-        return providerCalls() - above;
+        while (providerCalls() === 0 && Date.now() < until) await app.sleep(100);
+        return providerCalls();
       };
 
       test(`[${profile}] start-up from a fresh cached catalog does not download it again`, async () => {
         const app = await h.openApp({ profile, stack, browser });
         try {
           await app.waitPersisted();
-          const before = providerCalls();
+          await stack.resetStats();
           await app.reload();
           await app.sleep(2000); // long enough for a wrongly forced refresh to start
-          assert.equal(providerCalls() - before, 0, 'no request to the provider');
+          assert.equal(providerCalls(), 0, 'no request to the provider');
           assert.ok((await app.snapshot()).cards > 0);
         } finally {
           await app.close();
@@ -615,10 +616,10 @@ describe('core data layer', () => {
             c.savedAt = Date.now() - 5 * 3600 * 1000;
             await idbCache.set('catalogV3', c);
           });
-          const before = providerCalls();
+          await stack.resetStats();
           await app.reload();
           assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'the cached catalog is listed');
-          assert.ok(await waitForCalls(app, before) > 0, 'a background refresh asked the provider');
+          assert.ok(await waitForCalls(app) > 0, 'a background refresh asked the provider');
         } finally {
           await app.close();
         }
@@ -629,9 +630,9 @@ describe('core data layer', () => {
         try {
           await app.waitPersisted();
           await app.evaluate(async () => { await idbCache.set('catalogV3', null); });
-          const before = providerCalls();
+          await stack.resetStats();
           await app.page.goto(`${app.appUrl}/${app.profileDef.query}`, { waitUntil: 'domcontentloaded' });
-          assert.ok(await waitForCalls(app, before) > 0, 'the full catalog is requested');
+          assert.ok(await waitForCalls(app) > 0, 'the full catalog is requested');
           await app.waitReady();
           assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod));
         } finally {
