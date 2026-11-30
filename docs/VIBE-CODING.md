@@ -108,7 +108,7 @@ Sections are `history`, `vod`, `series`, `live`; the code is hard-wired to them,
 
 1. `index.html`, `#sections`: add `<button class="sec" data-sec="radio" role="tab"><svg ...></svg><b class="rl">Radio</b><span id="cnt-radio">0</span></button>` (inline SVG, no emoji). The rail click handler, D-pad (`#rail .sec`) and the mobile bottom bar pick it up automatically.
 2. `js/app.js`:
-   - catalog shape: `let catalog={live,vod,series}`, `catalogGroupIndex`, `groupBySec`, `setCatalog` (assignment, `catalog:change` counts, default `sec`, `Core.Search.warm` pools); the pure side in `js/core/catalog.js` (`SECTIONS`, `hydrate`, `serialize`, `persistPayload`, `buildGroupIndex`, `mergeSections`, `xtreamSection`) and `js/core/library.js` (`sectionView`) with their unit tests, and the memory drops in `Core.Memory.registerDataLayer`;
+   - catalog shape: `let catalog={live,vod,series}`, `catalogGroupIndex`, `groupBySec`, `setCatalog` (assignment, `catalog:change` counts, default `sec`, `Core.Search.warm` pools); the pure side in `js/core/catalog.js` (`SECTIONS`, `hydrate`, `serialize`, `persistPayload`, `buildGroupIndex`, `mergeSections`, `xtreamSection`), `js/core/refresh.js` (`SECTIONS`: the sections a refresh asks for and remembers failures of; `loadViaXtream` has one `want('<section>')` block per section) and `js/core/library.js` (`sectionView`) with their unit tests, and the memory drops in `Core.Memory.registerDataLayer`;
    - `render()`: the `#cnt-*` lines, the `...Matches` filters for search, `poolAll=catalog[sec]`, `secMatched`, badges (`buildCard`: `'TV'`/`'MOV'`/`'SER'`), hero rules (`useHero` excludes `live`);
    - `cycleSectionTab`: the `order` array (Blue key);
    - then `grep "sec==="` and `grep "'series'"` for the rest.

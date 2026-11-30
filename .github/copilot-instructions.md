@@ -12,7 +12,7 @@ Version 1.2.0. Read [AGENTS.md](../AGENTS.md) first. Deep dives in [docs/](../do
 ## Map
 
 - `js/platform.js` profiles + `Platform.fx` (Strategy), `js/events.js` bus (Observer), `js/native-bridge.js` (Adapter), `js/dialogs.js`, `js/navigation.js` (Chain of Responsibility), `js/safety-net.js`, `js/lib-loader.js`, `js/theme.js`, `js/ui-kit.js`.
-- `js/core/*` the data layer (UMD, unit-tested): text, lru, storage, m3u, catalog, library, search, subtitles, memory, redact.
+- `js/core/*` the data layer (UMD, unit-tested): text, lru, storage, m3u, catalog, refresh, library, search, subtitles, memory, redact.
 - `js/app.js` state and DOM: catalog, player, subtitles UI, keyboard, TV navigation, boot. `js/mobile.js` and `js/mobile-player.js` are mobile-only.
 - `styles/tokens.css` (the only raw colours, sizes, timings), `app.css` (shared + `body.tv-mode`), `player.css`, `mobile.css` (`body.mobile` only).
 - `main.js` + `preload.js` Electron; `android/` Capacitor + Java; `build-*.js` and `scripts/` packaging; `tests/` unit, e2e, robust, perf, mock provider, android.

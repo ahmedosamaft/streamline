@@ -103,7 +103,7 @@ The app uses a **Stale-While-Revalidate** multi-layer cache (`localStorage` + `I
 - **Persistent Series & Subtitle Cache (`idbCache`)**: Caches series episodes (`seriesEps:*`), IMDb title lookups (`subCm:*`), OpenSubtitles search results (`subSearch:*`), and parsed subtitle cues (`subCues:*`).
 - **User Preferences & Watch State**: Favorites, selected theme, visual-effects mode, watch history, per-movie/episode resume timestamps, and saved login metadata.
 
-A refresh that cannot load one list (a provider error, an HTML page, broken JSON) keeps what was cached for that list instead of emptying it, tells you so, and asks the provider again on the next start. Damaged or wrongly typed saved settings are ignored and logged instead of stopping the app. When the browser storage is full the rebuildable caches are dropped first. When Android asks for memory back, the app releases only what it can rebuild (search index, remembered results, cached episode lists), never your catalog, favorites, history or progress.
+A refresh that cannot load one list (a provider error, an HTML page, broken JSON) keeps what was cached for that list instead of emptying it, and asks the provider for that list again later (not within 10 minutes). A saved catalog is never replaced by a playlist from another source in the background: if the provider is down you keep seeing the saved list. Damaged or wrongly typed saved settings are ignored and logged instead of stopping the app. When the browser storage is full the rebuildable caches are dropped first. When Android asks for memory back, the app releases only what it can rebuild (search index, remembered results, cached episode lists), never your catalog, favorites, history or progress.
 
 Xtream session passwords in the desktop catalog cache are protected using Electron safe storage/Windows DPAPI when available. Password and stream credential values are masked in logs.
 ````
@@ -259,7 +259,7 @@ The start-up guard caught a failure (or the app did not finish starting within 2
 
 ### A list is missing after a refresh, or "Could not refresh Live TV" appears
 
-The provider did not deliver that list (an error, an HTML page or broken JSON). The app keeps what it had saved for that list and asks again on the next start. Check **Logs** for the HTTP status and try **Sync Channels, Movies & Series** later.
+The provider did not deliver that list (an error, an HTML page or broken JSON). The app keeps what it had saved for that list and asks again at a later start, no sooner than 10 minutes after the failure. If the provider is down altogether, the saved catalog stays on screen ("Could not refresh, showing saved list" in **Logs**); a background refresh never replaces it with a `/get.php` playlist. Check **Logs** for the HTTP status and press **Load** (or **Sync Channels, Movies & Series**) to ask at once.
 
 ### TV Companion Proxy answers 403 `Proxy refused`
 

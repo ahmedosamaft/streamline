@@ -93,7 +93,7 @@ The unused flags `dpadNavigation`, `onScreenKeyboard` and `nativeFullscreen` wer
 | 3 | `js/native-bridge.js` | `Platform`, `Events` | picks the adapter once at load; turns native memory pressure into `memory:low` |
 | 4 | `js/dialogs.js` | `Platform`, `Events` | emits `dialog:*` |
 | 5 | `js/navigation.js` | none | `BackNavigator` |
-| 6 | `js/core/text.js`, `lru.js`, `storage.js`, `m3u.js`, `catalog.js`, `library.js`, `search.js`, `subtitles.js`, `memory.js` | each needs the ones before it | the data layer; `tests/unit/core-umd.test.js` fails when the tags and their order disagree with the dependencies |
+| 6 | `js/core/text.js`, `lru.js`, `storage.js`, `m3u.js`, `catalog.js`, `refresh.js`, `library.js`, `search.js`, `subtitles.js`, `memory.js` | each needs the ones before it | the data layer; `tests/unit/core-umd.test.js` fails when the tags and their order disagree with the dependencies |
 | 7 | `js/app.js` | 1 to 6, DOM | registers back handlers; the boot IIFE at its end calls `setCatalog(fastBootV1)` **synchronously**, before the mobile scripts exist, then ends with `SafetyNet.markReady()` |
 | 8 | `js/mobile.js` | `Platform`, `Events`, `NativeBridge`, DOM ids | exits at once unless mobile; subscribes with `{replay:true}` (see below) |
 | 9 | `js/mobile-player.js` | the same + `BackNavigator` | needs the player DOM built by `index.html`; registers the `miniplayer` back handler |
@@ -121,9 +121,10 @@ Why it matters:
 | `js/ui-kit.js` | 136 | pure markup helpers and a few DOM hooks | | `UI` |
 | `js/core/text.js` | 223 | escaping, titles, formatting, search folding | pure | `StreamlineCore.Text` |
 | `js/core/lru.js` | 90 | bounded map with eviction | pure | `StreamlineCore.LRU` |
-| `js/core/storage.js` | 301 | never-throwing localStorage store, IndexedDB kv, key registry | | `StreamlineCore.Storage` |
+| `js/core/storage.js` | 328 | never-throwing localStorage store, IndexedDB kv, key registry | | `StreamlineCore.Storage` |
 | `js/core/m3u.js` | 103 | M3U/EXTINF parser | pure | `StreamlineCore.M3U` |
-| `js/core/catalog.js` | 496 | hydrate/serialise, M3U classification, group index, Xtream list mapping, section merge | pure | `StreamlineCore.Catalog` |
+| `js/core/catalog.js` | 525 | hydrate/serialise, M3U classification, group index, Xtream list mapping, section merge | pure | `StreamlineCore.Catalog` |
+| `js/core/refresh.js` | 126 | what a background refresh may ask for and replace: source check, sections due, failure back-off | pure | `StreamlineCore.Refresh` |
 | `js/core/library.js` | 237 | favourites, history, progress, per-section lookups | pure | `StreamlineCore.Library` |
 | `js/core/search.js` | 547 | indexed search with Arabic folding and typo tolerance | | `StreamlineCore.Search` |
 | `js/core/subtitles.js` | 476 | subtitle parsing, language codes, result ranking | pure | `StreamlineCore.Subtitles` |
@@ -148,6 +149,7 @@ Why it matters:
 | `Storage` | `create(window)` returns `{store, kv, onIssue, report}`. `store.get(key, fallback, guard)` (guard: `'array'`, `'object'`, `'string'`, `'number'`, `'boolean'`, a range/shape guard such as `'unit'` 0..1, `'fontSize'` 8..120, `'hexColor'`, `'urlOrEmpty'` (see `GUARDS`), or a function) never throws and returns the fallback for a missing, damaged or wrongly shaped value; `store.set` returns a boolean and, on a full quota, drops regenerable caches first (`REGENERABLE_KEYS`: `cache`, `cacheV2`, `fastBootV1`, in that order). `kv` is the promise-based IndexedDB cache with a small in-memory LRU (`get`, `set`, `remove`, `keys`, `dropMemory`, `evictRegenerable`). `KEYS` is the registry of everything persisted (each localStorage key names its `guard`; preferences carry `setting: true`); `RETIRED_KEYS` lists dead keys that start-up removes |
 | `M3U` | `parse(text, onEntry?, {attrs})`: one tolerant pass, BOM/CRLF, quoted attributes with commas, `#EXTGRP` |
 | `Catalog` | `hydrate`, `serialize`, `persistPayload`, `partialOf`, `fastBootSnapshot`, `buildGroupIndex`, `fromM3U`, `classifyEntry`, `parseEpisodeName`, `seriesEpisodes`, `xtreamSection`, `mergeSections`, `sameAccount`, `sectionLabels`, `describeFailure`, `findPreferredVodGroup`, `dedupe` |
+| `Refresh` | `plan({trigger, cache, failedAt, now, hasLogin})` says whether a refresh runs, for which sections and whether `/get.php` may be tried; `mayReplace(trigger, saved, result, opts)`; `settleFailures(record, {requested, failed, now})`; `sourceOf(saved)` / `sourceOfLoad(xtSession)`; `cooling`, `describeWait`; `SECTIONS`, `STALE_MS` (4 h), `BACKOFF_MS` (10 min) |
 | `Library` | `loadWatchState(store)`, `makeHistoryEntry`, `pushHistory`, `hydrateHistoryItem`, `createSeriesLookup`, `isFav`, `toggleFav`, `getProg`, `sectionView(pool)` (`byGroup`, `favoriteItems`, `continueItems`, counts), `dropViews` |
 | `Search` | `parseQuery`, `rank`, `search(pool, query, opts)` returning `{items, total, corrected?}`, `warm(getPools)`, `refresh(pool, item)`, `clearMemo`, `dropVocabulary`, `dropIndexes`, `stats`, `onError` |
 | `Subtitles` | `parse` (SRT, WebVTT, ASS/SSA, MicroDVD), `decodeText`, `activeAt`, `shiftWindow`, language helpers (`LANGUAGES`, `normLang`, `langName`), source mappers (`fromServer`, `fromOpenSubtitles`, `fromOpenSubtitlesRest`, `fromHlsTracks`), `rank`, `filterByLanguage`, translation batching |
@@ -188,10 +190,11 @@ Rule of thumb for new code: pure logic goes to `js/core/` with a unit test; DOM 
 | `dialog:open` | the `<dialog>` element | `DialogManager.open` (`js/dialogs.js`), only when the dialog was closed | `SettingsPage` (mobile.js): re-renders when `dlg.id==='settingsDlg'` |
 | `dialog:close` | the `<dialog>` element | `DialogManager.close` | `app.js` (closing `#dlg` cancels the load in flight); `Session` (mobile-player.js): shows the overlay controls again if a title is open |
 | `catalog:change` | `{server, live, vod, series}`: base URL of the Xtream session or `''`, and the three counts | `setCatalog` (app.js) | `SettingsPage` (mobile.js), with `replay:true` |
+| `catalog:refresh-failed` | `{reason:string, sections:string[], kept:string[], source:'xtream'\|'m3u'\|null}`: what a refresh could not deliver, which of those saved lists stay on screen, and the source of the saved catalog | `reportRefresh`, `reportRefreshKept`, the first-load failure in `refreshCatalogInBackground` (app.js) | nobody yet: a UI may show a quiet "showing saved list" hint (subscribe with `replay:true`) |
 | `theme:change` | theme key string, e.g. `'ember'` | `applyTheme` (app.js, after `Theme.apply`) | `StatusBarTone` (mobile.js) |
 | `fx:change` | `{mode, lite}` | `Platform.fx.set` (platform.js) | `wireEffectsSwitch` (ui-kit.js): updates the Settings segmented control |
 | `memory:low` | `{level:'moderate'\|'low'\|'critical', background:boolean, trim:number}` | `NativeBridge` adapter, from the Android `Shell` plugin's `memory` event (js/native-bridge.js) | `app.js`: `memoryGovernor.handle(info)` |
-| `net:offline`, `net:online` | none | `SafetyNet` (js/safety-net.js), from the browser `offline` / `online` events | `app.js`: `net:online` retries a failed playback (when `lastFailureRetryable`) and the failed start-up refresh (`refreshRetry`) |
+| `net:offline`, `net:online` | none | `SafetyNet` (js/safety-net.js), from the browser `offline` / `online` events | `app.js`: `net:online` retries a failed playback (when `lastFailureRetryable`) and asks `Refresh.plan` again after a refresh that failed for lack of a connection (`refreshRetry`) |
 | `player:open` | the item being played (`cur`: `id, kind, name, url, altUrl, isVod, group, logo, ...`) | `play()` (app.js), after `render()` | `StatusBarTone`, `PlaybackSession` (mobile.js); `MiniPlayer`, `Session` (mobile-player.js) |
 | `player:status` | `{state, text, retryable?}`, `state` is `loading`, `ready` or `error`; `retryable:false` means the device cannot play the container | `setStageStatus` (app.js) | `PlaybackSession` (mobile.js); `FailureCard`, `MiniPlayer`, `Session` (mobile-player.js) |
 | `player:close` | none | `closePlayer` (app.js) | `StatusBarTone`, `PlaybackSession`, `MiniPlayer`, `Session` |
@@ -257,7 +260,7 @@ M3U URL, file, paste  --+                                                       
                                                                                                                            |     IndexedDB catalogV3       (everything)
                                                                                                                            |     Electron IPC catalog-cache.json  (else localStorage cacheV2)
                                                                                                                            +--> buildGroupIndex, Search.warm, render()
-boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  legacy "cache"  ->  background refresh when older than 4 h, partial, or nothing cached
+boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  legacy "cache"  ->  refreshIfDue: Refresh.plan (nothing saved, a snapshot only, older than 4 h, or sections missing)
 ```
 
 ### Xtream load (`loadViaXtream`)
@@ -266,11 +269,24 @@ boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  lega
 2. `player_api.php?username&password` returns `user_info`: `auth=0` is an error ("Invalid username or password"), a non-`active` status is an error, `active_cons >= max_connections` is only a warning. `allowed_output_formats` decide `primaryExt` (`m3u8`, else `ts`) and `altExt`.
 3. **Movies first**: `get_vod_categories` + `get_vod_streams` in parallel, mapped by `Catalog.xtreamSection('vod', ...)`; when there is no movie catalog yet, an immediate `setCatalog` + a partial `persistCatalog` lets the default Movies screen render while the rest loads.
 4. `get_live_*`, then `get_series_*`. Episodes are loaded on demand by `openSeries` (`get_series_info&series_id=`, mapped by `Catalog.seriesEpisodes`) and cached under `seriesEps:<id>` (cached copy shown first, then refreshed).
-5. If `player_api` fails or is empty: `/get.php?...&type=m3u_plus&output=ts` then `m3u8`, parsed by `Catalog.fromM3U`.
+5. If `player_api` fails or is empty and the viewer pressed Load (or nothing is saved yet): `/get.php?...&type=m3u_plus&output=ts` then `m3u8`, parsed by `Catalog.fromM3U`. A background refresh of a saved catalog passes `{m3uFallback:false}` and never tries it (see "A saved catalog is refreshed, never swapped").
 6. Requests go through `fetchWithFallback`, which retries with the next User-Agent (`getUaCandidates`: the saved `workingUA` first, then `AUTO_UAS`) on 401, 403, 405, 406, 429 or 520. Every request takes an `AbortSignal`: `beginLoad()` creates the scope of the load in flight (the "+ Playlist" dialog or the start-up refresh); starting another one or closing the dialog aborts it, and a cancelled load never touches the screen.
 7. HTTP limits (`NET` in `app.js`): 25 s to the first byte, 25 s of silence, 100 MB body cap (`fetchBuffered`). Failures are described for humans by `describeNetworkError` / `httpHint` / `formatHttpError`.
 
-**Sections fail independently.** `xtreamSection` tells a healthy empty list from a failed one (HTTP error, HTML page, truncated JSON, a bare `false`); junk rows are skipped and counted. `applyLoaded` runs `Catalog.mergeSections(prev, next, failed, {sameAccount, degraded})`: a failed section keeps what was saved for the same account (`kept`), a section whose category names could not be read keeps the old group names by id, and the cache is stamped incomplete (`partial: [...]`) **with its old time**, so the next start asks the provider again. `reportRefresh` writes one WARN line and a toast.
+**Sections fail independently.** `xtreamSection` tells a healthy empty list from a failed one (HTTP error, HTML page, truncated JSON, a bare `false`); junk rows are skipped and counted. `applyLoaded` runs `Catalog.mergeSections(prev, next, failed, {sameAccount, degraded, skipped})`: a failed section keeps what was saved for the same account (`kept`), a section that was not asked for (`skipped`) keeps it too, a section whose category names could not be read keeps the old group names by id, and the cache says what it still lacks (`partial: [...]`; `savedAt` is when something last arrived), so a later start asks for those sections only. `reportRefresh` writes one WARN line, emits `catalog:refresh-failed` and toasts only for a section that is now empty.
+
+**A saved catalog is refreshed, never swapped** (`Core.Refresh`, wired in `refreshIfDue` / `refreshCatalogInBackground`). The catalog records its `source` (`'xtream'`: the `player_api` lists; `'m3u'`: a link, file, paste or the `/get.php` fallback; caches from before the field are told apart by their session). `Refresh.plan` decides at start-up and when the connection returns:
+
+| Situation | Result |
+|---|---|
+| nothing saved | refresh all sections; `/get.php` may be the fallback (the first load) |
+| the viewer pressed Load / changed the playlist | everything, fallback included; replaces what is saved; ignores the back-off |
+| saved source `m3u` | not refreshed in the background (INFO line; Load refreshes it) |
+| saved `xtream`, only a snapshot, or older than 4 h | all sections, `player_api` only |
+| saved `xtream`, `partial: [...]` | only those sections, `player_api` only |
+| a due section failed less than 10 minutes ago (`refreshFailedAt`, kept across starts) | left alone (INFO line with the minutes to go) |
+
+With a saved catalog a refresh can only improve it: `mayReplace` refuses a result of another source or login, and a refresh that delivers nothing (every request failed, an HTML page, or three empty lists) leaves the saved list as it is, logs one WARN "Could not refresh, showing saved list", remembers the failure for 10 minutes and emits `catalog:refresh-failed` `{reason, sections, kept, source}` (`kept`: the saved lists that stay on screen; `Events` replays the last one to late subscribers). While offline nothing is remembered; `net:online` plans again.
 
 `Catalog.fromM3U` classifies each entry: series by `SxxExx`, `1x02`, "Episode N" / الحلقة, a `/series/` URL or a series-like group; movies by a `/movie/` URL, a video file extension or a movie-like group (never when the URL is `/live/`); everything else is live.
 
@@ -290,13 +306,13 @@ boot order:  fastBootV1  ->  catalogV3 (or Electron disk)  ->  cacheV2  ->  lega
 | Layer | Where | Key | Holds | Written by |
 |---|---|---|---|---|
 | Fast-boot | `localStorage` | `fastBootV1` | up to 220 movies (preferred group + Top 100 IMDB) or the first 160, plus `xtSession`; renders on the first frame | `persistCatalog` |
-| Catalog | IndexedDB `streamline_cache_db`, store `kv` | `catalogV3` | the whole catalog + `savedAt` (+ `partial`); never copied into the in-memory layer | `persistCatalog`, boot |
-| Disk (Electron) | `<userData>/catalog-cache.json` through IPC `catalog:save` / `catalog:load`; password encrypted with `safeStorage` (DPAPI) or a base64 fallback | n/a | the whole catalog + session | `persistCatalog` |
+| Catalog | IndexedDB `streamline_cache_db`, store `kv` | `catalogV3` | the whole catalog + `savedAt`, `source` (+ `partial`); never copied into the in-memory layer | `persistCatalog`, boot |
+| Disk (Electron) | `<userData>/catalog-cache.json` through IPC `catalog:save` / `catalog:load`; password encrypted with `safeStorage` (DPAPI) or a base64 fallback | n/a | the whole catalog + session, `savedAt`, `source`, `partial` | `persistCatalog` |
 | Legacy | `localStorage` | `cacheV2`, `cache` | `cacheV2` is only written when neither IndexedDB nor the disk took the catalog; `cache` is the old M3U list of version 1, read once to migrate | `persistCatalog` fallback |
 | Series, subtitles | IndexedDB `kv` | `seriesEps:<id>`, `subSearch:*`, `subCm:*`, `subCues:*` | episodes of a series; online subtitle lookups and parsed cues | `openSeries`, `fetchSubsForImdb`, `searchOnlineSubtitles`, `selectSubtitleItem` |
 | Memory | LRU (64 entries / 20,000 cost) inside `kv` | same keys | read-through copy of IndexedDB values (not `catalogV*`) | `kv.get/set` |
 
-Boot IIFE (end of `app.js`), each step wrapped by `bootStage(name, fn, cleanup)` so a failing step is logged, its cache dropped, and the app still starts: (1) `fast-boot`: `fastBootV1` -> `setCatalog` synchronously; (2) `catalog-cache`: `catalogV3` from IndexedDB, else the Electron disk copy (mirrored into IndexedDB); (3) `legacy-cache` when nothing was loaded: `cacheV2`, then the legacy `cache` list; (4) fetch again when nothing was cached, when only the fast-boot subset exists (no IndexedDB catalog and no Electron disk cache), when the cache is older than 4 hours, or when it is marked partial, provided a complete saved login exists; the cached UI stays live meanwhile and a refresh that fails for lack of a connection is retried on `net:online`; (5) with no catalog and no complete login the Add playlist dialog opens.
+Boot IIFE (end of `app.js`), each step wrapped by `bootStage(name, fn, cleanup)` so a failing step is logged, its cache dropped, and the app still starts: (1) `fast-boot`: `fastBootV1` -> `setCatalog` synchronously; (2) `catalog-cache`: `catalogV3` from IndexedDB, else the Electron disk copy (mirrored into IndexedDB); (3) `legacy-cache` when nothing was loaded: `cacheV2`, then the legacy `cache` list (which has no known source, so the provider's own lists replace it); (4) `refreshIfDue('start')` asks `Refresh.plan` (above) what to fetch, provided a complete saved login exists: when nothing was cached, when only the fast-boot subset exists (no IndexedDB catalog and no Electron disk cache), when the cache is older than 4 hours, or for the sections a partial cache lacks; the cached UI stays live meanwhile and a refresh that fails for lack of a connection is planned again on `net:online`; (5) with no catalog and no complete login the Add playlist dialog opens.
 
 ### Storage rules (what `Core.Storage` guarantees and what you must do)
 
@@ -532,7 +548,8 @@ Everything persisted is registered in `Core.Storage.KEYS` (the unit test `core-k
 |---|---|---|---|
 | `xtMeta` | localStorage | `{s, u, p}`: server, user, **password** of the Xtream login form | read at boot; saved on every keystroke in the form; a secret, never export it |
 | `fastBootV1`, `cacheV2`, `cache` | localStorage | catalog snapshots (section 6) | cache keys: `fastBootV1` and `cacheV2` contain the Xtream session with the password; `cache` is legacy (read once) |
-| `catalogV3` | IndexedDB | full catalog `{live, vod, series, xtSession, savedAt, partial?}` | rebuildable |
+| `refreshFailedAt` | localStorage | `{live?, vod?, series?}`: when each section last failed to refresh, ms | a failed section is not asked for again for 10 minutes, across starts; cleared by a success or a Load |
+| `catalogV3` | IndexedDB | full catalog `{live, vod, series, xtSession, savedAt, source, partial?}` | rebuildable; `source` is `'xtream'` or `'m3u'` |
 | `seriesEps:*`, `subSearch:*`, `subCm:*`, `subCues:*` | IndexedDB | episodes of a series, online subtitle lookups, parsed cues | rebuildable; dropped first when space runs out |
 | `watchHistory`, `watchProg`, `seriesLast`, `fav` | localStorage | history (max 250), progress, last episode per series, favourite ids | |
 | `theme`, `fx`, `tvMode`, `hideFooter`, `vol` | localStorage | theme key, `'auto'` / `'full'` / `'lite'`, booleans, volume | `tvMode` is not written on mobile |

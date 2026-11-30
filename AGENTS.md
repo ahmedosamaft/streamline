@@ -31,7 +31,7 @@ js/navigation.js         BackNavigator: prioritised back handlers  (Chain of Res
 js/safety-net.js         SafetyNet: global error handling, boot guard card, offline banner
 js/lib-loader.js         LibraryLoader: hls.js / mpegts.js loaded on first use
 js/theme.js, js/ui-kit.js  Theme registry (loaded in <head>) and UI markup helpers
-js/core/*.js             the data layer, UMD, unit-tested: text, lru, storage, m3u, catalog, library,
+js/core/*.js             the data layer, UMD, unit-tested: text, lru, storage, m3u, catalog, refresh, library,
                          search, subtitles, memory, redact  (window.StreamlineCore.*)
 js/app.js                state + DOM: catalog, player, subtitles UI, on-screen keyboard, TV navigation, boot
 js/mobile.js             mobile-only features (top bar, settings page, status-bar tone, background playback + PiP)
