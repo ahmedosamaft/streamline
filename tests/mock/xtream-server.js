@@ -3,7 +3,7 @@
 /* Deterministic synthetic Xtream Codes provider for the Streamline test suites. No real service, no real credentials:
  * the only account is  username "demo" / password "demo".
  *
- *   node tests/mock/xtream-server.js --port 0 --size small|default|huge [--seed N] [--host 127.0.0.1] [--gzip]
+ *   node tests/mock/xtream-server.js --port 0 --size small|default|huge [--seed N] [--host 127.0.0.1] [--gzip] [--hostile]
  *
  * Provider surface (what js/app.js calls):
  *   /player_api.php?username=&password=                       user_info / server_info (bad login -> {"user_info":{"auth":0}})
@@ -50,7 +50,7 @@ const STATUS_TEXT = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden',
 const phpEscape = (s) => s.replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).replace(/\//g, '\\/');
 
 function createMockServer(options = {}) {
-  const catalog = createCatalog({ size: options.size || 'default', seed: options.seed, counts: options.counts });
+  const catalog = createCatalog({ size: options.size || 'default', seed: options.seed, counts: options.counts, hostile: Boolean(options.hostile) });
   const faults = createFaultEngine(catalog.seed);
   const config = {
     maxConnections: Number(options.maxConnections) || 0, // 0 = do not enforce
@@ -593,6 +593,8 @@ function createMockServer(options = {}) {
     stats,
     CREDENTIALS,
     get url() { return origin; },
+    /** API and playlist requests being served right now (media and images excluded): zero means the app is not waiting for the provider. */
+    pending: () => [...contexts].filter((c) => c.tags && (c.tags.has('api') || c.tags.has('m3u'))).length,
     /** Builds the cached big lists up front (cacheLists) so the first app boot is not charged for generating them. */
     async prewarm() {
       config.cacheLists = true;
@@ -639,7 +641,7 @@ if (require.main === module) {
     console.error(`Unknown --size "${size}" (use ${Object.keys(SIZES).join(', ')})`);
     process.exit(2);
   }
-  const mock = createMockServer({ size, seed: args.seed ? Number(args.seed) : undefined, gzip: Boolean(args.gzip), maxConnections: args['max-connections'] });
+  const mock = createMockServer({ size, seed: args.seed ? Number(args.seed) : undefined, gzip: Boolean(args.gzip), hostile: Boolean(args.hostile), maxConnections: args['max-connections'] });
   mock.listen(args.port === undefined ? 0 : Number(args.port), args.host || '127.0.0.1').then(({ url, port }) => {
     const c = mock.catalog.counts;
     console.log(`Streamline mock Xtream provider on ${url}  size=${size} (${c.vod} movies, ${c.series} series, ${c.live} channels)  login demo / demo`);

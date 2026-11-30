@@ -30,13 +30,15 @@ function suite(name, { profiles = ['mobile', 'tv', 'desktop'], size, mock } = {}
         profile,
         get stack() { return stack; },
         get browser() { return browser; },
-        /** t(title, [{ open, test, allowErrors, profiles }], async (app, ctx, nodeTestContext) => {}) */
+        /** t(title, [{ open, faults, test, allowErrors, allow, profiles }], async (app, ctx, nodeTestContext) => {})
+         *  faults: mock fault rules, or a (sync or async) function of the stack returning them, applied before the app opens. */
         t(title, optsOrFn, maybeFn) {
           const opts = typeof optsOrFn === 'function' ? {} : optsOrFn || {};
           const fn = typeof optsOrFn === 'function' ? optsOrFn : maybeFn;
           if (opts.profiles && !opts.profiles.includes(profile)) return; // this test is for other profiles
           test(`[${profile}] ${title}`, opts.test || {}, async (nodeTest) => {
             await stack.resetMock();
+            if (opts.faults) stack.setFaults(typeof opts.faults === 'function' ? await opts.faults(stack) : opts.faults);
             const app = await h.openApp({ profile, stack, browser, ...(opts.open || {}) });
             try {
               await fn(app, ctx, nodeTest);

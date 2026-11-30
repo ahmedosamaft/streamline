@@ -49,6 +49,26 @@ describe('mock catalog', () => {
     assert.ok(cat.categoryList('vod').some((c) => c.category_name === '2026 Arabic | عربي'));
   });
 
+  test('hostile mode adds odd movies and categories right after the anchors, and leaves the normal catalog alone', () => {
+    const plain = createCatalog({ size: 'tiny' });
+    const hostile = createCatalog({ size: 'tiny', hostile: true });
+    const odd = hostile.known.vod.filter((k) => /^hostile/.test(k.note));
+    assert.ok(odd.length >= 15);
+    assert.equal(odd[0].index, ANCHORS.vod.length);
+    assert.ok(odd[odd.length - 1].index < SIZES.tiny.vod, 'the hostile movies fit the smallest size');
+    assert.equal(plain.known.vod.filter((k) => /^hostile/.test(k.note)).length, 0);
+    assert.deepEqual(all(ANCHORS.vod.length, (i) => plain.vodItem(i, CTX).name), all(ANCHORS.vod.length, (i) => hostile.vodItem(i, CTX).name));
+    const names = new Set(hostile.categoryList('vod').map((c) => c.category_name));
+    for (const name of ['__proto__', 'constructor', 'Favorites']) assert.ok(names.has(name), name);
+    assert.equal(plain.categoryList('vod').length + 6, hostile.categoryList('vod').length);
+    // Random items never land in the hostile categories (their weight is zero).
+    const hostileIds = new Set(['91', '92', '93', '94', '95', '96']);
+    const small = createCatalog({ size: 'small', hostile: true });
+    const stray = all(SIZES.small.vod, (i) => small.vodItem(i, CTX)).filter((it) => hostileIds.has(it.category_id) && !small.known.vod.some((k) => k.id === it.stream_id));
+    assert.equal(stray.length, 0);
+    for (const k of odd) assert.equal(hostile.vodItem(k.index, CTX).name, k.name);
+  });
+
   test('titles cover the awkward cases the app has to render', () => {
     const cat = createCatalog({ size: 'default' });
     const names = all(cat.counts.vod, (i) => cat.vodItem(i, CTX).name);
