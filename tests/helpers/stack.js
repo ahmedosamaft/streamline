@@ -126,6 +126,7 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
   root = path.resolve(root || cfg.root);
   const mock = createMockServer({ size, seed, ...mockOptions });
   const { url: mockUrl } = await mock.listen(0);
+  if (mock.config.cacheLists) await mock.prewarm();
   if (faults) mock.faults.configure(faults);
   let app;
   try {
