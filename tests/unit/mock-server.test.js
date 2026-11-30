@@ -287,6 +287,29 @@ describe('mock Xtream server', () => {
   });
 });
 
+describe('mock Xtream server with its own login', () => {
+  let mock;
+  let url;
+  before(async () => {
+    mock = createMockServer({ size: 'tiny', credentials: { username: 'alice', password: 'Zq9-unmistakable' } });
+    ({ url } = await mock.listen(0));
+  });
+  after(() => mock.close());
+
+  test('accepts only that login, reports it, and puts it into the playlist urls', async () => {
+    const ok = await (await fetch(`${url}/player_api.php?username=alice&password=Zq9-unmistakable`)).json();
+    assert.equal(ok.user_info.auth, 1);
+    const denied = await (await fetch(`${url}/player_api.php?username=demo&password=demo`)).json();
+    assert.equal(denied.user_info.auth, 0);
+    const info = await (await fetch(`${url}/__mock/info`)).json();
+    assert.deepEqual(info.credentials, { username: 'alice', password: 'Zq9-unmistakable' });
+    const m3u = await (await fetch(`${url}/get.php?username=alice&password=Zq9-unmistakable&type=m3u_plus&output=ts`)).text();
+    assert.match(m3u, /\/movie\/alice\/Zq9-unmistakable\/\d+\.mp4/);
+    assert.equal((await fetch(`${url}/movie/alice/Zq9-unmistakable/10000.mp4`, { headers: { Range: 'bytes=0-9' } })).status, 206);
+    assert.equal((await fetch(`${url}/movie/demo/demo/10000.mp4`)).status, 403);
+  });
+});
+
 describe('WebM fixture', () => {
   test('has a known duration, an index and several clusters (so it is seekable)', () => {
     const info = describeWebm(fs.readFileSync(FIXTURE));

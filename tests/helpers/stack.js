@@ -8,7 +8,7 @@ const http = require('http');
 const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
-const { createMockServer, CREDENTIALS } = require('../mock/xtream-server');
+const { createMockServer } = require('../mock/xtream-server');
 const { sleep, waitUntil, withTimeout } = require('./util');
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -149,7 +149,7 @@ async function startStack({ size, root, faults, seed, env, mock: mockOptions = {
     appPort: app.port,
     root,
     size,
-    creds: CREDENTIALS,
+    creds: mock.CREDENTIALS,
     info,
     known: info.known,
     counts: info.counts,

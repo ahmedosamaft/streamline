@@ -52,6 +52,8 @@ const phpEscape = (s) => s.replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt
 function createMockServer(options = {}) {
   const catalog = createCatalog({ size: options.size || 'default', seed: options.seed, counts: options.counts, hostile: Boolean(options.hostile) });
   const faults = createFaultEngine(catalog.seed);
+  // Tests that watch for leaked secrets use their own, unmistakable login instead of demo/demo.
+  const creds = options.credentials ? Object.freeze({ username: String(options.credentials.username), password: String(options.credentials.password) }) : CREDENTIALS;
   const config = {
     maxConnections: Number(options.maxConnections) || 0, // 0 = do not enforce
     gzip: Boolean(options.gzip),
@@ -282,15 +284,15 @@ function createMockServer(options = {}) {
 
   // ---- routes ----
   function credentialsOk(user, pass) {
-    return user === CREDENTIALS.username && pass === CREDENTIALS.password;
+    return user === creds.username && pass === creds.password;
   }
 
   function userInfo() {
     const now = Math.floor(Date.now() / 1000);
     return {
       user_info: {
-        username: CREDENTIALS.username,
-        password: CREDENTIALS.password,
+        username: creds.username,
+        password: creds.password,
         message: 'Streamline mock provider',
         auth: 1,
         status: 'Active',
@@ -349,8 +351,8 @@ function createMockServer(options = {}) {
 
   function m3uSpec(params, base) {
     const ext = params.get('output') === 'm3u8' ? 'm3u8' : 'ts';
-    const u = CREDENTIALS.username;
-    const p = CREDENTIALS.password;
+    const u = creds.username;
+    const p = creds.password;
     const cat = (kind, id) => (catalog.categories[kind].find((c) => String(c.id) === String(id)) || { name: kind }).name;
     const line = (name, logo, group, url) => `#EXTINF:-1 tvg-id="" tvg-name="${name.replace(/"/g, "'")}" tvg-logo="${logo || ''}" group-title="${group}",${name.replace(/[\r\n]+/g, ' ')}\n${url}\n`;
     return {
@@ -518,7 +520,7 @@ function createMockServer(options = {}) {
           size: catalog.size,
           seed: catalog.seed,
           counts: catalog.counts,
-          credentials: CREDENTIALS,
+          credentials: creds,
           categories: { vod: catalog.categories.vod.map((c) => c.name), series: catalog.categories.series.map((c) => c.name), live: catalog.categories.live.map((c) => c.name) },
           defaults: { vodGroup: '2026 Arabic | عربي', seriesGroup: 'EG | مسلسلات مصرية' },
           known: catalog.known,
@@ -591,7 +593,7 @@ function createMockServer(options = {}) {
     faults,
     config,
     stats,
-    CREDENTIALS,
+    CREDENTIALS: creds,
     get url() { return origin; },
     /** API and playlist requests being served right now (media and images excluded): zero means the app is not waiting for the provider. */
     pending: () => [...contexts].filter((c) => c.tags && (c.tags.has('api') || c.tags.has('m3u'))).length,
