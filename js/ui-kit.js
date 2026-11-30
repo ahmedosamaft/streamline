@@ -14,6 +14,8 @@
   const hash=s=>{let h=2166136261;for(const ch of String(s))h=Math.imul(h^ch.codePointAt(0),16777619);return h>>>0};
   /** Stable 0-359 hue for a title: the same item always gets the same placeholder colour. */
   const hue=name=>hash(String(name||'').trim().toLowerCase())%360;
+  /** The same colour as one of 24 static CSS classes (hu0..hu23): no per-thumbnail custom property or inline style to resolve. */
+  const hueClass=name=>'hu'+Math.floor(hue(name)/15);
 
   const RTL_CHAR=/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
   /** 'rtl' when the first letter is Arabic/Hebrew (the Unicode "first strong" rule), else 'ltr'. */
@@ -83,6 +85,7 @@
   };
 
   /* ---------- DOM hooks ---------- */
+  const FADE_BURST=8;
   function watchImages(doc){
     // A failed image falls back to the generated placeholder behind it. Image events do not bubble, so this listens in the
     // capture phase on the document, which also covers images inserted before the page has finished loading.
@@ -92,7 +95,15 @@
       e.target.parentElement.classList.add('nop');
       e.target.remove();
     },true);
-    doc.addEventListener('load',e=>{if(thumbImg(e.target))e.target.classList.add('ok')},true);
+    // Pictures fade in, but only the first few of a burst: a whole page of posters arriving together would put hundreds of
+    // opacity transitions on the main thread at once, so the rest of the burst just appears (.nf = no fade).
+    let burstAt=-1e9,burstCount=0;
+    doc.addEventListener('load',e=>{
+      if(!thumbImg(e.target))return;
+      if(e.timeStamp-burstAt>300){burstAt=e.timeStamp;burstCount=0}
+      e.target.classList.add('ok');
+      if(++burstCount>FADE_BURST)e.target.classList.add('nf');
+    },true);
   }
 
   function wireSearchBox(doc){
@@ -126,7 +137,7 @@
     sync();
   }
 
-  const UI={esc,hash,hue,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,skeleton,watchImages};
+  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,skeleton,watchImages};
 
   if(typeof document!=='undefined'){
     watchImages(document);

@@ -196,6 +196,17 @@ function readBuffered(stream, limit) {
   });
 }
 
+/** A real HLS playlist carries #EXT-X- tags (STREAM-INF, TARGETDURATION, VERSION...). An IPTV M3U (#EXTINF + URLs) does not,
+ *  and must pass through untouched even when the provider serves it as audio/x-mpegurl or under a .m3u8 name. */
+function isHlsPlaylist(body) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8');
+  if (!buf.subarray(0, 64).toString('utf8').replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U')) return false;
+  for (let at = buf.indexOf('#EXT-X-'); at !== -1; at = buf.indexOf('#EXT-X-', at + 7)) {
+    if (at === 0 || buf[at - 1] === 0x0a) return true; // a tag, not a channel name that happens to contain the text
+  }
+  return false;
+}
+
 function rewriteHlsManifest(text, baseUrl, ua) {
   return text.split(/\r?\n/).map((line) => {
     const trimmed = line.trim();
@@ -324,9 +335,8 @@ function onUpstreamResponse(job, req, res, parsed, ua, redirectsLeft, allowInsec
     .then(raw => decodeCompressed(raw, upRes.headers['content-encoding']))
     .then(decoded => {
       if (res.destroyed) return;
-      if (isHlsManifest && status >= 200 && status < 300) {
-        const text = decoded.toString('utf8');
-        if (text.trim().startsWith('#EXTM3U')) decoded = Buffer.from(rewriteHlsManifest(text, parsed.href, ua), 'utf8');
+      if (isHlsManifest && status >= 200 && status < 300 && isHlsPlaylist(decoded)) {
+        decoded = Buffer.from(rewriteHlsManifest(decoded.toString('utf8'), parsed.href, ua), 'utf8');
       }
       res.writeHead(status, {
         'Content-Type': upRes.headers['content-type'] || 'text/plain; charset=utf-8',
@@ -409,4 +419,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, resolveStaticPath, rewriteHlsManifest };
+module.exports = { createServer, resolveStaticPath, rewriteHlsManifest, isHlsPlaylist };

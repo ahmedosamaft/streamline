@@ -102,6 +102,14 @@ describe('UI kit text helpers', () => {
     assert.notEqual(UI.hue('Alpha'), UI.hue('Omega'));
   });
 
+  test('hueClass buckets the hue into the 24 static classes the stylesheet defines', () => {
+    for (const n of ['a', 'ظل القمر', '', null, undefined, 'x'.repeat(500), 'The Last Horizon']) assert.match(UI.hueClass(n), /^hu(\d|1\d|2[0-3])$/, String(n));
+    assert.equal(UI.hueClass('The Last Horizon'), UI.hueClass('  the last horizon '));
+    const css = read('styles/app.css');
+    for (let i = 0; i < 24; i++) assert.ok(css.includes(`.hu${i}{background:linear-gradient(`), `.hu${i} is defined`);
+    assert.equal(new Set(Array.from({ length: 600 }, (_, i) => UI.hueClass(`Title ${i}`))).size, 24, 'every bucket gets used');
+  });
+
   test('dir follows the first letter, ignoring digits, punctuation and brackets', () => {
     const cases = [['The Last Horizon', 'ltr'], ['ظل القمر', 'rtl'], ['(2024) ليلة', 'rtl'], ['123 ظل', 'rtl'], ['Ahlan | أهلا', 'ltr'], ['שלום', 'rtl'], ['', 'ltr'], [null, 'ltr'], ['2024', 'ltr'], ['—  — ', 'ltr']];
     for (const [text, want] of cases) assert.equal(UI.dir(text), want, JSON.stringify(text));
@@ -126,6 +134,43 @@ describe('UI kit text helpers', () => {
   test('ratingValue shows one decimal for real ratings and nothing otherwise', () => {
     assert.deepEqual(['7.3', '7', 7.25, ' 8.0 '].map(UI.ratingValue), ['7.3', '7.0', '7.3', '8.0']);
     for (const none of ['', '0', 0, 'abc', null, undefined, '-1']) assert.equal(UI.ratingValue(none), '', String(none));
+  });
+});
+
+describe('UI kit image hooks', () => {
+  const setup = () => {
+    const handlers = {};
+    UI.watchImages({ addEventListener: (type, fn) => { handlers[type] = fn; } });
+    const make = (inThumb = true) => {
+      const classes = new Set(), parentClasses = new Set();
+      const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c) } };
+      img.parentElement = { classList: { contains: (c) => inThumb && c === 'thumb', add: (c) => parentClasses.add(c) } };
+      return img;
+    };
+    return { handlers, make };
+  };
+
+  test('a picture that failed falls back to the generated placeholder', () => {
+    const { handlers, make } = setup();
+    const img = make();
+    handlers.error({ target: img });
+    assert.ok(img.parentClasses.has('nop') && img.removed);
+    const other = make(false);
+    handlers.error({ target: other });
+    assert.ok(!other.removed && other.parentClasses.size === 0, 'images outside a thumbnail are left alone');
+  });
+
+  test('only the first pictures of a burst fade in; the rest of the burst appears at once', () => {
+    const { handlers, make } = setup();
+    const burst = (t0, n) => Array.from({ length: n }, (_, i) => { const img = make(); handlers.load({ target: img, timeStamp: t0 + i }); return img; });
+    const first = burst(1000, 20);
+    assert.ok(first.every((img) => img.classes.has('ok')), 'every loaded picture becomes visible');
+    assert.equal(first.filter((img) => img.classes.has('nf')).length, 12, 'the 8 first fade, the other 12 skip the transition');
+    const later = burst(5000, 3);
+    assert.ok(later.every((img) => !img.classes.has('nf')), 'a late picture (a new burst) fades in again');
+    const stray = make(false);
+    handlers.load({ target: stray, timeStamp: 6000 });
+    assert.equal(stray.classes.size, 0);
   });
 });
 
@@ -261,6 +306,51 @@ describe('Platform.fx (visual effects profile)', () => {
   });
 });
 
+describe('Theme contrast (WCAG)', () => {
+  const css = read('styles/tokens.css');
+  const hex = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)); };
+  const lin = (c) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [hi, lo] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+
+  // Theme variables: the shared :root block first, then each [data-theme] block on top of it.
+  const grab = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):(#[0-9A-Fa-f]{3,6})/g)].map((m) => [m[1], m[2]]));
+  const base = grab(css.match(/:root\{([\s\S]*?)\n\}/)[1]);
+  const themes = Object.fromEntries([...css.matchAll(/(?::root,)?\[data-theme="([a-z]+)"\]\{([\s\S]*?)\n\}/g)].map((m) => {
+    const vars = { ...base, ...grab(m[2]) };
+    vars.ring = /--ring-base:var\(--acc\)/.test(m[2]) ? vars.acc : vars.g2;
+    return [m[1], vars];
+  }));
+
+  const PAIRS = [
+    // [label, foreground, background, minimum ratio]
+    ['text on the page', 'text', 'bg', 7], ['text on cards and panels', 'text', 'surf', 7], ['text on hover', 'text', 'hover', 4.5],
+    ['muted text on the page', 'mute', 'bg', 4.5], ['muted text on panels', 'mute', 'surf', 4.5], ['muted text on raised panels', 'mute', 'surf-2', 4.5], ['muted text on hover', 'mute', 'hover', 4.5],
+    ['placeholder text', 'faint', 'bg', 3],
+    ['accent text on the page', 'acc-text', 'bg', 4.5], ['accent text on panels', 'acc-text', 'surf', 4.5], ['accent text on raised panels', 'acc-text', 'surf-2', 4.5],
+    ['button label on the gradient start', 'acct', 'g1', 4.5], ['button label on the gradient middle', 'acct', 'g2', 4.5], ['button label on the gradient end', 'acct', 'g3', 4.5], ['button label on the accent', 'acct', 'acc', 4.5],
+    ['error text', 'danger', 'bg', 4.5], ['success text on panels', 'ok', 'surf', 4.5],
+    ['LIVE badge text', null, 'live', 4.5, '#FFFFFF'],
+    ['focus ring against the page', 'ring', 'bg', 3]
+  ];
+
+  test('there are six themes to check, parsed from tokens.css', () => {
+    assert.deepEqual(Object.keys(themes).sort(), Theme.list.map((t) => t.key).sort());
+  });
+
+  for (const key of Theme.list.map((t) => t.key)) {
+    test(`${key}: every text, badge and focus pair meets its WCAG ratio`, () => {
+      const v = themes[key];
+      const failing = [];
+      for (const [label, fg, bg, min, fixedFg] of PAIRS) {
+        const r = ratio(fixedFg || v[fg], v[bg]);
+        if (r < min) failing.push(`${label}: ${r.toFixed(2)} < ${min} (${fixedFg || v[fg]} on ${v[bg]})`);
+      }
+      assert.deepEqual(failing, []);
+    });
+  }
+});
+
 describe('Stylesheets and markup stay consistent', () => {
   const css = ['tokens', 'app', 'player', 'mobile'].map((n) => [n, read(`styles/${n}.css`)]);
   const all = css.map(([, text]) => text).join('\n');
@@ -308,6 +398,15 @@ describe('Stylesheets and markup stay consistent', () => {
     const selectors = selectorsOf(read('styles/mobile.css').replace(/\/\*[\s\S]*?\*\//g, ''));
     assert.ok(selectors.length > 100, `parsed ${selectors.length} selectors`);
     assert.deepEqual(selectors.filter((s) => !s.startsWith('body.mobile') && s !== '.page-bar'), []);
+  });
+
+  test('thumbnail rules stay cheap to resolve: no per-element custom properties, pseudo-elements only on .nop', () => {
+    const text = all.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.equal(/--tw\b|--k-ic\b/.test(text), false, 'card widths and kind icons are plain declarations');
+    const preludes = [...text.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()));
+    const pseudo = preludes.filter((s) => /\.thumb\b/.test(s) && /::(before|after)/.test(s));
+    assert.ok(pseudo.length >= 4, `found ${pseudo.length} thumbnail pseudo-element rules`);
+    assert.deepEqual(pseudo.filter((s) => !s.includes('.nop')), [], 'a picture that loaded never resolves ::before/::after');
   });
 
   test('the TV profile is the only place that sets the 28px body size', () => {

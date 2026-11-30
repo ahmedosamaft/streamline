@@ -273,6 +273,15 @@ function trackSeriesEpisodes(sItem){
   Core.Search.refresh(catalog.series,sItem);
   if(sItem.seriesId)seriesEpisodeCache.set(sItem.id,sItem);
 }
+// Memory pressure: Android's onTrimMemory reaches the page as Events 'memory:low' {level:'moderate'|'low'|'critical', background, trim}
+// (js/native-bridge.js). The data layer gives back what it can rebuild, cheapest first (moderate: typo word lists, remembered
+// search results, half of the episode lists; low: + the search index and the in-memory copies of IndexedDB entries; critical: + the
+// remaining episode lists and the list lookups) and logs one line per drop. Contract, in js/core/memory.js: only rebuildable caches
+// are ever dropped - never the catalog behind the visible list, favourites, history, watch progress, the playing item or the series
+// on screen (the episode LRU pins those). Whatever is needed again is rebuilt lazily by its next use.
+const memoryGovernor=Core.Memory.create({log:(msg,details)=>logApp('INFO',msg,details)});
+Core.Memory.registerDataLayer(memoryGovernor,{search:Core.Search,library:Core.Library,kv:idbCache,episodes:seriesEpisodeCache,fmtSize:Core.Text.fmtSize});
+Events.on('memory:low',info=>memoryGovernor.handle(info));
 function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   const hadSeries=catalog.series.length>0;
   // Hydrate first: a damaged payload throws here (the start-up guard logs it and drops that cache) and must not leave a half-applied state behind.
@@ -283,7 +292,8 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
   seriesEpisodeCache.clear();
   Core.Search.clearMemo();
-  Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live]);
+  Core.Search.dropVocabulary();
+  if(!memoryGovernor.underPressure())Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live]); // not while the OS wants memory back: the first query builds what it needs
   Events.emit('catalog:change',{server:xtSession?.base||'',live:catalog.live.length,vod:catalog.vod.length,series:catalog.series.length});
   if(catalog.live.length||catalog.vod.length||catalog.series.length){
     hideAppLoader();
@@ -371,7 +381,7 @@ function renderThumb(it,badge,prog,extra=''){
   const kind=THUMB_KIND[badge]||'vod';
   const ini=kind==='ep'?`E${it.epNum||''}`:UI.initials(dispName(it));
   const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="">`:'';
-  return `<div class="thumb${it.logo?'':' nop'}" data-k="${kind}" data-ini="${esc(ini)}" style="--h:${UI.hue(it.name)}">${img}${extra}${bar}</div>`;
+  return `<div class="thumb ${UI.hueClass(it.name)}${it.logo?'':' nop'}" data-k="${kind}" data-ini="${esc(ini)}">${img}${extra}${bar}</div>`;
 }
 function renderProgBadge(prog){
   if(!prog)return'';
@@ -381,6 +391,15 @@ function renderProgBadge(prog){
 }
 
 let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
+const reducedMotion=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:false};
+const motionOk=()=>!Platform.fx.lite&&!reducedMotion.matches;
+// A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer, where
+// animating every row and card separately costs a layer and per-frame work each.
+function enterView(list){
+  if(!motionOk()||!list.animate)return;
+  list.getAnimations().forEach(a=>a.cancel());
+  list.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.22,.8,.2,1)'});
+}
 const CARD_ROW_LIMIT=20,CARD_ROWS_MAX=14;
 function buildCard(it,idx,showGroup=false){
   const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
@@ -470,7 +489,7 @@ function drawHero(animate=false){
     el.querySelectorAll('.hero-seg').forEach((seg,k)=>seg.classList.toggle('cur',k===heroSlide));
     el.classList.remove('hero-anim');
     void el.offsetWidth;
-    el.classList.add('hero-anim');
+    if(motionOk())el.classList.add('hero-anim');
   }
   if(focusKey){
     const btn=el.querySelector(`[data-hero="${focusKey}"]`);
@@ -538,11 +557,10 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
   const rowHtml=(title,arr,total,showGroup=false)=>arr.length?`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3>${total?`<span class="row-count">${total.toLocaleString()}</span>`:''}</div><div class="row-strip">${cardsOf(arr,showGroup)}</div></section>`:'';
 
   if(effGrp==='All'&&!hasQ&&!isSearchKbd){
-    const inProgress=sec==='vod'
-      ?filtered.filter(it=>{const p=getProg(it);return p&&!p.completed&&p.pos>=5})
-      :(sec==='series'?filtered.filter(it=>seriesLast[it.id]):[]);
+    const view=Core.Library.sectionView(filtered); // here `filtered` is the whole catalog array of the section, so these are the cached lookups of render()
+    const inProgress=view.continueItems(sec,watchProg,seriesLast);
     parts.push(rowHtml('Continue Watching',inProgress.slice(0,CARD_ROW_LIMIT),inProgress.length,true));
-    const favs=filtered.filter(isFav);
+    const favs=view.favoriteItems(fav);
     parts.push(rowHtml('My Favorites',favs.slice(0,CARD_ROW_LIMIT),favs.length,true));
     const pinned=(secIdx.pinned||[]).map(x=>x[0]);
     const bySize=Object.keys(gs).filter(k=>!pinned.includes(k)).sort((a,b)=>gs[b]-gs[a]);
@@ -594,7 +612,7 @@ function render(){
 
   // A new view (section, category, series, search on/off) fades its content in; a refresh of the same view stays still.
   const viewKey=`${sec}|${activeSeries?activeSeries.id:''}|${activeSeason}|${groupBySec[sec]||''}|${hasQ?1:0}`;
-  $('#list').classList.toggle('enter',viewKey!==lastViewKey);
+  if(viewKey!==lastViewKey)enterView($('#list'));
   lastViewKey=viewKey;
 
   const seenSeries=new Set();
@@ -735,20 +753,20 @@ function render(){
   $('#seriesNav').hidden=true;
   $('#seriesNav').innerHTML='';
   const poolAll=catalog[sec]||[];
+  const view=Core.Library.sectionView(poolAll); // cached per catalog array: favourites, continue watching and categories without rescanning every title on each render
   const curGroup=groupBySec[sec]||'All';
   const secIdx=catalogGroupIndex[sec]||{gs:{},pinned:[],sorted:[]};
   const gs=secIdx.gs;
   const validSpecial=['All','Favorites','Continue'];
   if(!validSpecial.includes(curGroup)&&!gs[curGroup])groupBySec[sec]='All';
   const activeGrp=groupBySec[sec];
-  const continueCount=sec==='vod'?poolAll.filter(m=>{const p=getProg(m);return p&&!p.completed&&p.pos>=5}).length
-    :(sec==='series'?poolAll.filter(s=>Boolean(seriesLast[s.id])).length:0);
+  const continueCount=view.continueCount(sec,watchProg,seriesLast);
   const pinnedGroups=secIdx.pinned||[];
   const groupItems=[
     ...pinnedGroups,
     ['All',poolAll.length],
     ...(continueCount>0?[['Continue',continueCount]]:[]),
-    ['Favorites',poolAll.filter(isFav).length],
+    ['Favorites',view.favoriteCount(fav)],
     ...(secIdx.sorted||[])
   ];
   if(activeGrp==='Continue'&&!continueCount)groupBySec[sec]=pinnedGroups[0]?.[0]||'All';
@@ -773,12 +791,13 @@ function render(){
     return `<button class="g ${g===effGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`;
   }).join('');
 
-  const filtered=secMatched.filter(it=>{
+  // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
+  const filtered=hasQ?secMatched.filter(it=>{
     if(effGrp==='All')return true;
     if(effGrp==='Favorites')return isFav(it);
     if(effGrp==='Continue')return isContinue(it);
     return it.group===effGrp;
-  });
+  }):effGrp==='All'?secMatched:effGrp==='Favorites'?view.favoriteItems(fav):effGrp==='Continue'?view.continueItems(sec,watchProg,seriesLast):view.byGroup(effGrp);
   shownItems=filtered.slice(0,500);
 
   if(!shownItems.length){
@@ -1695,7 +1714,7 @@ $('#groups').onclick=e=>{
 }
 $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
-  if(jump){sec=jump.dataset.jump;activeSeries=null;render();$('#list').scrollTop=0;return}
+  if(jump){sec=jump.dataset.jump;groupBySec[sec]='All';activeSeries=null;render();$('#list').scrollTop=0;return}
   if(e.target.closest('[data-reset-grp]')){groupBySec[sec]='All';render();return}
   if( e.target.closest('[data-open-xt]')){switchDlgTab('xt');openDialogModal($('#dlg'));return}
   if(e.target.closest('#searchAllSeriesBtn')){activeSeries=null;render();return}
@@ -2488,8 +2507,9 @@ $('#subFileInput').onchange=async e=>{
 $('#playPauseBtn').onclick=()=>{
   if(!cur)return;
   const v=$('#v');
-  if(v.paused){v.play().catch(()=>{});showSeekHud('▶ Playing')}
+  if(v.paused){v.play().catch(()=>setPlayPauseLabel(v.paused));showSeekHud('▶ Playing')}
   else{v.pause();showSeekHud('II Paused')}
+  setPlayPauseLabel(v.paused); // the media events confirm it, but the button must not trail the click by a task
 };
 $('#seekBackBtn').onclick=()=>seekBy(-10);
 $('#seekFwdBtn').onclick=()=>seekBy(10);
@@ -2529,7 +2549,7 @@ $('#closePlayerBtn').onclick=closePlayer;
 // Intents sent by UI modules that do not call the player directly (e.g. the mobile controls overlay).
 Events.on('player:retry',()=>{if(cur)play(cur)});
 Events.on('player:seek-to',({time}={})=>seekTo(time));
-Events.on('player:set-fullscreen',({on,lock}={})=>{if(Boolean(on)!==isFullscreen())toggleFullscreen({lock})});
+Events.on('player:set-fullscreen',({on,lock}={})=>setFullscreen(on,{lock}));
 // Back online after a failure that a retry can fix: try again without the viewer having to find the Retry button.
 Events.on('net:online',()=>{if(cur&&$('#msg').dataset.state==='error'&&lastFailureRetryable)play(cur)});
 function isFsCtrlVisible(){
@@ -2604,42 +2624,63 @@ function toggleFsPlayAndBar(){
   }
   showFsCtrlBar('play');
 }
+let fsSelfExit=false; // a document.exitFullscreen() started by the app is still in flight
 function isFullscreen(){
-  return Boolean(document.fullscreenElement||document.webkitFullscreenElement||document.body.classList.contains('stage-fs'));
+  const el=document.fullscreenElement||document.webkitFullscreenElement;
+  // The stage in browser fullscreen without its class is what a quick enter/leave pair leaves behind until syncStageFullscreen() undoes it.
+  return document.body.classList.contains('stage-fs')||Boolean(el&&el!==document.getElementById('stage'));
 }
 function setMobileLandscape(on,lock=true){
   if(Platform.profile.lockLandscapeInFullscreen&&(lock||!on))NativeBridge.lockLandscape(on);
   if(Platform.isMobile)NativeBridge.setImmersive(on);
+}
+function leaveBrowserFullscreen(){
+  fsSelfExit=true;
+  try{document.exitFullscreen().catch(()=>{fsSelfExit=false})}catch{fsSelfExit=false}
+}
+/** The Fullscreen API answers later than the stage-fs class changes, so a quick enter/leave pair can leave the browser in the
+ *  opposite state. After every change on either side the browser is brought in line with the class (the app's wish). */
+function syncStageFullscreen(){
+  if(tvMode||!Platform.profile.fullscreenApi)return;
+  const stage=document.getElementById('stage');
+  const wanted=document.body.classList.contains('stage-fs');
+  if(wanted&&!document.fullscreenElement&&stage.requestFullscreen)stage.requestFullscreen().catch(()=>{});
+  else if(!wanted&&document.fullscreenElement===stage)leaveBrowserFullscreen();
 }
 function exitFullscreenMode(){
   lastFsToggleAt=Date.now();
   hideFsCtrlBar();
   document.body.classList.remove('stage-fs');
   setMobileLandscape(false);
-  if(document.fullscreenElement){try{document.exitFullscreen()}catch{}}
+  if(document.fullscreenElement)leaveBrowserFullscreen();
   else if(document.webkitFullscreenElement&&document.webkitExitFullscreen){try{document.webkitExitFullscreen()}catch{}}
   $('#fs').textContent='Fullscreen';
   if(tvMode)setTvFocus($('#stage'));
   showSeekHud('← Minimized');
   renderSubOverlayNow();
 }
+/** Applies an explicit fullscreen state at once. Only user toggles are debounced: an intent sent by another module
+ *  (the mobile overlay turning the phone back within 300 ms) must never be swallowed. */
+function setFullscreen(on,opts){
+  if(Boolean(on)===isFullscreen())return;
+  lastFsToggleAt=Date.now();
+  if(!on){
+    exitFullscreenMode();
+    return;
+  }
+  pushTvBackHistory('fullscreen');
+  document.body.classList.add('stage-fs');
+  $('#fs').textContent='Exit Fullscreen';
+  setMobileLandscape(true,opts?.lock!==false);
+  syncStageFullscreen();
+  showFsCtrlBar('timeline');
+  showSeekHud('Fullscreen · Left/Right Seek Timeline · OK Pause/Controls · BACK Minimize');
+  renderSubOverlayNow();
+}
+/** Key, tap or button: a double press must not enter and leave again. */
 function toggleFullscreen(opts){
   if(Date.now()-lastFsToggleAt<300)return;
-  lastFsToggleAt=Date.now();
-  if(isFullscreen()){
-    exitFullscreenMode();
-  }else{
-    pushTvBackHistory('fullscreen');
-    document.body.classList.add('stage-fs');
-    $('#fs').textContent='Exit Fullscreen';
-    setMobileLandscape(true,opts?.lock!==false);
-    if(!tvMode&&Platform.profile.fullscreenApi&&$('.stage').requestFullscreen){
-      $('.stage').requestFullscreen().catch(()=>{});
-    }
-    showFsCtrlBar('timeline');
-    showSeekHud('Fullscreen · Left/Right Seek Timeline · OK Pause/Controls · BACK Minimize');
-    renderSubOverlayNow();
-  }
+  setFullscreen(!isFullscreen(),opts);
 }
 /** Runs independent UI updates one after the other: if one throws (subtitles, progress, controls) the others still run. */
 function isolated(...steps){
@@ -2683,7 +2724,10 @@ function isolated(...steps){
   });
   ['playing','canplay','seeked','pause','ended','emptied'].forEach(type=>v.addEventListener(type,()=>clearTimeout(stallTimer)));
   document.addEventListener('fullscreenchange',()=>{
-    if(!document.fullscreenElement&&!tvMode)document.body.classList.remove('stage-fs');
+    // Esc or a system gesture removes the class; an exit the app started itself is not the viewer leaving (a newer wish may stand)
+    if(!document.fullscreenElement&&!tvMode&&!fsSelfExit)document.body.classList.remove('stage-fs');
+    fsSelfExit=false;
+    syncStageFullscreen();
     $('#fs').textContent=isFullscreen()?'Exit Fullscreen':'Fullscreen';
     if(slTextTrack)slTextTrack.mode=document.fullscreenElement===v&&subState.enabled&&subState.cues.length?'showing':'hidden';
     renderSubOverlayNow();
@@ -3912,9 +3956,10 @@ async function refreshCatalogInBackground(loadedFromCache){
   applyTvModeState(tvMode);
 
   // 2. Hydrate full catalog from IndexedDB or Electron disk cache
-  let idbCat=null;
+  let idbCat=null,hadIdbCatalog=false;
   await bootStage('catalog-cache',async()=>{
     idbCat=await idbCache.get('catalogV3');
+    hadIdbCatalog=Boolean(idbCat);
     if(idbCat&&(idbCat.live?.length||idbCat.vod?.length||idbCat.series?.length)){
       cacheSavedAt=Number(idbCat.savedAt)||0;
       setCatalog(idbCat,idbCat.xtSession||null,loadedFromCache);
@@ -3928,7 +3973,8 @@ async function refreshCatalogInBackground(loadedFromCache){
         loadedFromCache=true;
       }
     }
-  },async()=>{idbCat=null;await idbCache.set('catalogV3',null)});
+    idbCat=null; // hydrated: the raw payload (about 3.5 MB for 58,000 titles) must not stay alive through the network refresh below
+  },async()=>{idbCat=null;hadIdbCatalog=false;await idbCache.set('catalogV3',null)});
   if(xtSession?.pass&&!$('#xp').value){
     $('#xp').value=xtSession.pass;
     saveXtDraft();
@@ -3956,7 +4002,7 @@ async function refreshCatalogInBackground(loadedFromCache){
   applyTvModeState(tvMode);
 
   // 3. If no cache exists yet, show loading screen until fetched; if cache is stale (> 4h), refresh in background while keeping cached UI live!
-  const needsFullFetch=!loadedFromCache||(!idbCat&&!api);
+  const needsFullFetch=!loadedFromCache||(!hadIdbCatalog&&!api);
   const isStale=cacheSavedAt>0&&(Date.now()-cacheSavedAt)>4*3600*1000;
   if((needsFullFetch||isStale)&&$('#xs')?.value.trim()&&$('#xu')?.value.trim()&&$('#xp')?.value){
     tab='xt';

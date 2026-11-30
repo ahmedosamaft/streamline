@@ -59,6 +59,14 @@ function request(pathAndQuery, { method = 'GET', headers = {}, abortAfterMs = 0 
 
 const proxyPath = (target, extra = '') => `/proxy?url=${encodeURIComponent(target)}${extra}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const IPTV_M3U = [
+  '#EXTM3U',
+  '#EXTINF:-1 tvg-logo="" group-title="Movies",Heat #EXT-X-1',
+  'http://provider.example:8080/movie/u/p/10000.mp4',
+  '#EXTINF:-1 tvg-logo="" group-title="News",Channel One',
+  'http://provider.example:8080/live/u/p/500000.m3u8',
+  ''
+].join('\n');
 
 /** Sends raw bytes (for malformed HTTP) and resolves with whatever the server answers before closing. */
 function raw(bytes) {
@@ -134,6 +142,16 @@ before(async () => {
       case '/live.m3u8':
         res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
         return res.end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXTINF:4,\nseg1.ts\n#EXTINF:4,\nhttp://other.example/seg2.ts\n');
+      case '/iptv.m3u':
+      case '/iptv-named.m3u8':
+        res.writeHead(200, { 'Content-Type': url.pathname === '/iptv.m3u' ? 'audio/x-mpegurl' : 'application/x-mpegURL' });
+        return res.end(IPTV_M3U);
+      case '/master.m3u8':
+        res.writeHead(200, { 'Content-Type': 'application/x-mpegURL' });
+        return res.end('\uFEFF#EXTM3U\r\n#EXT-X-STREAM-INF:BANDWIDTH=800000\r\nlow/index.m3u8\r\n');
+      case '/media-octet.m3u8':
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        return res.end('#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg9.ts\n#EXT-X-ENDLIST\n');
       default:
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         return res.end('ok:' + url.pathname);
@@ -327,6 +345,36 @@ test('HLS manifests are rewritten so every segment and key goes through the prox
   assert.match(text, /URI="\/proxy\?url=http%3A%2F%2F127\.0\.0\.1%3A\d+%2Fkey\.bin&ua=TestUA"/);
   assert.match(text, /^\/proxy\?url=http%3A%2F%2F127\.0\.0\.1%3A\d+%2Fseg1\.ts&ua=TestUA$/m);
   assert.match(text, /^\/proxy\?url=http%3A%2F%2Fother\.example%2Fseg2\.ts&ua=TestUA$/m);
+});
+
+test('a plain IPTV M3U passes through untouched whatever its content type or file name says', async () => {
+  for (const name of ['iptv.m3u', 'iptv-named.m3u8']) {
+    const res = await request(proxyPath(`${upstreamBase}/${name}`));
+    assert.equal(res.status, 200, name);
+    assert.equal(res.body.toString(), IPTV_M3U, `${name} keeps its entries`);
+    assert.match(res.headers['content-type'], /mpegurl/i);
+    assert.equal(Number(res.headers['content-length']), Buffer.byteLength(IPTV_M3U));
+  }
+});
+
+test('HLS is told apart by its tags: master with a BOM and CRLF, and a media playlist served as octet-stream', async () => {
+  const master = (await request(proxyPath(`${upstreamBase}/master.m3u8`))).body.toString();
+  assert.match(master, /\/proxy\?url=http%3A%2F%2F127\.0\.0\.1%3A\d+%2Flow%2Findex\.m3u8/);
+  const media = (await request(proxyPath(`${upstreamBase}/media-octet.m3u8`))).body.toString();
+  assert.match(media, /^\/proxy\?url=http%3A%2F%2F127\.0\.0\.1%3A\d+%2Fseg9\.ts(&ua=[^\n]*)?$/m);
+});
+
+test('isHlsPlaylist needs #EXTM3U plus a tag at the start of a line', () => {
+  const { isHlsPlaylist } = require('../../server.js');
+  assert.equal(isHlsPlaylist('#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4,\na.ts\n'), true);
+  assert.equal(isHlsPlaylist('#EXTM3U\r\n#EXT-X-STREAM-INF:BANDWIDTH=1\r\nlow.m3u8\r\n'), true);
+  assert.equal(isHlsPlaylist(Buffer.from('\uFEFF  #EXTM3U\n#EXT-X-TARGETDURATION:6\n')), true);
+  assert.equal(isHlsPlaylist(IPTV_M3U), false, 'a channel name containing the text is not a tag');
+  assert.equal(isHlsPlaylist('#EXTM3U\n#EXTINF:-1,One\nhttp://x/1.ts\n'), false);
+  assert.equal(isHlsPlaylist('<html>#EXT-X-VERSION</html>'), false);
+  assert.equal(isHlsPlaylist(''), false);
+  const big = `#EXTM3U\n${'#EXTINF:-1,Channel\nhttp://x/live/1.ts\n'.repeat(50000)}`;
+  assert.equal(isHlsPlaylist(big), false, 'a long playlist is scanned without blowing up');
 });
 
 test('only GET, HEAD and OPTIONS are accepted', async () => {

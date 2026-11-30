@@ -98,6 +98,35 @@ test('touch refreshes and re-trims', () => {
   assert.equal(c.touch('nope'), false);
 });
 
+test('trimTo evicts the oldest entries first, reports the count and keeps the cost in step', () => {
+  const evicted = [];
+  const c = new LRU({ cost: v => v, onEvict: k => evicted.push(k) });
+  for (const [k, v] of [['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', 5]]) c.set(k, v);
+  c.get('a'); // a is now the newest
+  assert.equal(c.trimTo(3), 2);
+  assert.deepEqual([...c.keys()], ['d', 'e', 'a']);
+  assert.deepEqual(evicted, ['b', 'c'], 'onEvict hears about each one, oldest first');
+  assert.equal(c.totalCost, 10, 'the cost of the evicted entries is gone');
+  assert.equal(c.trimTo(10), 0, 'nothing to do when already small enough');
+  assert.equal(c.trimTo(0), 3);
+  assert.equal(c.size, 0);
+  assert.equal(c.totalCost, 0);
+  assert.equal(c.trimTo(-4), 0);
+  assert.equal(c.trimTo(NaN), 0);
+});
+
+test('trimTo skips pinned entries and survives a throwing hook', () => {
+  const pinned = new Set(['b', 'd']);
+  const evicted = [];
+  const c = new LRU({ canEvict: k => !pinned.has(k), onEvict: k => { evicted.push(k); throw new Error('hook'); } });
+  for (const k of ['a', 'b', 'c', 'd', 'e']) c.set(k, 1);
+  assert.equal(c.trimTo(1), 3, 'a, c and e go; the pinned entries stay although that leaves more than asked for');
+  assert.deepEqual([...c.keys()], ['b', 'd']);
+  assert.deepEqual(evicted, ['a', 'c', 'e']);
+  pinned.clear();
+  assert.equal(c.trimTo(0), 2, 'once unpinned they can go');
+});
+
 test('values() and entries() iterate from oldest to newest', () => {
   const c = new LRU(5);
   c.set('a', 1).set('b', 2).set('c', 3);

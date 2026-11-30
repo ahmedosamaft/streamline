@@ -54,10 +54,10 @@ final class PictureInPicture {
     }
 
     void enter() {
-        if (!isSupported()) return;
+        if (!isSupported() || activity.isFinishing() || activity.isDestroyed() || activity.isInPictureInPictureMode()) return;
         try {
             activity.enterPictureInPictureMode(params());
-        } catch (IllegalStateException ignored) {
+        } catch (IllegalStateException | IllegalArgumentException ignored) {
             // The activity cannot float right now, e.g. the user turned picture-in-picture off for the app.
         }
     }
@@ -68,7 +68,7 @@ final class PictureInPicture {
     }
 
     private void apply() {
-        if (!isSupported()) return;
+        if (!isSupported() || activity.isFinishing() || activity.isDestroyed()) return;
         try {
             activity.setPictureInPictureParams(params());
         } catch (IllegalStateException | IllegalArgumentException ignored) {

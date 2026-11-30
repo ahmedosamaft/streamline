@@ -97,6 +97,8 @@
       if(color===this.last)return;
       this.last=color;
       NativeBridge.setStatusBarBackdrop(color);
+      // The window and WebView behind the page take the same colour; the black of the watch page must not become the next launch's start colour.
+      NativeBridge.setWindowBackdrop(color,{remember:!(this.titleOpen&&!this.mini)});
     }
   };
 
