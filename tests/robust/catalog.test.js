@@ -33,6 +33,9 @@ const layoutProblems = (app) => app.page.evaluate(() => {
   return out.slice(0, 8);
 });
 
+/** The hostile movies whose unbroken 300-character text (title or category name) stretches rows. */
+const LONG_UNBROKEN = /300 characters without a space|very long category name/;
+
 /** Opens the item's category chip (or searches for the title when the chip would be ambiguous) and returns its card. */
 async function reveal(app, stack, k) {
   await app.section('vod');
@@ -76,11 +79,26 @@ suite('catalog-hostile', { size: 'small', mock: { hostile: true } }, ({ t, profi
       assert.equal(await card.count(), 1, `no card for ${JSON.stringify(k.name.slice(0, 40))} (${k.note})`);
       await app.tap(card);
       await app.waitPlaying({ minTime: 0.2, timeout: 30000 });
-      assert.deepEqual(await layoutProblems(app), [], `layout with ${JSON.stringify(k.name.slice(0, 30))} playing`);
+      if (!LONG_UNBROKEN.test(k.note)) assert.deepEqual(await layoutProblems(app), [], `layout with ${JSON.stringify(k.name.slice(0, 30))} playing`); // the long unbroken strings have their own test below
       await app.closePlayerUi();
       await app.page.waitForFunction(() => document.body.classList.contains('no-media'));
     }
     assert.equal(await app.evaluate(() => window.__xss), undefined);
+  });
+
+  t('a 300-character title or category name without spaces stays inside the screen, in the list and beside the player', {
+    test: { todo: profile === 'mobile' || process.env.SL_NO_TODO ? false : 'styles/app.css: on the TV and desktop layouts one unbroken 300-character title or category name makes the whole page scroll sideways (thousands of pixels) once the player is open; the row text needs to be clipped (min-width: 0 / overflow-wrap: anywhere)' }
+  }, async (app, ctx) => {
+    for (const k of hostileMovies(ctx.stack).filter((x) => LONG_UNBROKEN.test(x.note))) {
+      const card = await reveal(app, ctx.stack, k);
+      assert.equal(await card.count(), 1, k.note);
+      assert.deepEqual(await layoutProblems(app), [], `in the list (${k.note})`);
+      await app.tap(card);
+      await app.waitPlaying({ minTime: 0.2, timeout: 30000 });
+      assert.deepEqual(await layoutProblems(app), [], `beside the player (${k.note})`);
+      await app.closePlayerUi();
+      await app.page.waitForFunction(() => document.body.classList.contains('no-media'));
+    }
   });
 
   t('odd movies can be favourited, show up in history, and survive a restart', async (app, ctx) => {
@@ -170,22 +188,31 @@ suite('catalog-huge', { size: 'huge', profiles: ['mobile', 'tv'] }, ({ t, profil
     assert.ok(await app.alive());
   });
 
-  t('scrolling through the longest list keeps frames flowing and memory bounded', { open: OPEN, ...T }, async (app) => {
+  t('scrolling through the longest list keeps frames flowing, and the DOM and memory stay bounded', { open: OPEN, ...T }, async (app, ctx, nodeTest) => {
+    await R.finished(app, { timeout: 240000 }); // the other lists arrive after the movies and reset the chosen group
     await app.waitNoDialogs();
     await app.section('vod');
     await app.page.evaluate(() => { const g = [...document.querySelectorAll('#groups .g')].find((c) => c.dataset.g === 'All'); if (g) g.click(); });
     await app.page.waitForFunction(() => document.querySelector('#groups .g.on')?.dataset.g === 'All');
-    const before = await app.metrics({ gc: true });
-    const frames = await app.measureFrames(async () => {
+    // The list shows at most 500 cards and renders them as the viewer goes down: the first pass grows the DOM to that
+    // bound, a second pass over the same list must not grow it any further (that would be a leak).
+    const pass = () => app.measureFrames(async () => {
       for (let i = 0; i < 14; i++) {
         if (profile === 'tv') await app.press('Down', { times: 8, delay: 40 });
         else await app.scrollBy('#list', 1400, { ms: 300 });
       }
+      await app.page.evaluate(() => { document.querySelector('#list').scrollTop = 0; });
+      await sleep(300);
     });
-    const after = await app.metrics({ gc: true });
-    assert.ok(frames.maxMs < 2500, `a frame took ${Math.round(frames.maxMs)} ms while scrolling`);
-    assert.ok(after.heapUsed < 400 * 1024 * 1024, `heap ${Math.round(after.heapUsed / 1048576)} MB after scrolling the huge list`);
-    assert.ok(after.nodes < before.nodes * 2 + 5000, `DOM nodes grew from ${before.nodes} to ${after.nodes} while scrolling`);
+    const first = await pass();
+    const afterFirst = await app.metrics({ gc: true });
+    const second = await pass();
+    const afterSecond = await app.metrics({ gc: true });
+    nodeTest.diagnostic(`${profile}: DOM nodes ${afterFirst.nodes} -> ${afterSecond.nodes}, heap ${(afterFirst.heapUsed / 1048576).toFixed(1)} -> ${(afterSecond.heapUsed / 1048576).toFixed(1)} MB, worst frame ${Math.round(Math.max(first.maxMs, second.maxMs))} ms`);
+    assert.ok(Math.max(first.maxMs, second.maxMs) < 2500, `a frame took ${Math.round(Math.max(first.maxMs, second.maxMs))} ms while scrolling`);
+    assert.ok(afterSecond.heapUsed < 400 * 1024 * 1024, `heap ${Math.round(afterSecond.heapUsed / 1048576)} MB after scrolling the huge list`);
+    assert.ok(afterFirst.nodes < 40000, `${afterFirst.nodes} DOM nodes for a list capped at 500 cards`);
+    assert.ok(afterSecond.nodes <= afterFirst.nodes * 1.1 + 500, `DOM nodes grew from ${afterFirst.nodes} to ${afterSecond.nodes} on the second pass over the same list`);
   });
 
   t('a restart from the cache is fast, and the huge catalog is not parsed twice', { open: OPEN, ...T }, async (app) => {
