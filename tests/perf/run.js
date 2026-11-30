@@ -1,9 +1,11 @@
 'use strict';
 /* Performance suite: node tests/perf/run.js --label baseline [--root DIR] [--profile mobile,tv,desktop]
  *                   [--size small,default,huge] [--cpu 1,4,6] [--net none,fast3g] [--runs 3] [--full] [--no-interact]
- *                   [--note TEXT] (free text kept in the report, e.g. for a root exported with git archive, which has no git info)
+ *                   [--images svg|raster] [--note TEXT] (free text kept in the report, e.g. for a root exported with git archive, which has no git info)
  * Without --profile/--size/--cpu it runs a standard set of cells (mobile 1x/4x, TV 1x/6x, desktop 1x; small, default
- * and huge catalogs). Results go to tests/reports/<label>.json and a table; compare two runs with
+ * and huge catalogs). Posters are the mock's SVG drawings by default (comparable with older reports); --images raster serves
+ * PNG bodies instead, which cost the page what a real catalog's JPEG posters cost (an SVG poster is a document of its own that
+ * lays out and paints on the main thread). Results go to tests/reports/<label>.json and a table; compare two runs with
  * node tests/perf/compare.js A.json B.json. One browser at a time, everything is stopped when done. */
 
 const fs = require('fs');
@@ -58,7 +60,7 @@ function gitInfo(root) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('node tests/perf/run.js --label NAME [--root DIR] [--note TEXT] [--profile a,b] [--size a,b] [--cpu 1,4,6] [--net none,fast3g] [--runs N] [--full] [--no-interact] [--list]');
+    console.log('node tests/perf/run.js --label NAME [--root DIR] [--note TEXT] [--profile a,b] [--size a,b] [--cpu 1,4,6] [--net none,fast3g] [--runs N] [--images svg|raster] [--full] [--no-interact] [--list]');
     return 0;
   }
   const label = args.label || 'adhoc';
@@ -72,6 +74,7 @@ async function main() {
   const report = {
     label,
     note: args.note || '',
+    images: args.images === 'raster' ? 'raster' : 'svg',
     startedAt: new Date().toISOString(),
     root,
     ...git,
@@ -88,7 +91,7 @@ async function main() {
   const sizes = [...new Set(cells.map((c) => c.size))];
   let n = 0;
   for (const size of sizes) {
-    const stack = await h.startStack({ size, root, mock: { cacheLists: true } });
+    const stack = await h.startStack({ size, root, mock: { cacheLists: true, images: args.images === 'raster' ? 'raster' : 'svg' } });
     const browser = await h.launchBrowser();
     try {
       report.chrome = browser.version();

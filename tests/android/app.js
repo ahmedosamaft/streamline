@@ -15,15 +15,21 @@ async function open({ min = 3000 } = {}) {
   return page;
 }
 
-/** Real tap on the first card of the grid; resolves once the picture is playing. */
-async function playFirst(page, { timeoutMs = 25000 } = {}) {
-  await page.eval("document.querySelector('#list') && (document.querySelector('#list').scrollTop = 0); true");
-  await dev.sleep(500);
-  const card = await dev.tapElement(page, '#list .ch');
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    await dev.sleep(400);
-    if (await isPlaying(page)) return card;
+/** Real tap on the first card of the grid; resolves once the picture is playing. A tap that lands while the screen is
+ *  still settling (rotation, resize) or on a busy machine can be lost, so it is repeated twice before giving up. */
+async function playFirst(page, { timeoutMs = 14000, attempts = 3 } = {}) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    await page.eval("document.querySelector('#list') && (document.querySelector('#list').scrollTop = 0); true");
+    await dev.sleep(500);
+    last = await dev.tapElement(page, '#list .ch');
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      await dev.sleep(400);
+      if (await isPlaying(page)) return last;
+    }
+    if (await page.eval("!document.body.classList.contains('no-media')")) dev.back(); // a half-opened player: close it and try again
+    await dev.sleep(800);
   }
   throw new Error('nothing played after the tap');
 }

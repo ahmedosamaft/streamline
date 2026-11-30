@@ -180,11 +180,13 @@ const swipe = (x1, y1, x2, y2, ms = 300) => shell(`input swipe ${Math.round(x1)}
 const key = (code) => shell(`input keyevent ${code}`);
 const typeText = (text) => shell(`input text ${text.replace(/ /g, '%s')}`);
 
-/** Bounds of the first element matching `selector` in device pixels (the page is edge to edge, so CSS px x density). */
+/** Bounds of the first element matching `selector` in device pixels (the page is edge to edge, so CSS px x density).
+ *  The element is scrolled into view first, so the rectangle is somewhere a finger can reach. */
 async function deviceRect(page, selector) {
   const rect = await page.eval(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
     if (!element) return null;
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     const box = element.getBoundingClientRect();
     const dpr = window.devicePixelRatio;
     return { x: box.x * dpr, y: box.y * dpr, width: box.width * dpr, height: box.height * dpr };
@@ -410,6 +412,7 @@ module.exports = {
   PACKAGE,
   ACTIVITY,
   OUT_DIR,
+  SDK,
   ADB,
   sleep,
   sleepSync,

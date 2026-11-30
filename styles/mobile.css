@@ -54,6 +54,10 @@ body.mobile .hero-dots{margin:0;padding:6px 0}
 
 /* ---------- feed: rows and a two-column grid ---------- */
 body.mobile .row-sec{padding-top:10px;border-top:8px solid var(--surf)}
+/* Rows below the first two are not styled, laid out or painted until they near the screen: the weakest CPUs (phones) save most of
+   a view's cost this way. Phones only: no ring or hover effect overflows a row, and nothing here is driven by a D-pad or a script
+   that clicks coordinates. Until a row has been seen once, 1.5 poster heights plus the head and title lines is its estimate. */
+body.mobile #list .row-sec:nth-of-type(n+3){content-visibility:auto;contain-intrinsic-size:auto calc(var(--card-w) * 1.5 + 130px)}
 body.mobile .hero-banner+.row-sec{border-top:0;padding-top:14px}
 body.mobile .row-head{padding:0 var(--m-pad)}
 body.mobile .row-title{font-size:var(--t-row)}
@@ -71,6 +75,7 @@ body.mobile .card-rate,body.mobile .live-tag{left:8px}
 body.mobile .card-fav{right:8px}
 body.mobile #list .card .thumb.nop::before{font-size:2.4em}
 body.mobile .morenote{padding:12px var(--m-pad)}
+body.mobile .hint{margin:8px var(--m-pad) 0}
 @media (orientation:landscape) and (max-height:500px){
   body.mobile .card-grid,body.mobile .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
 }
@@ -195,10 +200,10 @@ body.mobile .mini-bar{display:none}
 body.mobile.mini:not(.pip)>.wrap{grid-template-rows:minmax(0,1fr) auto}
 body.mobile.mini:not(.pip)>.wrap>aside{grid-row:1}
 body.mobile.mini:not(.pip) main{grid-row:2;position:relative;flex-direction:row;height:var(--mini-h);background:var(--surf);box-shadow:0 -1px 0 var(--line)}
-/* hairline progress along the top edge: the track, then the part already played (a live channel is full) */
-body.mobile.mini:not(.pip) main::before,body.mobile.mini:not(.pip) main::after{content:"";position:absolute;top:0;left:0;height:2px;z-index:9;pointer-events:none}
-body.mobile.mini:not(.pip) main::before{right:0;background:var(--line)}
-body.mobile.mini:not(.pip) main::after{width:calc(var(--p,0) * 1%);background:var(--grad)}
+/* hairline progress along the top edge: the track, then the part already played (a live channel is full). The played part belongs to the
+   bar, so the per-tick --p update only restyles the bar and not the whole player. */
+body.mobile.mini:not(.pip) main::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;z-index:9;pointer-events:none;background:var(--line)}
+body.mobile.mini:not(.pip) .mini-bar::after{content:"";position:absolute;top:0;left:0;height:2px;z-index:9;pointer-events:none;width:calc(var(--p,0) * 1%);background:var(--grad)}
 body.mobile.mini:not(.pip) .stage{width:calc(var(--mini-h) * 16 / 9);height:var(--mini-h);aspect-ratio:auto}
 body.mobile.mini:not(.pip) main>.info{display:none}
 /* the overlay shrinks to a tap target (taps expand the player); only its loading spinner stays, scaled to fit */
@@ -206,7 +211,7 @@ body.mobile.mini:not(.pip) .mp::before,body.mobile.mini:not(.pip) .mp-top,body.m
 body.mobile.mini:not(.pip) .mp-spinner{width:22px;height:22px;border-width:3px}
 body.mobile.mini:not(.pip) .mini-bar{display:flex;flex:1;min-width:0;align-items:center;gap:2px;padding:0 4px 0 12px;touch-action:none}
 body.mobile .mini-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-body.mobile .mini-title{font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile .mini-title{padding-block:.1em;margin-block:-.1em;font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.mobile .mini-sub{font-size:12px;line-height:1.25;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.mobile .mini-btn{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);cursor:pointer}
 body.mobile .mini-btn:active{background:var(--hover)}
@@ -280,7 +285,7 @@ body.mobile #settingsDlg .set-link:active{background:var(--hover)}
 body.mobile #settingsDlg .set-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 body.mobile #settingsDlg .set-stats>div{padding:10px 4px 9px;border-radius:12px;background:var(--bg);text-align:center}
 body.mobile #settingsDlg .set-stats b{display:block;font-size:17px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
-body.mobile #settingsDlg .set-stats span{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--mute)}
+body.mobile #settingsDlg .set-stats span{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* theme picker: a miniature home screen per theme, name underneath, ring + tick on the active one */
 body.mobile #settingsDlg #themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}
 body.mobile #settingsDlg .sw{--ln:rgba(127,127,127,.5);--bx:rgba(127,127,127,.26);position:relative;width:auto;height:64px;margin-bottom:26px;padding:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,var(--a),var(--a2)) 9px 9px/28px 7px no-repeat,linear-gradient(var(--ln),var(--ln)) 9px 23px/52px 4px no-repeat,linear-gradient(var(--ln),var(--ln)) 9px 31px/36px 4px no-repeat,linear-gradient(var(--bx),var(--bx)) 9px 42px/18px 14px no-repeat,linear-gradient(var(--bx),var(--bx)) 31px 42px/18px 14px no-repeat,linear-gradient(var(--bx),var(--bx)) 53px 42px/18px 14px no-repeat,var(--b)}
@@ -291,3 +296,9 @@ body.mobile #settingsDlg .sw.on::after{color:var(--text)}
 body.mobile #settingsDlg .sw:active{transform:scale(.97)}
 body.mobile #settingsDlg .set-about{display:block;margin:26px auto 0;text-align:center;font-size:12px;color:var(--mute)}
 body.mobile #settingsDlg>.row{display:none}
+
+/* ---------- landscape: system bars and cutouts at the sides ----------
+   With three-button navigation the bar moves to a side edge in landscape, and a display cutout takes a strip there too; the
+   WebView draws edge to edge, so without this the profile / settings button, the chips and the back arrow sit under them. */
+body.mobile{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+body.mobile dialog.page{padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}

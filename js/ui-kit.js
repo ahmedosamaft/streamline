@@ -73,6 +73,22 @@
   const state=({icon='film',art='',title='',text='',actions=[],tone=''}={})=>
     `<div class="empty state${tone?' '+tone:''}"><div class="state-art">${art==='streams'?streams():ico(icon)}</div><h3 class="state-title">${esc(title)}</h3>${text?`<p class="state-text">${esc(text)}</p>`:''}${actions.length?`<div class="state-actions">${actions.join('')}</div>`:''}</div>`;
 
+  /** One quiet line above search results ("Showing results for matrix"). The term can be Arabic inside an English sentence, so
+   *  it is a bidi-isolated run (<bdi dir="auto">): it keeps its own reading direction and never reorders the words around it. */
+  const hint=(lead,term)=>`<p class="hint" role="status">${ico('search')}<span>${esc(lead)} <bdi dir="auto">${esc(term)}</bdi></span></p>`;
+  /** The typo-corrected search text the data layer attaches to a result array (`corrected`), as a hint, or nothing. */
+  const correctedHint=matches=>{
+    const term=matches&&matches.corrected;
+    return term?hint('Showing results for',term):'';
+  };
+
+  /** A category / season chip. The name can be 300 characters long (it is clipped with an ellipsis, the full text stays in the
+   *  tooltip) while the count always stays visible. <bdi> keeps an Arabic name and the digits next to it from reordering. */
+  const chip=(attr,label,count,{on=false,zero=false}={})=>{
+    const name=String(label==null?'':label);
+    return `<button class="g${on?' on':''}${zero?' zero':''}" ${attr}${name.length>28?` title="${esc(name)}"`:''}><bdi class="gn" dir="auto">${esc(name)}</bdi><span>${count}</span></button>`;
+  };
+
   /** Placeholder layout while a catalog loads. One shimmer sweeps the whole block (see .sk in app.css). */
   const skeleton=(kind='home',label='Loading…')=>{
     const card=wide=>`<i class="sk-card${wide?' wide':''}"></i>`;
@@ -91,9 +107,12 @@
     // capture phase on the document, which also covers images inserted before the page has finished loading.
     const thumbImg=el=>el&&el.tagName==='IMG'&&el.parentElement&&el.parentElement.classList.contains('thumb');
     doc.addEventListener('error',e=>{
-      if(!thumbImg(e.target))return;
-      e.target.parentElement.classList.add('nop');
-      e.target.remove();
+      const el=e.target;
+      // the hero's poster has no placeholder behind it: without a picture the hero simply shows its gradient
+      if(el&&el.tagName==='IMG'&&el.classList.contains('hero-poster')){el.remove();return}
+      if(!thumbImg(el))return;
+      el.parentElement.classList.add('nop');
+      el.remove();
     },true);
     // Pictures fade in, but only the first few of a burst: a whole page of posters arriving together would put hundreds of
     // opacity transitions on the main thread at once, so the rest of the burst just appears (.nf = no fade).
@@ -137,7 +156,7 @@
     sync();
   }
 
-  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,skeleton,watchImages};
+  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,hint,correctedHint,chip,skeleton,watchImages};
 
   if(typeof document!=='undefined'){
     watchImages(document);

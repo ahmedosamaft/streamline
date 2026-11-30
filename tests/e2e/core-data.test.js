@@ -90,14 +90,15 @@ describe('core data layer', () => {
             if (chips.Favorites !== String(L.favCount)) bad('Favorites chip', chips.Favorites, String(L.favCount));
             if (L.continueCount > 0 ? chips.Continue !== String(L.continueCount) : 'Continue' in chips) bad('Continue chip', chips.Continue, L.continueCount);
           }
-          if (eff !== 'All' || hasQ) { // grid: the first 500 of the filtered list, in the same order
-            if (L.filtered.length > 500) capped++;
+          if (eff !== 'All' || hasQ) { // grid: the first cap cards of the filtered list (the platform's grid or search cap), in the same order
+            const cap = hasQ ? Platform.profile.searchCap : Platform.profile.gridCap;
+            if (L.filtered.length > cap) capped++;
             const grid = [...document.querySelectorAll('#list .card-grid .ch')].map((e) => e.dataset.itemId);
-            const want = L.filtered.slice(0, 500).map((x) => x.id);
+            const want = L.filtered.slice(0, cap).map((x) => x.id);
             if (grid.length !== want.length || grid.some((id, i) => id !== want[i])) bad('grid', { n: grid.length, first: grid.slice(0, 3) }, { n: want.length, first: want.slice(0, 3) });
             const total = text(document.querySelector('#list .card-grid')?.previousElementSibling?.querySelector('.row-count'));
             if (L.filtered.length && total !== L.filtered.length.toLocaleString()) bad('grid count', total, L.filtered.length.toLocaleString());
-            if (L.filtered.length > 500 && !/Showing first 500 of/.test(text(document.querySelector('#list .morenote')) || '')) bad('500 note', text(document.querySelector('#list .morenote')), `of ${L.filtered.length}`);
+            if (L.filtered.length > cap && !new RegExp(`Showing first ${cap} of`).test(text(document.querySelector('#list .morenote')) || '')) bad('cap note', text(document.querySelector('#list .morenote')), `of ${L.filtered.length}`);
           } else { // rows: the Continue Watching and My Favorites rows count the whole section
             const wantCont = L.inProgress.length ? L.inProgress.length.toLocaleString() : null, wantFav = L.favs.length ? L.favs.length.toLocaleString() : null;
             if (rowCount('Continue Watching') !== wantCont) bad('Continue Watching row', rowCount('Continue Watching'), wantCont);

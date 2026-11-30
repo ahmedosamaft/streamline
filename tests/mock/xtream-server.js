@@ -3,7 +3,7 @@
 /* Deterministic synthetic Xtream Codes provider for the Streamline test suites. No real service, no real credentials:
  * the only account is  username "demo" / password "demo".
  *
- *   node tests/mock/xtream-server.js --port 0 --size small|default|huge [--seed N] [--host 127.0.0.1] [--gzip] [--hostile]
+ *   node tests/mock/xtream-server.js --port 0 --size small|default|huge [--seed N] [--host 127.0.0.1] [--gzip] [--hostile] [--images raster]
  *
  * Provider surface (what js/app.js calls):
  *   /player_api.php?username=&password=                       user_info / server_info (bad login -> {"user_info":{"auth":0}})
@@ -11,14 +11,16 @@
  *   ... &action=get_series_info&series_id=   &action=get_vod_info&vod_id=   (optional &category_id= filter on the lists)
  *   /movie|series|live/USER/PASS/ID.EXT                       the sample video with HTTP Range support (see below)
  *   /get.php?username=&password=&type=m3u_plus&output=ts|m3u8 M3U playlist of the same catalog
- *   /img/<vod|live|series|backdrop|episode>/ID.svg            generated posters (a few are 404, slow or multi-megabyte)
+ *   /img/<vod|live|series|backdrop|episode>/ID.svg            generated posters (a few are 404, slow or multi-megabyte); SVG
+ *                                                             with the title, or with --images raster a PNG body (342x513 posters)
+ *                                                             on the same URL, which costs the page what a real JPEG costs
  *
  * Control surface (JSON, CORS-enabled):
  *   POST /__mock/faults   {kind,target,...} | [rules] | {rules:[...],replace:true} | {reset:true}   inject failures
  *   GET  /__mock/faults   active rules with hit counters         POST /__mock/reset   clear faults and stats
  *   GET  /__mock/info     counts, anchor titles tests can search for, categories
  *   GET  /__mock/stats    request counters, concurrent streams, recent request log (?log=N)
- *   POST /__mock/config   {maxConnections, gzip, phpJson, mediaBytesPerSec, imageCache, liveMode, outputFormats}
+ *   POST /__mock/config   {maxConnections, gzip, phpJson, mediaBytesPerSec, imageCache, images, liveMode, outputFormats}
  * Fault kinds: latency, status, hang, reset, truncate, malformed, empty, wrongType, drip, body (see faults.js).
  *
  * Media: every movie/episode/channel URL, whatever its extension, returns tests/fixtures/sample.webm (VP8/Opus, ~20 s)
@@ -33,6 +35,7 @@ const zlib = require('zlib');
 const { createCatalog, SIZES } = require('./catalog');
 const { createFaultEngine } = require('./faults');
 const images = require('./images');
+const raster = require('./raster');
 
 const CREDENTIALS = Object.freeze({ username: 'demo', password: 'demo' });
 const FIXTURE = path.join(__dirname, '..', 'fixtures', 'sample.webm');
@@ -60,6 +63,7 @@ function createMockServer(options = {}) {
     phpJson: options.phpJson !== false, // \uXXXX and \/ escapes, like the PHP panels
     mediaBytesPerSec: Number(options.mediaBytesPerSec) || 0, // 0 = unthrottled; > 0 keeps connections open for realistic overlap
     imageCache: options.imageCache !== false,
+    images: options.images === 'raster' ? 'raster' : 'svg', // 'raster': PNG bodies on the same URLs (what perf runs use, see raster.js)
     cacheLists: Boolean(options.cacheLists), // generate each big list once (steadier timings for perf runs)
     liveMode: options.liveMode || 'fixture', // 'fixture' | 'fail'
     m3uContentType: options.m3uContentType || 'application/octet-stream', // what get.php sends; panels differ, some say audio/x-mpegurl
@@ -422,6 +426,7 @@ function createMockServer(options = {}) {
     if (!title) return textSpec(404, 'Not found');
     const cls = kind === 'vod' || kind === 'series' || kind === 'live' ? catalog.imageClass(kind, id) : 'ok';
     if (cls === 'missing') return textSpec(404, 'Not found');
+    if (config.images === 'raster') return { status: 200, type: 'image/png', noGzip: true, buffer: raster.png({ kind, id, huge: cls === 'huge' }), cls };
     const markup = images.svg({ kind, id, title });
     if (cls === 'huge') {
       return { status: 200, type: 'image/svg+xml', noGzip: true, async produce(write) { for (const chunk of images.hugeChunks(markup)) await write(chunk); } };
@@ -643,7 +648,7 @@ if (require.main === module) {
     console.error(`Unknown --size "${size}" (use ${Object.keys(SIZES).join(', ')})`);
     process.exit(2);
   }
-  const mock = createMockServer({ size, seed: args.seed ? Number(args.seed) : undefined, gzip: Boolean(args.gzip), hostile: Boolean(args.hostile), maxConnections: args['max-connections'] });
+  const mock = createMockServer({ size, seed: args.seed ? Number(args.seed) : undefined, gzip: Boolean(args.gzip), hostile: Boolean(args.hostile), images: args.images, maxConnections: args['max-connections'] });
   mock.listen(args.port === undefined ? 0 : Number(args.port), args.host || '127.0.0.1').then(({ url, port }) => {
     const c = mock.catalog.counts;
     console.log(`Streamline mock Xtream provider on ${url}  size=${size} (${c.vod} movies, ${c.series} series, ${c.live} channels)  login demo / demo`);

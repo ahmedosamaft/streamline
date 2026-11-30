@@ -7,33 +7,34 @@ Streamline is an IPTV player (Xtream Codes API and M3U). One vanilla web codebas
 - an Android app (Capacitor WebView + hand-written Java),
 - a LAN-browser build served by `server.js`.
 
-Version 1.2.0. Read [AGENTS.md](../AGENTS.md) first. Deep dive: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md). Recipes and pitfalls: [docs/VIBE-CODING.md](../docs/VIBE-CODING.md). Builds, TV deployment, tags: [docs/BUILD-RELEASE.md](../docs/BUILD-RELEASE.md). Path rules: `.github/instructions/`. Reusable prompts: `.github/prompts/`.
+Version 1.2.0. Read [AGENTS.md](../AGENTS.md) first. Deep dives in [docs/](../docs/): ARCHITECTURE, DESIGN-SYSTEM, TESTING, ANDROID, PERFORMANCE, VIBE-CODING (recipes, pitfalls), BUILD-RELEASE (builds, TV deployment, tags). Path rules: `.github/instructions/`. Reusable prompts: `.github/prompts/`.
 
 ## Map
 
-- `js/platform.js` profiles (Strategy), `js/events.js` bus (Observer), `js/native-bridge.js` (Adapter), `js/dialogs.js`, `js/navigation.js` (Chain of Responsibility).
-- `js/app.js` catalog, player, search, history, subtitles, keyboard, TV navigation. `js/mobile.js` and `js/mobile-player.js` are mobile-only.
-- `styles/app.css` shared + desktop + TV (`body.tv-mode`); `styles/mobile.css` mobile only (`body.mobile`).
-- `main.js` + `preload.js` Electron; `android/` Capacitor + Java; `build-*.js` and `scripts/` packaging.
+- `js/platform.js` profiles + `Platform.fx` (Strategy), `js/events.js` bus (Observer), `js/native-bridge.js` (Adapter), `js/dialogs.js`, `js/navigation.js` (Chain of Responsibility), `js/safety-net.js`, `js/lib-loader.js`, `js/theme.js`, `js/ui-kit.js`.
+- `js/core/*` the data layer (UMD, unit-tested): text, lru, storage, m3u, catalog, library, search, subtitles, memory, redact.
+- `js/app.js` state and DOM: catalog, player, subtitles UI, keyboard, TV navigation, boot. `js/mobile.js` and `js/mobile-player.js` are mobile-only.
+- `styles/tokens.css` (the only raw colours, sizes, timings), `app.css` (shared + `body.tv-mode`), `player.css`, `mobile.css` (`body.mobile` only).
+- `main.js` + `preload.js` Electron; `android/` Capacitor + Java; `build-*.js` and `scripts/` packaging; `tests/` unit, e2e, robust, perf, mock provider, android.
 
 ## Rules that always apply
 
-- **Platform isolation.** Mobile code only in `js/mobile*.js` (first line `if(!Platform.isMobile)return;`) and `styles/mobile.css` (every selector under `body.mobile`). TV styles under `body.tv-mode`.
-- **Shared code must not regress any platform.** `js/app.js`, `styles/app.css`, `index.html` changes are checked on mobile, TV and desktop.
-- **Platform differences are `Platform.profile` flags**, never `navigator.userAgent` checks in feature code. Overrides: `?mobile=1`, `?tv=1`, `?desktop=1`.
-- **The app starts in TV mode on every non-mobile profile** unless `localStorage.tvMode` is `false`.
-- **Classic scripts only.** No `import`/`export`, no `type="module"` (unsafe over `file://` in the LG and Android bundles). Modules shared with Node are UMD. A new script needs a `<script>` tag in `index.html`.
-- **Use the existing patterns.** New cross-module signal: a new `Events` name. New closable layer: a `BackNavigator` handler. New native call: `NativeBridge`.
-- **Keep `js/app.js` regions cohesive**; put code in the region it belongs to. Pure logic goes in `js/core/*` with a unit test.
-- **Native only via `NativeBridge`** (web fallback and Capacitor adapter) plus the plugin and Java. A Java change needs a rebuilt APK, not only `cap sync`.
-- **Player.** Every failure ends in `failStep` or `failPlayback` (`SUPERVISOR` timeouts). Movie files (`.mkv`, `.mp4`, `.avi`) never go through hls.js.
+- **Platform isolation.** Mobile code only in `js/mobile*.js` (first line `if(!Platform.isMobile)return;`) and `styles/mobile.css` (every selector under `body.mobile`). TV styles under `body.tv-mode`. Shared code (`app.js`, `app.css`, `index.html`, `platform.js`, `core/*`) must not regress any platform: check mobile, TV and desktop.
+- **Platform differences are `Platform.profile` flags**, never `navigator.userAgent` checks in feature code. Overrides: `?mobile=1`, `?tv=1`, `?desktop=1`, `?lite=1|0`, `?theme=<key>`. The app starts in TV mode on every non-mobile profile unless `localStorage.tvMode` is `false`.
+- **Classic scripts only.** No `import`/`export`, no `type="module"` (unsafe over `file://` in the LG and Android bundles). Modules shared with Node are UMD. A new script needs a `<script>` tag in `index.html` (core modules also in `ORDER` of `tests/unit/core-umd.test.js`).
+- **Use the existing patterns.** New cross-module signal: a new `Events` name (document it). New closable layer: a `BackNavigator` handler. New native call: `NativeBridge` + plugin + Java (a Java change needs a rebuilt APK, not only `cap sync`).
+- **Pure logic goes in `js/core/*` with a unit test**; DOM and state glue stays in its region of `js/app.js`. No behaviour change without a test.
+- **Storage is typed and registered.** `store.get(key, fallback, 'array')`; every persisted key in `Core.Storage.KEYS` with its guard (preferences also in `SETTING_KEYS` of `js/safety-net.js`); rebuildable caches obey `memory:low` (`Core.Memory`).
+- **Redact every log.** URLs, sessions and logins are logged only through `logApp(...)` or `Core.Redact.text/url/object`; a new place that learns a password calls `Core.Redact.register`.
+- **Design tokens, not literals.** Colours, sizes, radii, timings only in `styles/tokens.css`; markup helpers from `UI.*`; check a light and a dark theme; Arabic titles use `unicode-bidi:plaintext`.
+- **Player.** Every failure ends in `failStep` or `failPlayback` (`SUPERVISOR` timeouts); async work checks `playGen`; libraries load via `LibraryLoader`. Movie files (`.mkv`, `.mp4`, `.avi`) never go through hls.js.
 - **Hidden player buttons are an API**: `#playPauseBtn #seekBackBtn #seekFwdBtn #subBtn #favCur #restartBtn #openSeriesCurBtn #fs #closePlayerBtn`. The mobile overlay presses them; never delete or rename them.
 - **TV.** Everything reachable by D-pad with a visible `.tv-focus` ring that is never clipped; Back peels layers through `BackNavigator`; inline SVG icons, no emoji; nothing newer than Chromium 120.
-- **Performance.** The TV is the slowest target. No new `backdrop-filter`, big `blur()` or animated shadows without measuring; animate `transform` and `opacity` only; keep lists capped; no per-frame work.
+- **Performance.** The TV is the slowest target. No new `backdrop-filter`, big `blur()`, animated shadow or looping animation without a flat `body.fx-lite` variant and a measurement; animate `transform` and `opacity` only; keep lists capped; no per-frame work.
 
 ## Never
 
-- Never commit or print a password, a credentialed stream URL (`/movie/<user>/<pass>/...`, `password=`) or `localStorage.xtMeta`. Never add real hosts, users or passwords to code, fixtures, tests or docs. Tests use the mock provider on loopback.
+- Never commit or print a password, a credentialed stream URL (`/movie/<user>/<pass>/...`, `password=`) or `localStorage.xtMeta`. Never add real hosts, users or passwords to code, fixtures, tests or docs. Tests use the mock provider on loopback (`demo`/`demo`).
 - Never run parallel playback against a real IPTV account: one simultaneous stream is the norm and a second client breaks the first.
 - Never push or move git tags unless the maintainer asks. Never write outside the repo or your worktree.
 
@@ -43,29 +44,28 @@ Version 1.2.0. Read [AGENTS.md](../AGENTS.md) first. Deep dive: [docs/ARCHITECTU
 npm.cmd install
 npm.cmd start                 # Electron
 npm.cmd run tv-server         # http://localhost:8787/?mobile=1 | ?tv=1 | ?desktop=1
-npm.cmd test                  # unit tests: node --test tests/unit/
-npm.cmd run test:e2e          # Playwright, mock provider
-npm.cmd run test:robust       # faults and low resources
-npm.cmd run test:perf         # budgets
+npm.cmd test                  # unit tests (node:test, no browser)
+npm.cmd run test:e2e          # Playwright on system Chrome, mock provider (node tests\e2e\run.js --profile tv --grep text)
+npm.cmd run test:robust       # failure injection and low resources
+npm.cmd run test:perf         # node tests\perf\run.js --label <name>; compare with tests\perf\compare.js
 npm.cmd run build:lg          # dist\com.streamline.iptv_<version>_all.ipk
 npm.cmd run android:sync      # stage www\ and cap sync
+node tests\android\run.js list   # on-device scenarios (emulator or phone over adb)
 ```
 
 ## Verify before you say "done"
 
-1. `npm.cmd test` (and the other suites when present). Bug fix: write the failing test first.
-2. Real Chrome, all three profiles: mobile 412x915 (and 844x390), TV 1920x1080 (`?tv=1`), desktop 1366x768 (`?desktop=1` plus `localStorage.tvMode='false'`). No console errors; look at the screenshots.
+1. `npm.cmd test`, then `test:e2e` for UI changes and `test:robust` for failure paths. Bug fix: write the failing test first.
+2. Real Chrome, all three profiles: mobile 412x915 (and 844x390), TV 1920x1080 (`?tv=1`), desktop 1366x768 (`?desktop=1` plus `localStorage.tvMode='false'`). No console errors; look at the screenshots (the harness `app.screenshot(name)` saves them under `tests\reports\shots`).
 3. TV change: D-pad, Back chain, colour keys. Android change: emulator `Medium_Phone_API_37.0` (device px = CSS px x 2.625; read rects through CDP; real taps via `adb shell input`).
-4. Update docs when you change an event, back handler, script, command, persisted key or platform flag.
-5. Commit as `Area: summary` with the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+4. Update docs when you change an event, back handler, script, command, persisted key, theme or platform flag.
+5. Commit as `area: summary` (lower case) with the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 
 ## Known sharp edges
 
-- A fresh Android app rejects a scripted `video.play()` until the first real touch.
-- Capacitor's WebView rejects the HTML5 Fullscreen API: fullscreen is CSS (`body.stage-fs`).
-- The Android WebView pauses a hidden `<video>`, and pauses itself if you request audio focus natively.
-- The status-bar icon tone follows the colour behind it; `StatusBar` and `SystemBars` must be set together.
-- Playwright `page.mouse` moves take zero time and read as an infinite fling: add real delays.
+- A fresh Android app rejects a scripted `video.play()` until the first real touch; the WebView has no HTML5 Fullscreen API (fullscreen is CSS, `body.stage-fs`); it pauses a hidden `<video>` and pauses itself if you request audio focus natively; `StatusBar` and `SystemBars` must be set together.
+- Playwright `page.mouse` moves take zero time and read as an infinite fling: add real delays (the harness helpers do).
 - Embedded browsers (VS Code Simple Browser, Firefox, Safari) cannot play Matroska; use real Chrome.
+- The proxy in `server.js` refuses loopback targets and cross-site callers unless `PROXY_ALLOW_LOOPBACK=1` / `PROXY_ALLOW_CROSS_SITE=1` (the TV Companion Proxy flow needs the second).
 
 More: [docs/VIBE-CODING.md](../docs/VIBE-CODING.md#pitfalls-that-burned-us).
