@@ -23,6 +23,8 @@
  *   - Typo tolerance (new): a query with no match at all is retried with each word that occurs in no catalog replaced by the
  *     most common word one edit away (see "typo tolerance" below); search() reports the searched text as `corrected`.
  *     Queries that match anything are never touched; createEngine({ typos: false }) or { typos: false } per call turns it off.
+ * Memory: everything held here can be rebuilt. dropIndexes() / dropVocabulary() / clearMemo() give it back (js/core/memory.js
+ * does that when the OS is short of memory); the next query builds what it needs again.
  * Same as before: duplicates (same id/url) are returned once, first matched wins; an empty query returns the pool.
  * UMD: window.StreamlineCore.Search / require(). */
 (function (root, factory) {
@@ -56,10 +58,15 @@
     const SLICE = o.slice || 4096; // items folded per warm-up task
     let errorSink = typeof o.onError === 'function' ? o.onError : null;
     const failed = err => { if (errorSink) { try { errorSink(err); } catch { /* a failing logger must not hide the fallback */ } } };
-    const indexes = new WeakMap();
+    let indexes = new WeakMap();
     const memo = new LRU({ max: o.memo || 8, maxCost: 150000, cost: r => r.items.length + 1 });
     let nextId = 1;
     let sc = { n: 0, maskN: null, maskX: null, tier: null, bk: null, ids: null, counts: new Int32Array(BUCKETS) };
+    // For memory pressure: what is held right now (weak registry of the indexes built since the last drop, for counting
+    // and sizing only), the indexes that carry a typo word list, and a counter that stops warm-ups started before a drop.
+    const liveIndexes = typeof WeakRef === 'function' ? new Set() : null;
+    const vocabHolders = new Set();
+    let epoch = 0, builds = 0, drops = 0;
 
     // ---- query -------------------------------------------------------------------------------------------------
     /** { raw, qNorm, tokens, seriesTokens, phrase, seriesPhrase }: tokens are folded; seriesTokens drop episode markers. */
@@ -150,7 +157,7 @@
       }
       return { n, step, finish };
     }
-    const builders = new WeakMap(); // catalog array -> builder still working on it (warm-up in progress)
+    let builders = new WeakMap(); // catalog array -> builder still working on it (warm-up in progress)
     /** The (cached) index of a catalog array; rebuilt when the array changed length. */
     function index(pool) {
       if (!Array.isArray(pool)) return null;
@@ -161,6 +168,11 @@
         builders.delete(pool);
         ix = b.finish();
         indexes.set(pool, ix);
+        builds++;
+        if (liveIndexes) {
+          if (liveIndexes.size > 64) for (const ref of liveIndexes) if (!ref.deref()) liveIndexes.delete(ref);
+          liveIndexes.add(new WeakRef(ix));
+        }
       }
       return ix;
     }
@@ -187,8 +199,10 @@
     function warm(getPools, schedule) {
       if (typeof getPools === 'function') poolsOf = getPools;
       const run = schedule || (cb => (typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 2000 }) : setTimeout(cb, 40)));
+      const startedAt = epoch;
       let k = 0;
       const step = () => {
+        if (epoch !== startedAt) return; // dropIndexes() ran: whoever wants an index again asks for it with a query
         let pools;
         try { pools = getPools(); } catch { return; }
         if (!pools || k >= pools.length) return;
@@ -278,8 +292,19 @@
     /** The vocabulary (a few MB for a big catalog) is dropped a minute after its last use; typing a fix needs it only now. */
     function keepVocab(ix) {
       if (ix.vocabTimer) clearTimeout(ix.vocabTimer);
-      ix.vocabTimer = setTimeout(() => { ix.vocab = null; ix.vocabTimer = 0; }, VOCAB_TTL_MS);
+      vocabHolders.add(ix);
+      ix.vocabTimer = setTimeout(() => { ix.vocab = null; ix.vocabTimer = 0; vocabHolders.delete(ix); }, VOCAB_TTL_MS);
       if (ix.vocabTimer && typeof ix.vocabTimer.unref === 'function') ix.vocabTimer.unref();
+    }
+    /** Frees every typo word list now (they are rebuilt on the next fix). Returns { lists, words } as it was. */
+    function dropVocabulary() {
+      let lists = 0, words = 0;
+      for (const ix of vocabHolders) {
+        if (ix.vocab) { lists++; words += ix.vocab.words.size; ix.vocab = null; }
+        if (ix.vocabTimer) { clearTimeout(ix.vocabTimer); ix.vocabTimer = 0; }
+      }
+      vocabHolders.clear();
+      return { lists, words };
     }
     /** The words of the names (TYPO_MIN-1 .. TYPO_MAX letters) with the number of names holding them, and the commonest letters. Built on first use. */
     function vocabOf(ix) {
@@ -494,17 +519,48 @@
       return r.items;
     }
 
-    /** Forgets remembered result lists (call when the catalog is replaced so the old items can be collected). */
-    function clearMemo() { memo.clear(); }
+    /** Forgets remembered result lists; returns how many there were. (A replaced catalog also wants dropVocabulary().) */
+    function clearMemo() { const n = memo.size; memo.clear(); return n; }
     /** fn(error) is called whenever indexing or an indexed search failed and the slower fallback answered. */
     function onError(fn) { errorSink = typeof fn === 'function' ? fn : null; }
 
-    return { parseQuery, index, refresh, warm, search, rank, clearMemo, onError, fold };
+    const bytesOfIndex = ix => 2 * (ix.hayN.length + ix.hayX.length) + ix.offN.byteLength + ix.offX.byteLength + ix.nameLen.byteLength
+      + (ix.dupGroup ? ix.dupGroup.byteLength : 0) + (ix.facets ? ix.facets.kindId.byteLength + ix.facets.groupId.byteLength : 0);
+    /**
+     * Gives the index memory back: every index, the typo word lists, the remembered results and the scratch buffers go. Nothing
+     * breaks: the next query on a catalog builds its index again (about 100 ms for 60k titles). Idle warm-ups that were
+     * still running stop. Returns { indexes, bytes } - how many indexes were alive (null where WeakRef is missing, so it is
+     * not known) and roughly how big they were (an upper estimate).
+     */
+    function dropIndexes() {
+      let count = 0, bytes = sc.n * 16;
+      if (liveIndexes) {
+        for (const ref of liveIndexes) { const ix = ref.deref(); if (ix) { count++; bytes += bytesOfIndex(ix); } }
+        liveIndexes.clear();
+      }
+      dropVocabulary();
+      memo.clear();
+      indexes = new WeakMap();
+      builders = new WeakMap();
+      sc = { n: 0, maskN: null, maskX: null, tier: null, bk: null, ids: null, counts: sc.counts };
+      epoch++;
+      drops++;
+      return { indexes: liveIndexes ? count : null, bytes };
+    }
+    /** What the engine holds now: live indexes (null where WeakRef is missing), builds and drops so far, remembered results, word lists. */
+    function stats() {
+      let alive = 0;
+      if (liveIndexes) for (const ref of liveIndexes) if (ref.deref()) alive++;
+      return { indexes: liveIndexes ? alive : null, builds, drops, memo: memo.size, vocabularies: vocabHolders.size };
+    }
+
+    return { parseQuery, index, refresh, warm, search, rank, clearMemo, dropVocabulary, dropIndexes, stats, onError, fold };
   }
 
   const engine = createEngine();
   return {
     TIER, createEngine, parseQuery: engine.parseQuery, index: engine.index, refresh: engine.refresh, warm: engine.warm,
-    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo, onError: engine.onError
+    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo, dropVocabulary: engine.dropVocabulary,
+    dropIndexes: engine.dropIndexes, stats: engine.stats, onError: engine.onError
   };
 });

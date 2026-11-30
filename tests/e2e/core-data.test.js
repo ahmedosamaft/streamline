@@ -20,6 +20,138 @@ describe('core data layer', () => {
     if (stack) await stack.stop();
   });
 
+  /**
+   * Runs inside the page. Seeds favourites (by id and, like old saves, by url), resume positions and last-watched series, then
+   * renders every section x category x query and compares what render() produced with the old scan-based logic re-implemented
+   * here verbatim (the code render() had before it used Core.Library.sectionView). Returns the mismatches.
+   */
+  function renderDifferential({ queries }) {
+    const mismatches = [];
+    const sections = ['vod', 'series', 'live'];
+    for (const s of sections) {
+      const pool = catalog[s];
+      for (let i = 0; i < Math.min(40, pool.length); i += 1) fav.add(i % 3 === 0 && pool[i * 7 % pool.length].url ? pool[i * 7 % pool.length].url : pool[i * 7 % pool.length].id);
+    }
+    catalog.vod.forEach((m, i) => { if (i % 9 === 0) watchProg[m.id] = { pos: i % 18 === 0 ? 3 : 200 + i, dur: 6000, pct: 4, completed: i % 27 === 0 }; });
+    catalog.vod.forEach((m, i) => { if (i % 41 === 5 && m.url) watchProg[m.url] = { pos: 90, dur: 6000, pct: 2, completed: false }; });
+    catalog.series.forEach((x, i) => { if (i % 4 === 1) seriesLast[x.id] = { epId: `e${i}`, name: 'S01E01', pos: 30, pct: 2 }; });
+
+    const legacy = (s, effGrp, matched) => {
+      const poolAll = catalog[s] || [];
+      const isContinue = (it) => {
+        if (s === 'vod') { const p = getProg(it); return Boolean(p && !p.completed && p.pos >= 5); }
+        return s === 'series' && Boolean(seriesLast[it.id]);
+      };
+      const continueCount = s === 'vod' ? poolAll.filter((m) => { const p = getProg(m); return p && !p.completed && p.pos >= 5; }).length
+        : (s === 'series' ? poolAll.filter((x) => Boolean(seriesLast[x.id])).length : 0);
+      const filtered = matched.filter((it) => {
+        if (effGrp === 'All') return true;
+        if (effGrp === 'Favorites') return isFav(it);
+        if (effGrp === 'Continue') return isContinue(it);
+        return it.group === effGrp;
+      });
+      return { continueCount, favCount: poolAll.filter(isFav).length, filtered, inProgress: poolAll.filter(isContinue), favs: poolAll.filter(isFav) };
+    };
+    const text = (el) => (el ? el.textContent.trim() : null);
+    const rowCount = (title) => {
+      const row = [...document.querySelectorAll('#list .row-sec')].find((r) => text(r.querySelector('.row-title')) === title);
+      return row ? text(row.querySelector('.row-count')) : null;
+    };
+    let cases = 0, capped = 0;
+    for (const s of sections) {
+      const groups = ['All', 'Favorites', 'Continue', ...(catalogGroupIndex[s].pinned || []).map((x) => x[0]), ...(catalogGroupIndex[s].sorted || []).slice(0, 4).map((x) => x[0])];
+      for (const q of queries) {
+        for (const g of groups) {
+          sec = s; groupBySec[s] = g; $('#q').value = q; render();
+          cases++;
+          const eff = groupBySec[s], qp = parseQuery(q), hasQ = qp.tokens.length > 0;
+          const matched = hasQ ? filterAndRankItems(catalog[s], qp, s === 'series') : catalog[s];
+          const L = legacy(s, eff, matched);
+          const tag = `${s}/${eff}/${JSON.stringify(q)}`;
+          const bad = (what, got, want) => mismatches.push({ tag, what, got, want });
+          const chips = Object.fromEntries([...document.querySelectorAll('#groups .g')].map((b) => [b.dataset.g, text(b.querySelector('span'))]));
+          if (!hasQ) {
+            if (chips.All !== String(catalog[s].length)) bad('All chip', chips.All, String(catalog[s].length));
+            if (chips.Favorites !== String(L.favCount)) bad('Favorites chip', chips.Favorites, String(L.favCount));
+            if (L.continueCount > 0 ? chips.Continue !== String(L.continueCount) : 'Continue' in chips) bad('Continue chip', chips.Continue, L.continueCount);
+          }
+          if (eff !== 'All' || hasQ) { // grid: the first 500 of the filtered list, in the same order
+            if (L.filtered.length > 500) capped++;
+            const grid = [...document.querySelectorAll('#list .card-grid .ch')].map((e) => e.dataset.itemId);
+            const want = L.filtered.slice(0, 500).map((x) => x.id);
+            if (grid.length !== want.length || grid.some((id, i) => id !== want[i])) bad('grid', { n: grid.length, first: grid.slice(0, 3) }, { n: want.length, first: want.slice(0, 3) });
+            const total = text(document.querySelector('#list .card-grid')?.previousElementSibling?.querySelector('.row-count'));
+            if (L.filtered.length && total !== L.filtered.length.toLocaleString()) bad('grid count', total, L.filtered.length.toLocaleString());
+            if (L.filtered.length > 500 && !/Showing first 500 of/.test(text(document.querySelector('#list .morenote')) || '')) bad('500 note', text(document.querySelector('#list .morenote')), `of ${L.filtered.length}`);
+          } else { // rows: the Continue Watching and My Favorites rows count the whole section
+            const wantCont = L.inProgress.length ? L.inProgress.length.toLocaleString() : null, wantFav = L.favs.length ? L.favs.length.toLocaleString() : null;
+            if (rowCount('Continue Watching') !== wantCont) bad('Continue Watching row', rowCount('Continue Watching'), wantCont);
+            if (rowCount('My Favorites') !== wantFav) bad('My Favorites row', rowCount('My Favorites'), wantFav);
+          }
+        }
+      }
+    }
+    return { cases, capped, mismatches: mismatches.slice(0, 10), mismatchCount: mismatches.length };
+  }
+
+  for (const profile of h.profiles()) {
+    describe(`[${profile}] render() equals the scan-based logic it replaced`, () => {
+      test(`[${profile}] chips, lists, counts and the 500 cap match for every section, category and query`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          const result = await app.evaluate(renderDifferential, { queries: ['', 'a', 'harbor', 'zzzzqqqq'] });
+          assert.ok(result.cases >= 3 * 4 * 5, `${result.cases} cases`);
+          assert.deepEqual(result.mismatches, [], `${result.mismatchCount} of ${result.cases} cases differ`);
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
+  for (const profile of h.profiles(['desktop'])) {
+    test(`[${profile}] render() equals the scan-based logic on a 3,000-title catalog, including lists beyond the 500 cap`, async () => {
+      const big = await h.startStack({ size: 'default' });
+      try {
+        const app = await h.openApp({ profile, stack: big, browser });
+        try {
+          const result = await app.evaluate(renderDifferential, { queries: ['', 'a', 'the', 'harbor'] });
+          assert.ok(result.cases >= 3 * 4 * 5, `${result.cases} cases`);
+          assert.ok(result.capped >= 3, `${result.capped} cases listed more than 500 titles`);
+          assert.deepEqual(result.mismatches, [], `${result.mismatchCount} of ${result.cases} cases differ`);
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      } finally {
+        await big.stop();
+      }
+    });
+  }
+
+  for (const profile of h.profiles()) {
+    test(`[${profile}] the "matches in other tabs" jump opens that tab on All categories, so its matches are listed`, async () => {
+      const app = await h.openApp({ profile, stack, browser });
+      try {
+        // Precondition: the series tab starts on a category (the Egyptian-series default), which has no "Nile" in it.
+        assert.notEqual(await app.evaluate(() => groupBySec.series), 'All');
+        await app.search('Nile');
+        assert.equal(await app.cardCount(), 0, 'no movie has Nile in it: the empty state offers the other tabs');
+        await app.tap('#list [data-jump="series"]');
+        await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'series');
+        assert.ok((await app.cardTitles()).includes('Nile Detectives'), 'the series match is listed, not an empty list under the old category');
+        assert.equal(await app.evaluate(() => groupBySec.series), 'All');
+        assert.equal(await app.evaluate(() => document.querySelector('#groups .g.on')?.dataset.g), 'All', 'and the All chip says so');
+        await app.section('vod');
+        assert.ok(await app.evaluate(() => document.querySelector('#groups .g.on')?.dataset.g), 'the other tabs keep their own chip');
+        app.assertNoErrors();
+      } finally {
+        await app.close();
+      }
+    });
+  }
+
   for (const profile of h.profiles()) {
     describe(`[${profile}]`, () => {
       let app;
@@ -172,6 +304,159 @@ describe('core data layer', () => {
     });
   }
 
+  for (const profile of h.profiles()) {
+    describe(`[${profile}] memory pressure`, () => {
+      const memLines = (app) => app.evaluate(() => uiLogs.filter((l) => /^Low memory/.test(l.message)).map((l) => `${l.level} ${l.message}${l.details ? ` | ${l.details}` : ''}`));
+      const MB = 1048576;
+
+      test(`[${profile}] memory:low gives caches back in stages; the list, favourites, history and progress stay; search and series still work`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          const visible = () => app.evaluate(() => ({
+            ids: [...document.querySelectorAll('#list [data-item-id]')].map((e) => e.dataset.itemId),
+            chips: [...document.querySelectorAll('#groups .g')].map((b) => b.textContent),
+            fav: [...fav], hist: historyList.map((x) => x.id), prog: JSON.stringify(watchProg), last: JSON.stringify(seriesLast),
+            counts: [catalog.live.length, catalog.vod.length, catalog.series.length]
+          }));
+          const stats = () => app.evaluate(() => ({ ...Core.Search.stats(), lru: seriesEpisodeCache.size, mem: idbCache.mem.size }));
+
+          // What the user owns and sees: a few favourites and progress entries, the movies list as it is shown.
+          await app.evaluate(() => {
+            catalog.vod.slice(0, 6).forEach((m) => toggleFav(m));
+            watchProg[catalog.vod[7].id] = { pos: 300, dur: 3600, pct: 8, completed: false };
+            seriesLast[catalog.series[3].id] = { epId: 'e1', name: 'S01E01', pos: 30, pct: 3 };
+            sec = 'vod'; render();
+          });
+          const listBefore = await visible();
+          const group0 = await app.evaluate(() => groupBySec.vod);
+          assert.ok(listBefore.ids.length > 0 && listBefore.fav.length === 6);
+
+          // State worth dropping: indexes + remembered results + word lists, episode lists, IndexedDB lookups in memory, and a big
+          // catalog (what pressure is about: the small mock's indexes are too small to see in the heap).
+          await app.search('Midnight Harbor');
+          await app.search('midnigt harbr');
+          await app.clearSearch();
+          await app.evaluate(async () => {
+            for (let i = 0; i < 20; i++) await openSeries(catalog.series[i]);
+            activeSeries = null; sec = 'vod'; render();
+            const w = ['Midnight', 'Harbor', 'Golden', 'Empire', 'Silent', 'River', 'Crimson', 'Storm', 'Dark', 'Knight'];
+            window.__big = Array.from({ length: 200000 }, (_, i) => ({ id: `big:${i}`, kind: 'vod', group: `G${i % 40}`, name: `${w[i % 10]} ${w[(i * 7) % 10]} ${i}` }));
+            Core.Search.search(window.__big, 'storm river');
+            Core.Search.search(window.__big, 'crimsn emire');
+          });
+          await app.evaluate(async () => { sec = 'series'; await openSeries(catalog.series[20]); }); // the series on screen: pinned
+          const episodeIds = () => app.evaluate(() => [...document.querySelectorAll('#list .ch.ep')].map((e) => e.dataset.itemId));
+          const onScreen = await episodeIds();
+          assert.ok(onScreen.length > 0, 'a series page with episodes is open');
+          const s0 = await stats();
+          assert.ok(s0.indexes >= 4 && s0.vocabularies >= 1 && s0.memo >= 3 && s0.lru >= 20 && s0.mem >= 1, `state to drop: ${JSON.stringify(s0)}`);
+          const heap0 = (await app.metrics({ gc: true })).heapUsed;
+
+          // ---- moderate ----
+          await app.evaluate(() => Events.emit('memory:low', { level: 'moderate', background: false, trim: 5 }));
+          const s1 = await stats();
+          assert.deepEqual([s1.vocabularies, s1.memo], [0, 0], 'word lists and remembered results are gone');
+          assert.ok(s1.indexes >= 4 && s1.drops === 0, `the index stays at this level: ${JSON.stringify(s1)}`);
+          assert.ok(s1.lru <= Math.ceil(s0.lru / 2) + 1, `half of the episode lists went: ${s0.lru} -> ${s1.lru}`);
+          assert.equal(s1.mem, s0.mem, 'in-memory copies stay at this level');
+          assert.deepEqual(await episodeIds(), onScreen, 'the series page on screen is untouched');
+
+          // ---- low ----
+          await app.evaluate(() => Events.emit('memory:low', { level: 'low', background: true, trim: 80 }));
+          const s2 = await stats();
+          assert.deepEqual([s2.indexes, s2.drops, s2.mem], [0, 1, 0], 'the search index and the in-memory copies are gone');
+          const heap1 = (await app.metrics({ gc: true })).heapUsed;
+          const freed = heap0 - heap1;
+          console.log(`      [${profile}] heap ${(heap0 / MB).toFixed(1)} -> ${(heap1 / MB).toFixed(1)} MB after low (${(freed / MB).toFixed(1)} MB freed)`);
+          assert.ok(freed > 4 * MB, `the heap went down by ${(freed / MB).toFixed(1)} MB (a 200k-title index is ~11 MB)`);
+
+          // The first search afterwards rebuilds what it needs and answers as before.
+          await app.evaluate(() => { activeSeries = null; sec = 'vod'; render(); });
+          const { ms } = await app.time('first search after a drop', () => app.search('Midnight Harbor'));
+          assert.ok((await app.cardTitles()).filter((t) => t.includes('Midnight Harbor')).length >= 2, 'search works');
+          assert.ok(ms < 3000, `first search after the drop took ${Math.round(ms)} ms`);
+          await app.clearSearch();
+          assert.ok((await stats()).builds > s0.builds, 'the index was built again, lazily');
+
+          // ---- critical ----
+          await app.evaluate(async () => { sec = 'series'; await openSeries(catalog.series[20]); }); // the series on screen again: pinned
+          assert.deepEqual(await episodeIds(), onScreen, 'the same episodes are listed');
+          await app.evaluate(() => Events.emit('memory:low', { level: 'critical', background: true, trim: 15 }));
+          const s3 = await stats();
+          assert.ok(s3.lru <= 1, `only the series on screen is kept: ${s3.lru}`);
+          assert.deepEqual(await episodeIds(), onScreen, 'its episodes are still listed');
+          assert.equal(await app.evaluate(() => Array.isArray(activeSeries.episodes) && activeSeries.episodes.length > 0), true);
+          await app.evaluate(() => render());
+          assert.deepEqual(await episodeIds(), onScreen, 'and render() still draws them');
+          await app.evaluate((g) => { groupBySec.vod = g; activeSeries = null; sec = 'vod'; render(); }, group0); // searching had reset the category chip: a UI choice, not data
+          const listAfter = await visible();
+          for (const key of Object.keys(listBefore)) {
+            const a = listBefore[key], b = listAfter[key];
+            if (Array.isArray(a)) assert.deepEqual({ same: JSON.stringify(a) === JSON.stringify(b), missing: a.filter((x) => !b.includes(x)).slice(0, 5), extra: b.filter((x) => !a.includes(x)).slice(0, 5), before: a.length, after: b.length }, { same: true, missing: [], extra: [], before: a.length, after: a.length }, `${key} after the drops`);
+            else assert.deepEqual(b, a, `${key} after the drops`);
+          }
+
+          // A dropped series loads again.
+          const reloaded = await app.evaluate(async () => { const s = catalog.series[0]; await openSeries(s); const n = Array.isArray(s.episodes) ? s.episodes.length : -1; activeSeries = null; render(); return n; });
+          assert.equal(reloaded, 24, 'its episodes came back from IndexedDB / the provider');
+
+          // One line per drop, in the app log.
+          const lines = await memLines(app);
+          const names = lines.map((l) => l.replace(/^INFO Low memory \(([^)]*)\): dropped ([^|]*?)( \|.*)?$/, '$1 / $2'));
+          assert.deepEqual(names.filter((n) => /^moderate /.test(n)), [
+            'moderate / the typo word lists', 'moderate / the remembered search results', 'moderate / half of the cached series episode lists'
+          ]);
+          assert.ok(names.includes('low, app in background / the search index'), names.join('\n'));
+          assert.ok(names.includes('low, app in background / the in-memory copies of cached lookups'), names.join('\n'));
+          assert.ok(names.includes('critical, app in background / the rest of the cached series episode lists'), names.join('\n'));
+          assert.ok(lines.every((l) => l.startsWith('INFO ')));
+          assert.equal(new Set(lines).size, lines.length, 'no line twice');
+          app.assertNoErrors();
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] memory:low events the data layer does not know are ignored, and a catalog change under pressure does not warm indexes`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.search('Midnight Harbor');
+          await app.clearSearch();
+          const counters = () => app.evaluate(() => { const s = Core.Search.stats(); return [s.builds, s.drops, s.memo, s.vocabularies]; });
+          const before = await counters();
+          await app.evaluate(() => {
+            Events.emit('memory:low', { level: null, background: true, trim: 20 });
+            Events.emit('memory:low', undefined);
+            Events.emit('memory:low', { level: 'urgent' });
+          });
+          assert.deepEqual(await counters(), before, 'nothing happened');
+          assert.deepEqual(await memLines(app), []);
+
+          // Normal: a new catalog warms its indexes in the background.
+          const tiny = () => ({ live: [{ id: 'l1', kind: 'live', name: 'Chan', url: 'http://x/l1.m3u8', group: 'G' }], vod: [{ id: 'm1', kind: 'vod', isVod: true, name: 'Tmp Movie', url: 'http://x/m1.mp4', group: 'G' }], series: [] });
+          const builds0 = before[0];
+          await app.evaluate((cat) => setCatalog(cat, null, true), tiny());
+          await app.waitFor((b0) => Core.Search.stats().builds >= b0 + 3, builds0, { timeout: 10000 }).catch(() => {});
+          const warmed = (await counters())[0];
+          assert.ok(warmed >= builds0 + 3, `the idle warm-up built the three indexes (${builds0} -> ${warmed})`);
+
+          // Under pressure: it does not.
+          await app.evaluate(() => Events.emit('memory:low', { level: 'low', background: false, trim: 10 }));
+          assert.equal(await app.evaluate(() => memoryGovernor.underPressure()), true);
+          const builds1 = (await app.evaluate(() => Core.Search.stats())).builds;
+          await app.evaluate((cat) => setCatalog(cat, null, true), tiny());
+          await app.sleep(600);
+          assert.equal((await app.evaluate(() => Core.Search.stats())).builds, builds1, 'no warm-up while the OS wants memory back');
+          await app.search('Tmp Movie');
+          assert.ok((await app.cardTitles()).some((t) => t.includes('Tmp Movie')), 'the first search still builds what it needs');
+          app.assertNoErrors({ allow: [/Failed to load/i] });
+        } finally {
+          await app.close();
+        }
+      });
+    });
+  }
+
   for (const profile of h.profiles(['desktop'])) {
     describe(`[${profile}] storage trouble`, () => {
       test(`[${profile}] corrupt saved state does not stop the app from starting`, async () => {
@@ -294,6 +579,62 @@ describe('core data layer', () => {
           assert.equal(skipped.details, '3 movies, 1 series');
           assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'every good movie is listed');
           assert.ok(!lines.some((l) => l.level === 'ERROR'), 'a partial loss is not a start-up failure');
+        } finally {
+          await app.close();
+        }
+      });
+
+      // Start-up decides whether to download again from what the cache held, not from the raw payload (which is released once hydrated).
+      // The mock keeps only its last 500 requests, so every test starts from a cleared log.
+      const providerCalls = () => stack.stats().log.filter((e) => e.p.includes('player_api.php')).length;
+      const waitForCalls = async (app, ms = 15000) => {
+        const until = Date.now() + ms;
+        while (providerCalls() === 0 && Date.now() < until) await app.sleep(100);
+        return providerCalls();
+      };
+
+      test(`[${profile}] start-up from a fresh cached catalog does not download it again`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await stack.resetStats();
+          await app.reload();
+          await app.sleep(2000); // long enough for a wrongly forced refresh to start
+          assert.equal(providerCalls(), 0, 'no request to the provider');
+          assert.ok((await app.snapshot()).cards > 0);
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] start-up from a stale cached catalog shows it at once and refreshes it in the background`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.evaluate(async () => {
+            const c = await idbCache.get('catalogV3');
+            c.savedAt = Date.now() - 5 * 3600 * 1000;
+            await idbCache.set('catalogV3', c);
+          });
+          await stack.resetStats();
+          await app.reload();
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod), 'the cached catalog is listed');
+          assert.ok(await waitForCalls(app) > 0, 'a background refresh asked the provider');
+        } finally {
+          await app.close();
+        }
+      });
+
+      test(`[${profile}] start-up with only the fast-start snapshot downloads the full catalog`, async () => {
+        const app = await h.openApp({ profile, stack, browser });
+        try {
+          await app.waitPersisted();
+          await app.evaluate(async () => { await idbCache.set('catalogV3', null); });
+          await stack.resetStats();
+          await app.page.goto(`${app.appUrl}/${app.profileDef.query}`, { waitUntil: 'domcontentloaded' });
+          assert.ok(await waitForCalls(app) > 0, 'the full catalog is requested');
+          await app.waitReady();
+          assert.equal((await app.snapshot()).counts.vod, String(stack.counts.vod));
         } finally {
           await app.close();
         }
