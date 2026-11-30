@@ -152,6 +152,16 @@ module.exports = {
         log(`${size}: ${decodedMb} MB decoded per picture, ${stats.requests - requestsBefore} pictures fetched (${Math.round((stats.bytes - bytesBefore) / 1048576)} MB), memory grew by ${growth} MB at the peak`);
         check(`${size}: memory growth at the peak stays under ${maxGrowth} MB`, growth <= maxGrowth, `+${growth} MB (app + renderer PSS)`);
         check(`${size}: the renderer was not killed while scrolling`, dev.rendererCrashes() === crashesBefore && (await page.eval('1').catch(() => 0)) === 1);
+        // Big pictures must not get in the way of playback.
+        const played = await app.playFirst(page).then(() => true, () => false);
+        check(`${size}: a title still plays after the grid was scrolled`, played);
+        if (played) {
+          dev.back();
+          await dev.sleep(900);
+          dev.back();
+          await dev.sleep(900);
+        }
+        await page.send('Page.reload').catch(() => {}); // drops the picture swap again
         page.close();
       }
     } finally {

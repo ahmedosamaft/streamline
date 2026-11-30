@@ -8,6 +8,7 @@
  *   G rotation spam                        H font / theme / density / size changes
  *   I renderer crash with the mini player docked     J picture-in-picture over Home (the picture keeps playing)
  *   K split-screen: half-height window, the divider dragged while a title plays (no reload, no recreate)
+ *   L picture-in-picture switched off for the app (appops): requests and Home are harmless, the sound carries on
  * The WebView renderer is crashed through the DevTools command Page.crash (a shell cannot signal an isolated process).
  * Needs the default mock catalog: node tests/mock/xtream-server.js --port 9333 --size default */
 const app = require('../app');
@@ -264,6 +265,30 @@ module.exports = {
         dev.forceStop();
         dev.home();
         dev.start();
+      }
+    });
+
+    await section('L', 'picture-in-picture switched off for the app in the system settings', async () => {
+      const pinned = () => /Task\{[^}]*com\.streamline\.iptv[^}]*mode=pinned/.test(dev.shell('dumpsys activity activities', { check: false }));
+      dev.shell(`cmd appops set ${dev.PACKAGE} PICTURE_IN_PICTURE deny`, { check: false });
+      try {
+        const page = await app.open();
+        await app.playFirst(page);
+        const before = await page.eval("document.getElementById('v').currentTime");
+        const requested = await page.eval('Capacitor.Plugins.Playback.enterPip().then(() => "resolved", (error) => "rejected: " + error)');
+        await dev.sleep(1500);
+        check('an explicit picture-in-picture request is refused without harm', !pinned() && dev.pid() > 0 && (await page.eval('1 + 1')) === 2, String(requested));
+        dev.home();
+        await dev.sleep(3500);
+        check('Home does not float the app', !pinned());
+        const after = await page.eval("document.getElementById('v').currentTime");
+        check('the sound carries on through the media service', after > before + 1 && app.playbackNotification(), `${before.toFixed(1)}s -> ${after.toFixed(1)}s`);
+        dev.start();
+        await dev.sleep(2000);
+        check('the app comes back with the player intact', app.topActivity() !== '' && (await app.isPlaying(page)));
+        page.close();
+      } finally {
+        dev.shell(`cmd appops set ${dev.PACKAGE} PICTURE_IN_PICTURE default`, { check: false });
       }
     });
 
