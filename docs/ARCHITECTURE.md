@@ -462,5 +462,3 @@ IndexedDB `streamline_cache_db` (version 1), object store `kv`: `catalogV3`, `se
 | provider logo hosts (`stream_icon`, `cover`) | posters | `renderThumb` (`loading="lazy"`) |
 
 Tests must stub all of them (see `.github/instructions/tests.instructions.md`).
-
-
