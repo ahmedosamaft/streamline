@@ -2035,7 +2035,7 @@ async function loadPlaylist(){
   }catch(e){
     hideAppLoader();
     if(isAbort(e)){logApp('INFO','Playlist load cancelled');return}
-    const msg=e.message==='Failed to fetch'?(location.protocol==='file:'?'Could not reach that server. Check the link, your login details and your connection.':'Blocked by the server (CORS). Use the desktop app or the File tab.'):describeNetworkError(e);
+    const msg=e.message==='Failed to fetch'&&navigator.onLine?(location.protocol==='file:'?'Could not reach that server. Check the link, your login details and your connection.':'Blocked by the server (CORS). Use the desktop app or the File tab.'):describeNetworkError(e);
     logApp('ERROR','Playlist load failed',msg);
     $('#err').textContent=msg;
   }finally{
