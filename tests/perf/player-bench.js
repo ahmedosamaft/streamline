@@ -127,8 +127,13 @@ async function dpad() {
       window.addEventListener('keydown', () => {
         const dp = window.__dp;
         dp.t0 = performance.now();
+        const entry = { ms: 0, handler: 0 };
+        // handler: a message queued now is processed once the key's event handlers have all run (before the frame)
+        const h1 = new MessageChannel();
+        h1.port1.onmessage = () => { entry.handler = performance.now() - dp.t0; };
+        h1.port2.postMessage(0);
         const ch = new MessageChannel();
-        ch.port1.onmessage = () => dp.done.push({ ms: performance.now() - dp.t0 });
+        ch.port1.onmessage = () => { entry.ms = performance.now() - dp.t0; dp.done.push(entry); };
         requestAnimationFrame(() => ch.port2.postMessage(0));
       }, true);
     });
@@ -142,14 +147,16 @@ async function dpad() {
         const before = await app.evaluate(() => window.__dp.done.length);
         await app.press(key);
         await app.waitFor((n) => window.__dp.done.length > n, before, { timeout: 15000 });
-        const last = await app.evaluate(() => ({ ms: window.__dp.done[window.__dp.done.length - 1].ms, focus: (tvFocusedEl && (tvFocusedEl.dataset.itemId || tvFocusedEl.id)) || '' }));
-        trace.push({ key, ms: last.ms, focus: last.focus });
+        const last = await app.evaluate(() => { const e = window.__dp.done[window.__dp.done.length - 1]; return { ms: e.ms, handler: e.handler, focus: (tvFocusedEl && (tvFocusedEl.dataset.itemId || tvFocusedEl.id)) || '' }; });
+        trace.push({ key, ms: last.ms, handler: last.handler, focus: last.focus });
       }
     }
     await app.throttle({ cpu: 1 });
     const ms = trace.map((t) => t.ms);
-    out.latency = { n: ms.length, median: h.median(ms), p95: h.percentile(ms, 95), max: Math.max(...ms), mean: ms.reduce((a, b) => a + b, 0) / ms.length };
+    const hm = trace.map((t) => t.handler);
+    out.latency = { n: ms.length, median: h.median(ms), p95: h.percentile(ms, 95), max: Math.max(...ms), mean: ms.reduce((a, b) => a + b, 0) / ms.length, handlerMedian: h.median(hm), handlerP95: h.percentile(hm, 95), handlerMax: Math.max(...hm) };
     out.focusTrace = trace.map((t) => t.focus);
+    out.byKey = Object.fromEntries(['Right', 'Left', 'Down', 'Up'].map((k) => { const v = trace.filter((t) => t.key === k); return [k, { n: v.length, median: h.median(v.map((t) => t.ms)), max: Math.max(...v.map((t) => t.ms)), handlerMedian: h.median(v.map((t) => t.handler)) }]; }));
     app.assertNoErrors();
   } finally {
     if (app) await app.close();
