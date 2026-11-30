@@ -103,7 +103,7 @@ ares-launch.cmd  --device tv --close com.streamline.iptv
 ares-install.cmd --device tv --list                                # installed apps; --remove <id> to uninstall
 ```
 
-Handy extras from the LG CLI: `ares-device.cmd -d tv -r -id com.streamline.iptv` shows CPU and memory of the running app (add `-s resource.csv -t 1` to log every second); `ares-launch.cmd --device tv --hosted <dir>` runs the files of a directory straight from the PC with auto-reload on save (hosted mode: a different origin than the installed app, so storage is separate; not used by the maintainers so far).
+Handy extras from the LG CLI: `ares-device.cmd -d tv -r -id com.streamline.iptv` shows CPU and memory of the running app (add `-s resource.csv -t 1` to log every second); `ares-launch.cmd --device tv --hosted <dir>` runs the files of a directory straight from the PC with auto-reload on save (it launches a separate app id, `com.sdk.ares.hostedapp`, so it neither replaces nor shares data with the installed app; not used by the maintainers so far).
 
 **Session-expiry caveat.** Developer Mode lasts a **limited time** (the "Remain Session" field of the Developer Mode app). Open the app and press **EXTEND** while the TV is on a network and the session has not run out. If the session runs out and the TV reboots, Developer Mode is switched off and **the apps installed through it are removed**: turn it on again, re-enable Key Server, fetch the key again if SSH authentication fails, and reinstall. Developer Mode is also disabled after ten reboots without a network. A TV in standby, a changed IP address or another network typically show up as `ares-install ERR! Connection timed out`; a Key Server that is off or a stale key as an SSH or authentication error.
 

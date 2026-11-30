@@ -110,7 +110,14 @@ Serve with `npm.cmd run tv-server` and open (use real Google Chrome; the VS Code
 | tv | `/?tv=1` | 1920x1080 |
 | desktop | `/?desktop=1` and `localStorage.tvMode='false'` (the app starts in TV mode on every non-mobile profile) | 1366x768 |
 
-Add `?r=<timestamp>` to bust caches. Real-device checks (emulator, LG TV): the prompts in `.github/prompts/`.
+Add `&r=<timestamp>` to bust caches. Real-device checks (emulator, LG TV): the prompts in `.github/prompts/`.
+
+## Sharp edges (full list: [docs/VIBE-CODING.md](docs/VIBE-CODING.md#pitfalls-that-burned-us))
+
+- `store` (`js/app.js`) keeps JSON in localStorage: seed `tvMode` as `'false'` and a theme as `'"yt-light"'`. Big data belongs in `idbCache` (IndexedDB), not `store`.
+- Android: a fresh app rejected scripted `video.play()` until the first real touch; the WebView has no HTML5 Fullscreen API (fullscreen is CSS); it pauses a hidden `<video>` and pauses itself if you request audio focus natively; `StatusBar` and `SystemBars` must be set together.
+- Tests: Playwright `page.mouse` moves take zero time and read as an infinite fling (add real delays); use real Chrome; the account usually allows one stream.
+- Builds: `build-lg-tv.js` rewrites `icon.png` / `largeIcon.png` and `ares-package` minifies by default; Java changes need a rebuilt APK, web changes need `node build-android.js` plus a rebuilt APK.
 
 ## Definition of done
 
