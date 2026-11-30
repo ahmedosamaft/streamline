@@ -30,7 +30,7 @@ function analyse(profile, rootUrl) {
   const functions = new Map();
   for (const [id, ms] of self) {
     const cf = byId.get(id).callFrame;
-    const url = cf.url ? cf.url.replace(rootUrl, '') || '/' : `(${cf.functionName || 'native'})`;
+    const url = cf.url ? cf.url.replace(rootUrl, '') || '/' : (cf.functionName || '(native)');
     scripts.set(url, (scripts.get(url) || 0) + ms);
     const fn = `${cf.functionName || '(anonymous)'} ${cf.url ? `${path.basename(cf.url)}:${cf.lineNumber + 1}` : ''}`.trim();
     functions.set(fn, (functions.get(fn) || 0) + ms);
