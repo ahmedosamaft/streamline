@@ -302,7 +302,7 @@ async function openSeries(sItem){
   $('#list').scrollTop=0;
   render();
   if(tvMode&&$('#backSeries'))setTvFocus($('#backSeries'));
-  if(Array.isArray(sItem.episodes)&&sItem.episodes.length)return;
+  if(Array.isArray(sItem.episodes)&&sItem.episodes.length){seriesEpisodeCache.touch(sItem.id);return}
   if(sItem.seriesId){
     const cachedSeries=await idbCache.get(`seriesEps:${sItem.seriesId}`);
     if(cachedSeries?.episodes?.length){
