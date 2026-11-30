@@ -184,15 +184,21 @@
     const continueIndices = (kind, watchProg, seriesLast) => {
       const cand = new Set(), keep = [];
       if (kind === 'vod' && watchProg) {
-        const idm = ids(), urlm = urls();
-        for (const k of Object.keys(watchProg)) { collect(idm, k, cand); collect(urlm, k, cand); }
+        const keys = Object.keys(watchProg);
+        if (keys.length) { // the lookup maps are only worth building when something was watched
+          const idm = ids(), urlm = urls();
+          for (const k of keys) { collect(idm, k, cand); collect(urlm, k, cand); }
+        }
         for (const i of inOrder(cand)) {
           const it = pool[i], p = watchProg[it.id] || (it.url ? watchProg[it.url] : null) || null;
           if (p && !p.completed && p.pos >= 5) keep.push(i);
         }
       } else if (kind === 'series' && seriesLast) {
-        const idm = ids();
-        for (const k of Object.keys(seriesLast)) if (seriesLast[k]) collect(idm, k, cand);
+        const keys = Object.keys(seriesLast).filter(k => seriesLast[k]);
+        if (keys.length) {
+          const idm = ids();
+          for (const k of keys) collect(idm, k, cand);
+        }
         for (const i of inOrder(cand)) keep.push(i);
       }
       return keep;

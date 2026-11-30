@@ -445,6 +445,22 @@ function renderProgBadge(prog){
 let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
 const reducedMotion=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:false};
 const motionOk=()=>!Platform.fx.lite&&!reducedMotion.matches;
+// What each container last received. An identical write is skipped, so its nodes (images, scroll offset, focus ring) stay as they are: the
+// cache hydration at start-up, a keystroke that changes no result and a refresh that brings nothing new would otherwise rebuild the same list.
+const lastHtml=new WeakMap();
+function setHtml(el,html){
+  if(lastHtml.get(el)===html)return false;
+  el.innerHTML=html;
+  lastHtml.set(el,html);
+  return true;
+}
+const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+/** Writes the main list; `rows` is the poster rows/grid layout (#list.rows-mode). False when the list already shows exactly this. */
+function paintList(html,rows=false){
+  const list=$('#list');
+  list.classList.toggle('rows-mode',rows);
+  return setHtml(list,html);
+}
 // A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer (opacity only,
 // 160 ms), where animating every row and card separately costs a layer and per-frame work each. Never on the first render
 // (it would delay the first paint), never with reduced motion or fx-lite, and a page whose frames are throttled or hidden
@@ -524,18 +540,21 @@ function drawHero(animate=false){
   const focusKey=el.contains(tvFocusedEl)?tvFocusedEl.dataset.hero:'';
   const prev=Number(el.dataset.slide);
   const from=animate&&el.dataset.slide!==undefined&&prev!==heroSlide?prev:heroSlide;
+  const html=heroInner(it,from,heroPicks.length);
+  if(from===heroSlide&&lastHtml.get(el)===html){heroProg=0;paintHeroProgress();return} // already drawn: a render that changed nothing
   el.dataset.idx=String(heroSlide);
   el.dataset.slide=String(heroSlide);
   el.style.setProperty('--h',UI.hue(it.name));
   // The previous backdrop is kept (and faded out underneath the new one) when the slide changes.
   const prevBg=el.querySelector('canvas.hero-bg:not(.hero-bg-prev)');
   if(prevBg)prevBg.remove();
-  el.innerHTML=heroInner(it,from,heroPicks.length);
+  setHtml(el,html);
   heroProg=0;
   paintHeroBackdrop(el);
   if(from!==heroSlide&&prevBg){
     prevBg.classList.add('hero-bg-prev');
     el.insertBefore(prevBg,el.firstChild);
+    lastHtml.delete(el); // the faded-out backdrop is not part of the markup: the next draw starts clean
   }
   if(from!==heroSlide){
     void el.offsetWidth;
@@ -591,8 +610,6 @@ function heroAction(kind){
   openItem(it);
 }
 function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint=''}){
-  const list=$('#list');
-  list.classList.add('rows-mode');
   shownItems=[];
   const parts=[];
   const useHero=!hasQ&&!isSearchKbd&&sec!=='live';
@@ -631,7 +648,7 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint='
     parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div>${hint}<div class="card-grid">${cardsOf(filtered.slice(0,cap),mixed)}</div></section>`);
     if(filtered.length>cap)parts.push(`<div class="morenote">Showing first ${cap} of ${filtered.length.toLocaleString()} items — ${hasQ?'type more letters':'use search or categories'} to narrow down.</div>`);
   }
-  list.innerHTML=parts.join('');
+  paintList(parts.join(''),true);
   if(heroPicks.length){drawHero();startHeroRotation()}
 }
 
@@ -644,7 +661,6 @@ function setPlayPauseLabel(paused){
 function render(){
   const prevFocusDesc=captureTvFocusDescriptor();
   clearInterval(heroTimer);
-  $('#list').classList.remove('rows-mode');
   const v=$('#v');
   document.body.classList.toggle('no-media',!cur);
   const favOn=Boolean(cur&&isFav(cur));
@@ -683,10 +699,10 @@ function render(){
   const seriesMatches=hasQ?filterAndRankItems(catalog.series,qp,true):catalog.series;
   const histMatches=hasQ?filterAndRankItems(hydratedHist,qp,false):hydratedHist;
 
-  $('#cnt-live').textContent=fmtCount(liveMatches.length);
-  $('#cnt-vod').textContent=fmtCount(vodMatches.length);
-  $('#cnt-series').textContent=fmtCount(seriesMatches.length);
-  $('#cnt-history').textContent=fmtCount(histMatches.length);
+  setText($('#cnt-live'),fmtCount(liveMatches.length));
+  setText($('#cnt-vod'),fmtCount(vodMatches.length));
+  setText($('#cnt-series'),fmtCount(seriesMatches.length));
+  setText($('#cnt-history'),fmtCount(histMatches.length));
   document.querySelectorAll('#sections .sec').forEach(b=>b.classList.toggle('on',b.dataset.sec===sec));
 
   // History tab
@@ -694,7 +710,7 @@ function render(){
     // While a search is active the chips count that search's matches (empty ones are dimmed, not removed).
     const inProgAll=histMatches.filter(h=>{const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5});
     $('#seriesNav').hidden=true;
-    $('#seriesNav').innerHTML='';
+    setHtml($('#seriesNav'),'');
     const hGrp=groupBySec.history||'All';
     const hChips=[
       ['All',histMatches.length],
@@ -704,7 +720,7 @@ function render(){
       ['Series',histMatches.filter(h=>h.kind==='episode').length]
     ];
     const clearBtn=hydratedHist.length?'<button class="g danger" id="clearHistBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>Clear All</button>':'';
-    $('#groups').innerHTML=hChips.map(([g,n])=>UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===hGrp,zero:hasQ&&!n})).join('')+clearBtn;
+    setHtml($('#groups'),hChips.map(([g,n])=>UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===hGrp,zero:hasQ&&!n})).join('')+clearBtn);
 
     const filteredHist=histMatches.filter(h=>{
       if(hGrp==='In Progress'){const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5}
@@ -723,13 +739,13 @@ function render(){
       heroSlide=Math.min(heroSlide,heroPicks.length-1);
     }
     if(!shownItems.length){
-      $('#list').innerHTML=hasQ
+      paintList(hasQ
         ?UI.state({icon:'search',title:`No history matches for “${rawQ.trim()}”`,text:'Try a different word, or search the other sections.'})
-        :UI.state({icon:'history',title:'Your watch history is empty',text:'Play any channel, movie, or episode and it will appear here with your saved timestamp.',actions:['<button class="pill pri" type="button" data-jump="vod">Browse movies</button>']});
+        :UI.state({icon:'history',title:'Your watch history is empty',text:'Play any channel, movie, or episode and it will appear here with your saved timestamp.',actions:['<button class="pill pri" type="button" data-jump="vod">Browse movies</button>']}));
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
-    $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':UI.correctedHint(histMatches))+shownItems.map((it,idx)=>{
+    paintList((useHero?'<div class="hero-banner" id="heroBanner"></div>':UI.correctedHint(histMatches))+shownItems.map((it,idx)=>{
       const p=it.isVod?getProg(it):null;
       const isPoster=it.kind==='vod'||(it.kind==='episode'&&Boolean(it.logo));
       const badge=it.kind==='live'?'TV':(it.kind==='vod'?'MOV':'EP');
@@ -743,7 +759,7 @@ function render(){
         <div class="tx" dir="${UI.dir(dispTitle)}"><b>${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
         ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">${UI.ico('close')}</button></div>`;
-    }).join('');
+    }).join(''));
     if(heroPicks.length){drawHero();startHeroRotation()}
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
@@ -758,22 +774,22 @@ function render(){
     const resumeLbl=resumeEp?`Resume ${resumeEp.name.split(' · ')[0]}${!sl.completed&&sl.pos>=5?' · '+fmtTime(sl.pos):''}`:'';
     const sTitle=dispName(s);
     $('#seriesNav').hidden=false;
-    $('#seriesNav').innerHTML=`<button class="back" id="backSeries" type="button" aria-label="Back to series">${UI.ico('back')}<span>Series</span></button>
+    setHtml($('#seriesNav'),`<button class="back" id="backSeries" type="button" aria-label="Back to series">${UI.ico('back')}<span>Series</span></button>
       ${renderThumb(s,'SER',null)}
       <div class="stitle" dir="${UI.dir(sTitle)}" title="${esc(s.plot||sTitle)}">${esc(sTitle)}<span class="smeta">${esc(subParts||'Select an episode')}</span></div>
       ${resumeEp?`<button class="back pri" id="resumeSeriesBtn" type="button">${UI.ico('play')}${esc(resumeLbl)}</button>`:''}
-      ${favButton(s,'data-fav-series="1" title="Favorite series" aria-label="Favorite series"')}`;
+      ${favButton(s,'data-fav-series="1" title="Favorite series" aria-label="Favorite series"')}`);
 
     if(seriesLoading){
-      $('#groups').innerHTML='';
-      $('#list').innerHTML=UI.skeleton('list','Loading seasons & episodes…');
+      setHtml($('#groups'),'');
+      paintList(UI.skeleton('list','Loading seasons & episodes…'));
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
     if(!Array.isArray(s.episodes)){
-      $('#groups').innerHTML='';
+      setHtml($('#groups'),'');
       const msg=s.episodesError||'Reconnect with Xtream login to load episodes for this series.';
-      $('#list').innerHTML=UI.state({icon:'alert',tone:'error',title:'Couldn’t load the episodes',text:msg,actions:['<button class="pill pri" type="button" data-open-xt="1">Reconnect Xtream</button>']});
+      paintList(UI.state({icon:'alert',tone:'error',title:'Couldn’t load the episodes',text:msg,actions:['<button class="pill pri" type="button" data-open-xt="1">Reconnect Xtream</button>']}));
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
@@ -784,12 +800,12 @@ function render(){
     countEps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
     const seasonChips=[['All Seasons',countEps.length],...[...sAll].map(sn=>[sn,sCounts.get(sn)||0])];
     if(activeSeason!=='All Seasons'&&!sAll.has(activeSeason))activeSeason='All Seasons';
-    $('#groups').innerHTML=seasonChips.map(([sn,n])=>UI.chip(`data-sn="${esc(sn)}"`,sn,n,{on:sn===activeSeason,zero:hasQ&&!n})).join('');
+    setHtml($('#groups'),seasonChips.map(([sn,n])=>UI.chip(`data-sn="${esc(sn)}"`,sn,n,{on:sn===activeSeason,zero:hasQ&&!n})).join(''));
 
     const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
     const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
     shownItems=filteredEps.slice(0,500);
-    $('#list').innerHTML=shownItems.length?UI.correctedHint(filteredEps)+shownItems.map((e,idx)=>{
+    paintList(shownItems.length?UI.correctedHint(filteredEps)+shownItems.map((e,idx)=>{
       const epProg=getProg(e);
       const pBadge=renderProgBadge(epProg);
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
@@ -799,13 +815,13 @@ function render(){
         ${favButton(e,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
     }).join('')
       :(hasQ?UI.state({icon:'search',title:`No episodes match “${rawQ.trim()}”`,text:`Nothing in “${dispName(s)}” matches your search.`,actions:[`<button class="pill" type="button" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button>`]})
-      :UI.state({icon:'series',title:'No episodes found for this series.',text:'Check back later or sync your playlist again.'}));
+      :UI.state({icon:'series',title:'No episodes found for this series.',text:'Check back later or sync your playlist again.'})));
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
 
   $('#seriesNav').hidden=true;
-  $('#seriesNav').innerHTML='';
+  setHtml($('#seriesNav'),'');
   const poolAll=catalog[sec]||[];
   const view=Core.Library.sectionView(poolAll); // cached per catalog array: favourites, continue watching and categories without rescanning every title on each render
   const curGroup=groupBySec[sec]||'All';
@@ -840,10 +856,10 @@ function render(){
     if(isContinue(it))qCont++;
   }
   const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
-  $('#groups').innerHTML=groupItems.map(([g,total])=>{
+  setHtml($('#groups'),groupItems.map(([g,total])=>{
     const n=chipCount(g,total);
     return UI.chip(`data-g="${esc(g)}"`,g,n,{on:g===effGrp,zero:hasQ&&!n});
-  }).join('');
+  }).join(''));
 
   // Without a query the list is read from the cached lookups (catalog order); with one it keeps the rank order of the matches.
   const filtered=hasQ?secMatched.filter(it=>{
@@ -857,7 +873,7 @@ function render(){
   if(!shownItems.length){
     const label=sec==='live'?'channels':(sec==='vod'?'movies':'series');
     if(loading&&!poolAll.length){
-      $('#list').innerHTML=UI.skeleton(sec==='live'?'live':'home',`Loading ${label}…`);
+      paintList(UI.skeleton(sec==='live'?'live':'home',`Loading ${label}…`));
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
@@ -878,7 +894,7 @@ function render(){
     }else if(effGrp==='Favorites'){
       st={icon:'heart',title:'No favorites yet',text:'Tap the heart on any title to keep it here.'};
     }else st={icon,title:`No ${label} to show`,text:'This category is empty.'};
-    $('#list').innerHTML=UI.state(st);
+    paintList(UI.state(st));
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
@@ -914,7 +930,7 @@ function render(){
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
-  $('#list').innerHTML=UI.correctedHint(secMatched)+rowsHtml+moreHtml;
+  paintList(UI.correctedHint(secMatched)+rowsHtml+moreHtml);
   restoreTvFocusDescriptor(prevFocusDesc);
 }
 

@@ -295,6 +295,23 @@ test('dropViews() forgets the cached lookups; the next call rebuilds them with t
   assert.equal(L.dropViews(), 0, 'nothing left to drop');
 });
 
+test('the lookup maps are only built when favourites or watch progress exist', () => {
+  let reads = 0;
+  const pool = Array.from({ length: 50 }, (_, i) => ({ get id() { reads++; return 'i' + i; }, get url() { reads++; return 'u' + i; }, group: 'g' }));
+  const v = L.sectionView(pool);
+  assert.equal(v.continueCount('vod', {}, {}), 0);
+  assert.equal(v.continueCount('series', {}, { a: null, b: 0 }), 0, 'series without a remembered episode');
+  assert.equal(v.favoriteCount(new Set()), 0);
+  assert.deepEqual(v.favoriteItems(new Set()), []);
+  assert.equal(reads, 0, 'nothing was indexed for empty state');
+  assert.equal(v.continueCount('vod', { i3: { pos: 20 } }, {}), 1);
+  assert.ok(reads >= 50, 'the first real lookup builds the maps');
+  const built = reads;
+  assert.equal(v.continueCount('series', {}, { i7: { epId: 'e' } }), 1);
+  assert.equal(v.favoriteCount(new Set(['u9'])), 1);
+  assert.equal(reads, built, 'and they are reused');
+});
+
 test('sectionView stays fast on a large catalog (and beats the scans it replaces)', () => {
   const r = rng(5), n = 60000;
   const pool = randomPool(r, n, 'vod'), { fav, watchProg, seriesLast } = randomWatchData(r, pool, 0.005); // ~300 favourites and progress entries
