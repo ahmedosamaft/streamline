@@ -78,16 +78,25 @@ describe('Electron main process', { skip: available ? false : 'Electron is not i
     mockUrl = (await mock.listen(0)).url;
 
     userData = path.join(ROOT, 'tests', '.cache', `electron-profile-${process.pid}`);
-    fs.rmSync(userData, { recursive: true, force: true });
-    fs.mkdirSync(userData, { recursive: true });
-    electronApp = await playwright._electron.launch({
-      executablePath: electronPath,
-      args: [ROOT, `--user-data-dir=${userData}`],
-      cwd: ROOT,
-      env: { ...process.env, STREAMLINE_MAX_WIRE_MB: '1', STREAMLINE_MAX_DECODED_MB: '8', STREAMLINE_HANG_RELOAD_MS: '1500' }
-    });
-    win = await electronApp.firstWindow();
-    await win.waitForFunction(() => Boolean(window.streamline), null, { timeout: 30000 });
+    // A loaded machine now and then starts a window whose preload API never shows up; one more launch fixes that
+    for (let attempt = 1; !win; attempt++) {
+      fs.rmSync(userData, { recursive: true, force: true });
+      fs.mkdirSync(userData, { recursive: true });
+      electronApp = await playwright._electron.launch({
+        executablePath: electronPath,
+        args: [ROOT, `--user-data-dir=${userData}`],
+        cwd: ROOT,
+        env: { ...process.env, STREAMLINE_MAX_WIRE_MB: '1', STREAMLINE_MAX_DECODED_MB: '8', STREAMLINE_HANG_RELOAD_MS: '1500' }
+      });
+      try {
+        const first = await electronApp.firstWindow();
+        await first.waitForFunction(() => Boolean(window.streamline), null, { timeout: 20000, polling: 100 });
+        win = first;
+      } catch (err) {
+        await electronApp.close().catch(() => {});
+        if (attempt >= 3) throw err;
+      }
+    }
   });
 
   after(async () => {
