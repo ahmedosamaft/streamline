@@ -21,6 +21,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { startStack, config } = require('../helpers/stack');
+const { decodePng, readIco, iconProblems } = require('../helpers/icon-check');
 const { waitUntil, withTimeout } = require('../helpers/util');
 
 const run = promisify(execFile);
@@ -89,9 +90,31 @@ function openAsar(file) {
   };
 }
 
-/** Frame sizes of an .ico file. */
-function icoSizes(buf) {
-  return Array.from({ length: buf.readUInt16LE(4) }, (_, i) => buf[6 + 16 * i] || 256);
+/** The 256 px icon the executable carries as a resource (what Explorer, the taskbar and the installer show), as PNG bytes. */
+async function executableIcon() {
+  const command = [
+    'Add-Type -AssemblyName System.Drawing',
+    'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public static class IconProbe { [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, uint[] ids, uint count, uint flags); [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon); }\'',
+    '$h = New-Object IntPtr[] 1; $ids = New-Object uint32[] 1',
+    '[void][IconProbe]::PrivateExtractIcons($env:SL_PACKAGED_EXE, 0, 256, 256, $h, $ids, 1, 0)',
+    '$ms = New-Object System.IO.MemoryStream',
+    '[System.Drawing.Icon]::FromHandle($h[0]).ToBitmap().Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)',
+    '[void][IconProbe]::DestroyIcon($h[0])',
+    '[Convert]::ToBase64String($ms.ToArray())'
+  ].join('; ');
+  return Buffer.from(await powershell(command), 'base64');
+}
+
+/** Mean absolute difference (0 to 255) of two images of the same size, over the pixels that are visible in either. */
+function meanDifference(a, b) {
+  let total = 0;
+  let counted = 0;
+  for (let i = 0; i < a.rgba.length; i += 4) {
+    if (a.rgba[i + 3] < 16 && b.rgba[i + 3] < 16) continue;
+    for (let c = 0; c < 4; c++) total += Math.abs(a.rgba[i + c] - b.rgba[i + c]);
+    counted += 4;
+  }
+  return counted ? total / counted : Infinity;
 }
 
 /** Runs a PowerShell command (the package's path is in $env:SL_PACKAGED_EXE) and returns its output. */
@@ -169,13 +192,20 @@ describe('the package (static)', { skip: skipPackage }, () => {
     }
   });
 
-  test('the executable is Streamline at the package version and the icon has every size from 16 to 256 px', async () => {
+  test('the executable is Streamline at the package version and carries the brand icon, whole at every size', async (t) => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     const info = JSON.parse(await powershell('$v = (Get-Item -LiteralPath $env:SL_PACKAGED_EXE).VersionInfo; ConvertTo-Json -Compress @{ product = $v.ProductName; product_version = $v.ProductVersion; file_version = $v.FileVersion }'));
     assert.equal(info.product, 'Streamline');
     assert.ok(info.product_version.startsWith(pkg.version) && info.file_version.startsWith(pkg.version), `the executable says ${info.product_version} / ${info.file_version}, package.json says ${pkg.version}`);
-    const sizes = icoSizes(fs.readFileSync(path.join(ROOT, 'icon.ico')));
-    for (const wanted of [16, 24, 32, 48, 64, 128, 256]) assert.ok(sizes.includes(wanted), `icon.ico has no ${wanted} px frame (it has ${sizes.join(', ')})`);
+
+    const asar = openAsar(ASAR);
+    let icon;
+    try { icon = asar.read('icon.ico'); } finally { asar.close(); }
+    assert.deepEqual(iconProblems(icon), [], 'the icon file in the package shows the mark at every size');
+    // The resource inside the executable is what Explorer, the taskbar and the installer show: it must be that icon, not Electron's own
+    const difference = meanDifference(decodePng(await executableIcon()), decodePng(readIco(icon).find((frame) => frame.size === 256).png));
+    t.diagnostic(`the 256 px icon of the executable differs from icon.ico by ${difference.toFixed(2)} of 255 on average`);
+    assert.ok(difference < 8, `the executable carries another icon than icon.ico (mean difference ${difference.toFixed(1)} of 255)`);
   });
 });
 
