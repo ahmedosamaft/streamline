@@ -5,7 +5,7 @@
  *
  *   node tests/perf/forensics/collect.js --root DIR --label NAME [--profile tv|mobile|desktop] [--cpu 6] [--reps 3] [--first 1]
  *        [--size default] [--images raster|svg] [--phases cold,warm,tab,chip,search,dpad,play] [--keep 1] [--cache off|on]
- *        [--cats timeline|deep] [--inv 1] [--variants control,literal-vars,...]
+ *        [--cats timeline|deep] [--inv 1] [--variants control,literal-vars,...] [--file 1]
  *
  * Output: tests/reports/forensics/<label>/<profile>-<cpu>x/rep<N>/{summary.json, <phase>.trace.json.gz, <phase>.cpuprofile.json.gz}
  * (raw recordings are kept for the first --keep reps, default 1). With --variants, every rep runs each variant in turn (request
@@ -21,7 +21,7 @@ const h = require('../../helpers/harness');
 const { sleep } = require('../../helpers/util');
 const { startTrace, startProfile, writeGzJson, CATEGORIES } = require('./trace');
 const { analyzeTrace, analyzeProfile } = require('./analyze');
-const { VARIANTS, prepareVariant, prepareVroot, materializeVariant } = require('./experiment');
+const { VARIANTS, VROOT, prepareVariant, prepareVroot, materializeVariant } = require('./experiment');
 
 const REPORTS = path.join(__dirname, '..', '..', 'reports', 'forensics');
 
@@ -176,7 +176,8 @@ const PHASES = {
 async function oneRep(browser, stack, opts, rep, outDir, variant) {
   const dir = path.join(outDir, `rep${rep}`);
   fs.mkdirSync(dir, { recursive: true });
-  const app = await h.openApp({ profile: opts.profile, stack, browser, login: 'none', ready: 'none', throttle: { cpu: opts.cpu }, basePath: variant ? variant.basePath : '' });
+  const startUrl = variant && opts.file ? require('url').pathToFileURL(path.join(VROOT, variant.basePath)).href : undefined; // the TV loads the packaged app from file://
+  const app = await h.openApp({ profile: opts.profile, stack, browser, login: 'none', ready: 'none', throttle: { cpu: opts.cpu }, basePath: variant ? variant.basePath : '', startUrl });
   const ctx = { app, browser, dir, keep: rep <= opts.keep, cacheOff: opts.cache !== 'on', inv: opts.inv === '1', cats: opts.cats };
   const phases = {};
   try {
@@ -221,6 +222,7 @@ async function oneRep(browser, stack, opts, rep, outDir, variant) {
     cats: args.cats || 'timeline',
     inv: args.inv || '0',
     variants: args.variants ? args.variants.split(',') : [],
+    file: args.file === '1',
     phases: (args.phases || 'cold,warm,tab,chip,search,dpad,play').split(',')
   };
   // With --variants each rep runs every variant in turn (see experiment.js) and each lands in its own LABEL-VARIANT directory.

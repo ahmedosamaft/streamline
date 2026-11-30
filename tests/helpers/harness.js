@@ -214,7 +214,7 @@ async function openApp(opts = {}) {
     const input = createInput({ page, cdp, profile });
     const actions = [];
     const state = { cpu: 1, network: 'none' };
-    const rootUrl = () => `${stack.appUrl}/${opts.basePath || ''}${profile.query}`; // basePath: a copy of the app served from a subfolder (experiments)
+    const rootUrl = () => `${opts.startUrl || `${stack.appUrl}/${opts.basePath || ''}`}${profile.query}`; // basePath: a copy of the app served from a subfolder; startUrl: any other page (file://) for experiments
     const urlWith = (query) => (query ? `${rootUrl()}${profile.query ? '&' : '?'}${query}` : rootUrl());
 
     // ---- app-level helpers ----

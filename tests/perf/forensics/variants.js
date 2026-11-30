@@ -57,15 +57,23 @@ const dir = args.dir || 'tv-6x';
 const variants = String(args.variants || '').split(',').filter(Boolean);
 const data = Object.fromEntries(variants.map((v) => [v, loadReps(args.label, v, dir)]));
 const control = variants[0];
-const med = (v, f) => median(data[v].map((ph) => { try { return f(ph); } catch { return null; } }));
+const val = (ph, f) => { try { return f(ph); } catch { return null; } };
+const med = (v, f) => median(data[v].map((ph) => val(ph, f)));
+/** Median of per-repetition differences against the control (runs of the same repetition are seconds apart, so drift cancels). */
+const paired = (v, f) => {
+  const d = [];
+  data[v].forEach((ph, i) => { const a = val(ph, f); const b = data[control][i] && val(data[control][i], f); if (typeof a === 'number' && typeof b === 'number') d.push(a - b); });
+  return { delta: median(d), wins: d.filter((x) => x < 0).length, n: d.length };
+};
 const r = (n) => (n == null ? '-' : String(Math.round(n * 10) / 10));
-console.log(`${args.label} (${dir}); medians of ${variants.map((v) => `${v}:${data[v].length}`).join(' ')} reps; delta vs ${control}`);
-console.log('metric'.padEnd(18) + variants.map((v) => v.slice(0, 19).padStart(21)).join(''));
+console.log(`${args.label} (${dir}); medians of ${variants.map((v) => `${v}:${data[v].length}`).join(' ')} reps; in brackets: median paired delta vs ${control} (and how many reps were faster)`);
+console.log('metric'.padEnd(18) + variants.map((v) => v.slice(0, 19).padStart(24)).join(''));
 for (const [name, f] of METRICS) {
-  const base = med(control, f);
-  if (base == null && variants.every((v) => med(v, f) == null)) continue;
+  if (variants.every((v) => med(v, f) == null)) continue;
   console.log(name.padEnd(18) + variants.map((v) => {
     const m = med(v, f);
-    return `${r(m)}${v === control || m == null || base == null ? '' : ` (${m - base >= 0 ? '+' : ''}${r(m - base)})`}`.padStart(21);
+    if (v === control || m == null) return r(m).padStart(24);
+    const p = paired(v, f);
+    return `${r(m)} (${p.delta >= 0 ? '+' : ''}${r(p.delta)}; ${p.wins}/${p.n})`.padStart(24);
   }).join(''));
 }

@@ -84,9 +84,9 @@ const pad = (v, n) => String(v == null ? '-' : v).padStart(n);
 const delta = (a, b) => (a == null || b == null ? '' : `${b - a >= 0 ? '+' : ''}${r1(b - a)}`);
 const pct = (a, b) => (a == null || b == null || a === 0 ? '' : `${b - a >= 0 ? '+' : ''}${Math.round(((b - a) / a) * 100)}%`);
 
-function table(title, rows, head) {
-  const out = [`\n${title}`, `${head.map((h, i) => (i === 0 ? h.padEnd(34) : h.padStart(10))).join('')}`];
-  for (const r of rows) out.push(r.map((c, i) => (i === 0 ? String(c).slice(0, 33).padEnd(34) : pad(c, 10))).join(''));
+function table(title, rows, head, width = 34) {
+  const out = [`\n${title}`, `${head.map((h, i) => (i === 0 ? h.padEnd(width) : h.padStart(10))).join('')}`];
+  for (const r of rows) out.push(r.map((c, i) => (i === 0 ? String(c).slice(0, width - 1).padEnd(width) : pad(c, 10))).join(''));
   return out.join('\n');
 }
 
@@ -287,8 +287,8 @@ function sectionRanked(A, B, top) {
   const worst = items.filter((i) => i.d > 1).sort((x, y) => y.d - x.d).slice(0, top);
   const hottest = hot.sort((x, y) => y.ms - x.ms).slice(0, 10);
   return [
-    table(`TOP ${top} REGRESSIONS (head slower than base), by main-thread ms`, worst.map((i, n) => [`${n + 1}. [${i.kind}] ${i.name} (${i.phase})`, r1(i.a), r1(i.b), delta(i.a, i.b), pct(i.a, i.b)]), ['', 'base', 'head', 'delta', '%']),
-    table('TOP 10 ABSOLUTE HOT SPOTS ON THE HEAD', hottest.map((i, n) => [`${n + 1}. [${i.kind}] ${i.name} (${i.phase})`, r1(i.ms), i.count ? `x${i.count}` : '']), ['', 'head ms', 'count'])
+    table(`TOP ${top} REGRESSIONS (head slower than base), by main-thread ms`, worst.map((i, n) => [`${n + 1}. [${i.kind}] ${i.name} (${i.phase})`, r1(i.a), r1(i.b), delta(i.a, i.b), pct(i.a, i.b)]), ['', 'base', 'head', 'delta', '%'], 92),
+    table('TOP 10 ABSOLUTE HOT SPOTS ON THE HEAD', hottest.map((i, n) => [`${n + 1}. [${i.kind}] ${i.name} (${i.phase})`, r1(i.ms), i.count ? `x${i.count}` : '']), ['', 'head ms', 'count'], 92)
   ].join('\n');
 }
 
