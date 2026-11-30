@@ -19,11 +19,13 @@ async function open({ min = 3000 } = {}) {
 }
 
 /** Real tap on the first card of the grid; resolves once the picture is playing. A tap that lands while the screen is
- *  still settling (rotation, resize) or on a busy machine can be lost, so it is repeated twice before giving up. */
+ *  still settling (rotation, resize) or on a busy machine can be lost, so it is repeated twice before giving up. The saved
+ *  resume positions are dropped first: the mock's title is 20 s long and would otherwise start where an earlier run left it,
+ *  near its end, and a check that it "still plays" a few seconds later would fail by itself. */
 async function playFirst(page, { timeoutMs = 14000, attempts = 3 } = {}) {
   let last;
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    await page.eval("document.querySelector('#list') && (document.querySelector('#list').scrollTop = 0); true");
+    await page.eval("typeof watchProg === 'object' && Object.keys(watchProg).forEach((id) => delete watchProg[id]); document.querySelector('#list') && (document.querySelector('#list').scrollTop = 0); true");
     await dev.sleep(500);
     last = await dev.tapElement(page, '#list .ch');
     const until = Date.now() + timeoutMs;
