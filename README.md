@@ -314,16 +314,17 @@ This generates:
 
 The UI is split into small files with explicit patterns so new platforms and features are additive:
 
-- **Strategy**: `Platform.profile` (`js/platform.js`) describes what each platform does (D-pad navigation, on-screen keyboard, dialog presentation, which meta chips the hero shows). Dialogs are shown by `DialogManager` as centered modals on desktop/TV and as **full-screen pages with a back bar on mobile**.
+- **Strategy**: `Platform.profile` (`js/platform.js`) describes what each platform does (D-pad navigation, on-screen keyboard, dialog presentation, which meta chips the hero shows, whether the browser's own `<video>` controls / the TV fullscreen bar / the HTML5 Fullscreen API are used). Dialogs are shown by `DialogManager` as centered modals on desktop/TV and as **full-screen pages with a back bar on mobile**.
 - **Chain of Responsibility**: every closable layer (keyboard, dialogs, fullscreen, series view, player) registers a handler with `BackNavigator`; the first that applies consumes Back.
-- **Adapter**: `NativeBridge` hides Capacitor/native APIs (orientation lock, hardware back, app version) behind one interface.
-- **Observer**: `Events` is a tiny pub/sub bus for decoupled features (e.g. `dialog:open`, `catalog:change`). Late subscribers can pass `{replay:true}` to receive the latest payload immediately.
-- **Mobile UI** is YouTube-style (top bar with search, chip row, thumbnail feed, watch page with swipeable action chips, bottom navigation). The hero is a compact card (small poster, two-line title, one rating/year line, Play and ♥). Every bar shares one side gutter (`--m-pad` in `styles/mobile.css`). **Settings** is a full-screen page of grouped cards: a playlist summary (connected server plus movie/series/channel counts, fed by the `catalog:change` event), an app-theme picker with a miniature preview per theme, a support row for the logs, and the installed app version (read through `NativeBridge.appVersion()`). All of its styles are scoped to `body.mobile` in `styles/mobile.css` and its behaviour lives in `js/mobile.js`, which exits immediately on desktop/TV.
+- **Adapter**: `NativeBridge` hides Capacitor/native APIs (orientation lock, status bar, hardware back, app version) behind one interface.
+- **Observer**: `Events` is a tiny pub/sub bus for decoupled features (e.g. `dialog:open`, `catalog:change`). Late subscribers can pass `{replay:true}` to receive the latest payload immediately. The player announces itself with `player:open`, `player:status` (`loading` / `ready` / `error`) and `player:close`, and accepts the intents `player:retry`, `player:seek-to` and `player:set-fullscreen`, so UI layers never reach into playback code.
+- **Mobile UI** is YouTube-style (top bar with search, chip row, thumbnail feed, watch page, bottom navigation). The hero is a compact card (small poster, two-line title, one rating/year line, Play and ♥). Every bar shares one side gutter (`--m-pad` in `styles/mobile.css`). **Settings** is a full-screen page of grouped cards: a playlist summary (connected server plus movie/series/channel counts, fed by the `catalog:change` event), an app-theme picker with a miniature preview per theme, a support row for the logs, and the installed app version (read through `NativeBridge.appVersion()`). All of its styles are scoped to `body.mobile` in `styles/mobile.css` and its behaviour lives in `js/mobile.js`, which exits immediately on desktop/TV.
+- **Mobile player** (`js/mobile-player.js`): the watch page is just the video with its title underneath (the app header is hidden there). The controls are drawn **inside the video frame**: close/chevron, episodes, start over, subtitles and ♥ along the top; rewind 10 s, play/pause and forward 10 s in the middle (a spinner replaces them while loading); time, fullscreen and a draggable progress bar (or a LIVE badge) along the bottom. Tap the picture to show or hide the controls (they fade out 3.5 s after playback starts), double-tap the left/right third to skip ∓10 s (keep tapping to keep skipping), and turn the phone sideways to enter fullscreen (turning it back leaves it). A failed stream shows a card with **Try again** and **Close**. The overlay only mirrors and presses the app's own action buttons and `player:*` events, so playback logic stays in `js/app.js`; the TV and desktop players are untouched.
 - Force a platform for previews with `?mobile=1`, `?tv=1` or `?desktop=1`.
 
 ### Android (Capacitor)
 
-The Android app wraps the same `index.html` in a native WebView using [Capacitor](https://capacitorjs.com/). On a phone the UI switches to a **mobile layout** (`body.mobile`): search bar on top, bottom navigation bar, touch-scrollable poster rows, swipeable hero banner, native soft keyboard, and landscape lock in fullscreen. The Android **Back** gesture closes dialogs/fullscreen/player first and exits at the root. You can preview the layout in any browser with `index.html?mobile=1`.
+The Android app wraps the same `index.html` in a native WebView using [Capacitor](https://capacitorjs.com/). On a phone the UI switches to a **mobile layout** (`body.mobile`): search bar on top, bottom navigation bar, touch-scrollable poster rows, swipeable hero banner, native soft keyboard, and landscape lock in fullscreen. The Android **Back** gesture closes dialogs/fullscreen/player first and exits at the root. You can preview the layout in any browser with `index.html?mobile=1`. Fullscreen inside the app is the CSS one (Capacitor's WebView rejects the HTML5 Fullscreen API): the status bar is hidden and the screen is locked to landscape while it is on.
 
 Requirements: Node.js 22+, JDK 21 and the Android SDK (Platform 36). Android Studio installs the JDK and SDK for you.
 
@@ -348,7 +349,7 @@ Three levels, from quickest to most complete:
    - Inspect the running WebView from desktop Chrome at `chrome://inspect/#devices`; read native logs with `adb logcat`.
    - Re-run `npm run android:sync` after every change to `index.html`, `js/` or `styles/`.
 
-What to check on a real device: Xtream login over plain HTTP; inline playback and fullscreen (rotates to landscape and back); Android Back closing the settings page, fullscreen, series and player in turn before exiting; the soft keyboard not covering the search box; the notch/status-bar safe areas; swiping the hero; the top bar hiding while scrolling. If the catalog loads but streams do not play inside the app, try `"CapacitorHttp": { "enabled": false }` in `capacitor.config.json` and sync again (the Xtream API then needs CORS or the proxy).
+What to check on a real device: Xtream login over plain HTTP; inline playback with the controls inside the video (tap to show/hide, double-tap to skip ±10 s, drag the progress bar, ♥ and CC); fullscreen via the button and by turning the phone sideways (status bar hidden, back to portrait on rotate-back); Android Back closing the settings page, fullscreen, series and player in turn before exiting; the soft keyboard not covering the search box; the notch/status-bar safe areas; swiping the hero; the top bar hiding while scrolling. If the catalog loads but streams do not play inside the app, try `"CapacitorHttp": { "enabled": false }` in `capacitor.config.json` and sync again (the Xtream API then needs CORS or the proxy).
 
 ## Project Structure
 
@@ -370,6 +371,8 @@ streamline-desktop/
 |-- js/native-bridge.js      Adapter over native shell features (Capacitor on Android, web fallback)
 |-- js/dialogs.js            DialogManager: modal vs full-screen-page presentation strategies
 |-- js/navigation.js         BackNavigator: prioritized chain of back handlers
+|-- js/mobile.js             Mobile-only features: top bar, settings page (exits early on desktop/TV)
+|-- js/mobile-player.js      Mobile player controls drawn inside the video frame (exits early on desktop/TV)
 |-- js/app.js                Catalog, player, history, subtitles, TV navigation and virtual keyboard
 |-- scripts/stage-web.js     Shared web-bundle staging for the LG webOS and Android builds
 |-- main.js                  Electron window, IPC, HTTP, logs, cache, and headers

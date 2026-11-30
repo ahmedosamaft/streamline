@@ -339,6 +339,7 @@ function recordHistory(item){
 }
 function renderStageIdlePrompt(){
   if(cur)return;
+  $('#msg').dataset.state='idle';
   const total=catalog.live.length+catalog.vod.length+catalog.series.length;
   if(!total){$('#msg').textContent='Add a playlist to start watching.';return}
   const last=hydrateHistoryItem(historyList[0]);
@@ -1302,6 +1303,16 @@ function seekBy(delta,accelerate=false){
   const durTxt=Number.isFinite(v.duration)&&v.duration>0?` / ${fmtTime(v.duration)}`:'';
   showSeekHud(`${seekBurstDelta>=0?'▶▶':'◀◀'} ${sign}${seekBurstDelta}s · ${fmtTime(nextPos)}${durTxt}`);
 }
+/** Jumps to an absolute position (touch scrubbing); marks the resume position as handled so it cannot override the user. */
+function seekTo(seconds){
+  const v=$('#v');
+  if(!cur||!Number.isFinite(seconds))return;
+  const max=Number.isFinite(v.duration)&&v.duration>0?v.duration-0.25:Infinity;
+  resumeApplied=true;
+  try{v.currentTime=Math.max(0,Math.min(max,seconds))}catch{}
+  updatePlaybackProgress(true);
+  updateFsCtrlUI();
+}
 function adjustVolume(delta){
   const v=$('#v');
   const curVol=v.muted&&delta>0?0:(Number.isFinite(v.volume)?v.volume:1);
@@ -1377,12 +1388,27 @@ function onPlaybackEnded(){
 function clearLoadingMsg(){
   if(!isStreamLoading)return;
   isStreamLoading=false;
-  $('#msg').textContent='';
+  setStageStatus('ready');
+}
+// The stage message doubles as the player status line. UI layers (e.g. the mobile controls) follow it through "player:status".
+function setStageStatus(state,text=''){
+  const msg=$('#msg');
+  msg.dataset.state=state;
+  msg.textContent=text;
+  Events.emit('player:status',{state,text});
 }
 function teardown(){const v=$('#v');v.onerror=null;if(hls){hls.destroy();hls=null}if(mp){mp.destroy();mp=null}}
+const PROGRESSIVE_URL=/\.(mp4|mkv|webm|mov|m4v|avi)(\?|$)/i;
+// A media file is not an HLS playlist: when hls.js is only a fallback for such a URL it gives up fast instead of retrying for a minute.
+const QUICK_MANIFEST_POLICY={default:{maxTimeToFirstByteMs:10000,maxLoadTimeMs:10000,timeoutRetry:{maxNumRetry:0,retryDelayMs:0,maxRetryDelayMs:0},errorRetry:{maxNumRetry:0,retryDelayMs:0,maxRetryDelayMs:0}}};
+let playFailures=[];
+function playFailureNote(){
+  const code=playFailures.map(r=>/HTTP (\d{3})/.exec(r)?.[1]).find(Boolean);
+  return code?` (server replied ${code})`:'';
+}
 function modesForUrl(u,isVod=false){
   if(/\.m3u8(\?|$)/i.test(u))return['hls','native','ts'];
-  if(/\.(mp4|mkv|webm|mov|m4v|avi)(\?|$)/i.test(u))return['native','hls','ts'];
+  if(PROGRESSIVE_URL.test(u))return['native','hls','ts'];
   return isVod?['native','ts','hls']:['ts','hls','native'];
 }
 function buildProxyUrl(targetUrl,ua=''){
@@ -1424,8 +1450,10 @@ function play(c,opts={}){
   $('#title').textContent=itemTitle(item);
   $('#sub').textContent=(resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)} · `:'')+(item.group||'');
   isStreamLoading=true;
-  $('#msg').textContent=resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…';
+  playFailures=[];
+  setStageStatus('loading',resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…');
   store.set('last',item.id||item.url);render();
+  Events.emit('player:open',item);
   const plan=buildPlayPlan(item);
   logApp('INFO',`Playing "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
   tryPlay(item,plan,0);
@@ -1434,20 +1462,23 @@ function tryPlay(c,plan,i){
   if(cur!==c)return;
   const stepItem=plan[i],v=$('#v');
   const next=reason=>{
-    if(reason)logApp('WARN',`Playback step ${stepItem?.m||'?'} failed for "${c.name}"`,reason);
+    if(reason){
+      playFailures.push(String(reason));
+      logApp('WARN',`Playback step ${stepItem?.m||'?'} failed for "${c.name}"`,reason);
+    }
     tryPlay(c,plan,i+1);
   };
   teardown();
   if(!stepItem){
     isStreamLoading=false;
     logApp('ERROR',`Could not play "${c.name}" after trying all modes`);
-    $('#msg').textContent='Could not play this stream. It may be offline, max connections reached, or format unsupported. Check Logs for details.';
+    setStageStatus('error',`Could not play this stream${playFailureNote()}. It may be offline, max connections reached, or format unsupported. Check Logs for details.`);
     return;
   }
   const {m}=stepItem,u=hasProxyActive()?buildProxyUrl(stepItem.url,xtSession?.ua||activeUA):stepItem.url;
   if(m==='hls'){
     if(!(window.Hls&&Hls.isSupported()))return next('HLS not supported');
-    hls=new Hls({lowLatencyMode:!c.isVod,startPosition:!resumeApplied&&resumeTarget>0?resumeTarget:-1});
+    hls=new Hls({lowLatencyMode:!c.isVod,startPosition:!resumeApplied&&resumeTarget>0?resumeTarget:-1,...(PROGRESSIVE_URL.test(stepItem.url)?{manifestLoadPolicy:QUICK_MANIFEST_POLICY}:{})});
     hls.loadSource(u);hls.attachMedia(v);
     hls.on(Hls.Events.MANIFEST_PARSED,()=>applyResumeIfNeeded());
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,()=>syncHlsSubtitleList());
@@ -2672,10 +2703,15 @@ function closePlayer(){
   isStreamLoading=false;
   renderStageIdlePrompt();
   render();
+  Events.emit('player:close');
   const row=prevId?$(`#list .ch[data-item-id="${CSS.escape(prevId)}"]`):document.querySelector('#list .ch');
   if(row&&isElVisible(row))setTvFocus(row);
 }
 $('#closePlayerBtn').onclick=closePlayer;
+// Intents sent by UI modules that do not call the player directly (e.g. the mobile controls overlay).
+Events.on('player:retry',()=>{if(cur)play(cur)});
+Events.on('player:seek-to',({time}={})=>seekTo(time));
+Events.on('player:set-fullscreen',({on,lock}={})=>{if(Boolean(on)!==isFullscreen())toggleFullscreen({lock})});
 function isFsCtrlVisible(){
   return Boolean(isFullscreen()&&$('#fsCtrlBar')?.classList.contains('show'));
 }
@@ -2708,7 +2744,7 @@ function hideFsCtrlBar(){
   }
 }
 function showFsCtrlBar(focusMode='keep'){
-  if(!isFullscreen())return;
+  if(!isFullscreen()||!Platform.profile.fullscreenBar)return;
   updateFsCtrlUI();
   const bar=$('#fsCtrlBar');
   if(!bar)return;
@@ -2743,8 +2779,9 @@ function toggleFsPlayAndBar(){
 function isFullscreen(){
   return Boolean(document.fullscreenElement||document.webkitFullscreenElement||document.body.classList.contains('stage-fs'));
 }
-function setMobileLandscape(on){
-  if(Platform.profile.lockLandscapeInFullscreen)NativeBridge.lockLandscape(on);
+function setMobileLandscape(on,lock=true){
+  if(Platform.profile.lockLandscapeInFullscreen&&(lock||!on))NativeBridge.lockLandscape(on);
+  if(Platform.isMobile)NativeBridge.setImmersive(on);
 }
 function exitFullscreenMode(){
   lastFsToggleAt=Date.now();
@@ -2758,7 +2795,7 @@ function exitFullscreenMode(){
   showSeekHud('← Minimized');
   renderSubOverlayNow();
 }
-function toggleFullscreen(){
+function toggleFullscreen(opts){
   if(Date.now()-lastFsToggleAt<300)return;
   lastFsToggleAt=Date.now();
   if(isFullscreen()){
@@ -2767,8 +2804,8 @@ function toggleFullscreen(){
     pushTvBackHistory('fullscreen');
     document.body.classList.add('stage-fs');
     $('#fs').textContent='Exit Fullscreen';
-    setMobileLandscape(true);
-    if(!tvMode&&$('.stage').requestFullscreen){
+    setMobileLandscape(true,opts?.lock!==false);
+    if(!tvMode&&Platform.profile.fullscreenApi&&$('.stage').requestFullscreen){
       $('.stage').requestFullscreen().catch(()=>{});
     }
     showFsCtrlBar('timeline');
@@ -3615,7 +3652,7 @@ function applyTvModeState(enabled){
   if(!isMobile)store.set('tvMode',tvMode);
   document.body.classList.toggle('tv-mode',tvMode);
   const v=$('#v');
-  if(v)v.controls=!tvMode;
+  if(v)v.controls=!tvMode&&Platform.profile.nativeVideoControls;
   $('#tvModeBtn').classList.toggle('pri',tvMode);
   $('#tvModeBtn').textContent=tvMode?'TV Mode: ON':'TV Mode';
   if(!cur){

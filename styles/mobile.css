@@ -12,10 +12,6 @@ body.mobile .stage{flex:none;aspect-ratio:16/9;width:100%;border-radius:var(--r-
 body.mobile .info{padding:12px 14px;gap:10px;border-radius:var(--r-card)}
 body.mobile .info h2{font-size:17px}
 body.mobile .info p{font-size:12px}
-body.mobile .np-kicker{font-size:10px}
-body.mobile .acts{flex-wrap:wrap;gap:8px;padding-top:10px}
-body.mobile .act-grp.end{margin-left:0}
-body.mobile .acts .pill{min-height:38px}
 body.mobile aside{height:auto;margin:0;padding:0;min-height:0}
 body.mobile .list{margin:0;padding:6px 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 body.mobile .groups{scrollbar-width:none}
@@ -44,13 +40,6 @@ body.mobile .tv-focus{outline:none!important;box-shadow:none!important;transform
 body.mobile .app-loader{padding-top:env(safe-area-inset-top)}
 body.mobile.stage-fs .stage{border-radius:0}
 body.mobile .stage:fullscreen video::-webkit-media-controls,body.mobile.stage-fs video::-webkit-media-controls{display:none!important}
-body.mobile .fs-ctrl{padding:28px 20px 18px;gap:10px}
-body.mobile .fs-title{font-size:18px}
-body.mobile .fs-time{font-size:14px}
-body.mobile .fs-hint{display:none}
-body.mobile .fs-btns{gap:8px}
-body.mobile .fs-btns .pill{font-size:14px;padding:8px 14px;min-height:38px}
-body.mobile .seekhud{font-size:13px;padding:6px 14px;max-width:86%;text-align:center}
 
 /* Dialogs become full-screen pages on mobile (see js/dialogs.js "page" presenter) */
 body.mobile dialog.page{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
@@ -134,23 +123,108 @@ body.mobile .ch b{font-size:14px;font-weight:600}
 body.mobile .ch .gr{font-size:12px}
 body.mobile .star,body.mobile .del-h{align-self:flex-start;padding:8px 10px}
 
-/* watch page: player pinned on top, title block and swipeable action chips below */
+/* watch page: the player is pinned on top (its controls are drawn inside it, see "Player controls" below), then the title block */
 body.mobile .stage{border-radius:0;border:0;box-shadow:none;aspect-ratio:16/9}
 body.mobile main{gap:0}
-body.mobile .info{padding:12px var(--m-pad) 4px;gap:10px;border:0;background:transparent;border-radius:0}
-body.mobile .np-kicker{display:none}
+body.mobile .info{padding:12px var(--m-pad) 8px;gap:10px;border:0;background:transparent;border-radius:0}
 body.mobile .info h2{font-size:17px;font-weight:700;line-height:1.3}
 body.mobile .info p{margin:2px 0 0;font-size:12.5px;color:var(--mute)}
-body.mobile .acts{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:6px var(--m-pad) 10px;margin:0 calc(-1 * var(--m-pad));border:0;scrollbar-width:none}
-body.mobile .act-grp,body.mobile .act-grp.end{flex:none;margin:0;gap:8px}
-body.mobile .act-grp.transport{padding:0;background:none;border-radius:0}
-body.mobile .acts .pill{min-height:36px;border-radius:18px;background:var(--surf);white-space:nowrap}
-body.mobile .acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn){font-size:13px;width:auto;padding:0 14px}
-body.mobile .acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn)::before{margin-right:6px}
-body.mobile .acts .pill::before{width:18px;height:18px}
-body.mobile .acts #playPauseBtn,body.mobile .acts #playPauseBtn:hover{min-width:0;padding:0 16px;background:var(--text);color:var(--bg)}
-body.mobile .act-grp.transport .pill{background:var(--surf)}
-body.mobile #closePlayerBtn{color:#ff6b6b}
+
+/* ---------- Player controls (built by js/mobile-player.js, drawn inside the video frame) ---------- */
+/* The button row under the video is replaced by the overlay; those buttons stay in the DOM because the overlay presses them.
+   The TV fullscreen bar and the seek toast are replaced too, and the header is only for browsing. */
+body.mobile .acts,body.mobile .np-kicker,body.mobile .seekhud,body.mobile .fs-ctrl{display:none!important}
+body.mobile:not(.no-media)>header{display:none}
+body.mobile:not(.no-media){background:linear-gradient(#000 env(safe-area-inset-top),var(--bg) env(safe-area-inset-top))}
+body.mobile:not(.no-media)>.wrap{padding-top:env(safe-area-inset-top)}
+body.mobile .stage{background:#000}
+body.mobile.stage-fs .stage{width:100vw!important;height:100dvh!important}
+body.mobile .mp{position:absolute;inset:0;z-index:8;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.mobile .mp::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.62),transparent 34%,transparent 54%,rgba(0,0,0,.74));opacity:0;transition:opacity .2s ease;pointer-events:none}
+body.mobile .mp.show::before,body.mobile .mp.err::before{opacity:1}
+body.mobile .mp svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .mp svg .f{fill:currentColor}
+body.mobile .mp svg text{fill:currentColor;stroke:none;font:700 7.2px/1 Roboto,system-ui,sans-serif}
+body.mobile .mp-btn{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer}
+body.mobile .mp-btn:active{background:rgba(255,255,255,.22)}
+/* each layer is invisible and untouchable until the controls are shown (the .mp root itself always catches taps) */
+body.mobile .mp-top,body.mobile .mp-center,body.mobile .mp-bottom,body.mobile .mp-caption{opacity:0;pointer-events:none;transition:opacity .2s ease}
+body.mobile .mp.show .mp-top,body.mobile .mp.show .mp-center,body.mobile .mp.show .mp-bottom{opacity:1;pointer-events:auto}
+/* icon pairs: only the one matching the state is displayed */
+body.mobile .mp .i-play,body.mobile .mp .i-pause,body.mobile .mp .i-expand,body.mobile .mp .i-shrink,body.mobile .mp .i-close,body.mobile .mp .i-down{display:none}
+body.mobile .mp.paused .i-play,body.mobile .mp:not(.paused) .i-pause{display:block}
+body.mobile:not(.stage-fs) .mp .i-expand,body.mobile:not(.stage-fs) .mp .i-close{display:block}
+body.mobile.stage-fs .mp .i-shrink,body.mobile.stage-fs .mp .i-down{display:block}
+
+body.mobile .mp-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:2px;padding:6px max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left))}
+body.mobile .mp-title{flex:1;min-width:0;display:none;padding:0 6px;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+body.mobile.stage-fs .mp-title{display:block}
+body.mobile .mp-tools{display:flex;margin-left:auto}
+body.mobile.stage-fs .mp-tools{margin-left:0}
+body.mobile .mp:not(.can-restart) [data-act="restart"],body.mobile .mp:not(.can-episodes) [data-act="episodes"]{display:none}
+body.mobile .mp.fav [data-act="favorite"] svg{fill:var(--heart);stroke:var(--heart)}
+body.mobile .mp.cc [data-act="subtitles"]::after{content:"";position:absolute;left:50%;bottom:7px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--acc)}
+
+body.mobile .mp-center{position:absolute;left:50%;top:50%;display:flex;align-items:center;justify-content:center;gap:clamp(18px,8vw,44px);transform:translate(-50%,-50%)}
+body.mobile .mp-skip{width:48px;height:48px;background:rgba(0,0,0,.42)}
+body.mobile .mp-skip svg{width:28px;height:28px}
+body.mobile .mp-play{width:62px;height:62px;background:rgba(0,0,0,.5)}
+body.mobile .mp-play svg{width:34px;height:34px}
+body.mobile .mp-spinner{display:none;width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.28);border-top-color:#fff;animation:mpSpin .8s linear infinite}
+body.mobile .mp.loading .mp-spinner{display:block}
+body.mobile .mp.loading .mp-skip,body.mobile .mp.loading .mp-play{display:none}
+body.mobile .mp.loading .mp-center,body.mobile .mp.loading .mp-caption{opacity:1}
+body.mobile .mp-caption{position:absolute;left:0;right:0;top:calc(50% + 38px);padding:0 16px;text-align:center;font-size:13px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+body.mobile .mp.err .mp-center,body.mobile .mp.err .mp-bottom,body.mobile .mp.err .mp-caption{display:none}
+body.mobile .mp.err .mp-top{opacity:1;pointer-events:auto}
+
+body.mobile .mp-bottom{position:absolute;left:0;right:0;bottom:0;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
+body.mobile.stage-fs .mp-bottom{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+body.mobile .mp-row{display:flex;align-items:center;justify-content:space-between;height:38px}
+body.mobile .mp-row .mp-btn{width:40px;height:40px;margin-right:-8px}
+body.mobile .mp-time{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+body.mobile .mp-total{opacity:.75}
+body.mobile .mp-live{display:none;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.08em}
+body.mobile .mp-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff3b3b}
+body.mobile .mp.live .mp-live{display:inline-flex}
+body.mobile .mp.live .mp-time,body.mobile .mp.live .mp-seek{display:none}
+body.mobile .mp-seek{position:relative;height:26px;margin:0 -6px;touch-action:none;cursor:pointer}
+body.mobile .mp-track{position:absolute;left:6px;right:6px;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:rgba(255,255,255,.34)}
+body.mobile .mp-fill{position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0) * 1%);border-radius:2px;background:var(--acc)}
+body.mobile .mp-knob{position:absolute;left:calc(var(--p,0) * 1%);top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--acc);transition:transform .12s ease}
+body.mobile .mp.scrub .mp-knob{transform:scale(1.55)}
+/* hairline progress that stays visible while the controls are hidden */
+body.mobile .mp-mini{position:absolute;left:0;bottom:0;height:2px;width:calc(var(--p,0) * 1%);background:var(--acc);opacity:0;transition:opacity .2s ease}
+body.mobile .mp:not(.show):not(.live):not(.loading):not(.err) .mp-mini{opacity:.95}
+
+/* double-tap skip feedback */
+body.mobile .mp-flash{position:absolute;top:0;bottom:0;width:36%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(255,255,255,.2);opacity:0;pointer-events:none;font-size:12px;font-weight:700}
+body.mobile .mp-flash-left{left:0;border-radius:0 100% 100% 0/0 50% 50% 0}
+body.mobile .mp-flash-right{right:0;border-radius:100% 0 0 100%/50% 0 0 50%}
+body.mobile .mp-flash.go{animation:mpFlash .62s ease-out}
+@keyframes mpFlash{0%{opacity:0}18%,70%{opacity:1}100%{opacity:0}}
+@keyframes mpSpin{to{transform:rotate(360deg)}}
+
+/* subtitles ride above the controls while those are visible, and are sized for a phone screen */
+body.mobile .subov{z-index:9;bottom:12px!important}
+body.mobile .mp.show~.subov{bottom:62px!important}
+body.mobile .subline{font-size:calc(var(--sub-sz,24px) * .62)!important;padding:3px 10px;border-radius:6px}
+body.mobile.stage-fs .subov{bottom:16px!important}
+body.mobile.stage-fs .mp.show~.subov{bottom:72px!important}
+body.mobile.stage-fs .subline{font-size:calc(var(--sub-sz,24px) * .85)!important}
+
+/* status line: "Loading…" is the spinner, a failure is a compact card with Try again / Close */
+body.mobile .msg{z-index:12;max-width:88%;max-height:calc(100% - 64px);overflow:auto;scrollbar-width:none;padding:10px 14px;gap:10px;border:0;border-radius:14px;background:rgba(0,0,0,.78);font-size:13px;line-height:1.4;transform:translateY(14px)}
+body.mobile .msg[data-state="loading"]{display:none}
+body.mobile .mp-msg-actions{display:flex;gap:10px}
+body.mobile .msg .pill{min-height:34px;padding:0 18px;font-size:13px}
+body.mobile .msg .pill:not(.pri){background:rgba(255,255,255,.16);color:#fff}
+
+/* a short landscape viewport (phone held sideways, not yet fullscreen): the player takes the whole screen */
+@media (orientation:landscape) and (max-height:500px){
+  body.mobile:not(.no-media) .stage{aspect-ratio:auto;height:100vh;height:100dvh}
+  body.mobile:not(.no-media) .info,body.mobile:not(.no-media)>#rail{display:none}
+}
 
 /* bottom navigation: icon over label, selected = bold white icon (no pill tile) */
 body.mobile #rail{background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));z-index:7}

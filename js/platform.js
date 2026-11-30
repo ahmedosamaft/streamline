@@ -7,6 +7,13 @@
   const ua=navigator.userAgent||'';
   const params=new URLSearchParams(location.search);
 
+  const isSmartTv=/web0s|webos|netcast|smarttv|smart-tv|lgtv|hbbtv|tizen|vidaa|bravia|viera/i.test(ua)||Boolean(global.PalmSystem||global.webOS);
+  const isNativeApp=Boolean(global.Capacitor?.isNativePlatform?.());
+  const looksMobile=/android|iphone|ipad/i.test(ua)&&!/tv|aft[a-z]|bravia|crkey/i.test(ua)&&!global.PalmSystem;
+  // Explicit query overrides (?mobile=1 / ?tv=1 / ?desktop=1) win over detection; handy for previews and tests.
+  const forced=params.get('mobile')==='1'?'mobile':(params.get('tv')==='1'?'tv':(params.get('desktop')==='1'?'desktop':''));
+  const isMobile=forced?forced==='mobile':(!isSmartTv&&(isNativeApp||looksMobile));
+
   const PROFILES={
     desktop:{
       id:'desktop',
@@ -15,6 +22,9 @@
       dialogPresentation:'modal',
       nativeFullscreen:true,
       lockLandscapeInFullscreen:false,
+      nativeVideoControls:true,  // the browser's own <video> controls (unless TV mode is on)
+      fullscreenBar:true,        // the app's remote-friendly fullscreen bar (js/app.js showFsCtrlBar)
+      fullscreenApi:true,
       heroMeta:['rate','year','genre','group','ago']
     },
     tv:{
@@ -24,6 +34,9 @@
       dialogPresentation:'modal',
       nativeFullscreen:false,
       lockLandscapeInFullscreen:false,
+      nativeVideoControls:true,  // shown only when TV mode is switched off; otherwise the app draws remote-friendly controls
+      fullscreenBar:true,
+      fullscreenApi:true,
       heroMeta:['rate','year','genre','group','ago']
     },
     mobile:{
@@ -33,16 +46,12 @@
       dialogPresentation:'page', // dialogs become full-screen pages with a back button
       nativeFullscreen:true,
       lockLandscapeInFullscreen:true,
+      nativeVideoControls:false, // touch controls are drawn inside the video frame (js/mobile-player.js)
+      fullscreenBar:false,
+      fullscreenApi:!isNativeApp, // Capacitor's WebChromeClient rejects HTML5 fullscreen: use the CSS one there
       heroMeta:['rate','year','ago'] // the small hero card keeps a single short meta line
     }
   };
-
-  const isSmartTv=/web0s|webos|netcast|smarttv|smart-tv|lgtv|hbbtv|tizen|vidaa|bravia|viera/i.test(ua)||Boolean(global.PalmSystem||global.webOS);
-  const isNativeApp=Boolean(global.Capacitor?.isNativePlatform?.());
-  const looksMobile=/android|iphone|ipad/i.test(ua)&&!/tv|aft[a-z]|bravia|crkey/i.test(ua)&&!global.PalmSystem;
-  // Explicit query overrides (?mobile=1 / ?tv=1 / ?desktop=1) win over detection; handy for previews and tests.
-  const forced=params.get('mobile')==='1'?'mobile':(params.get('tv')==='1'?'tv':(params.get('desktop')==='1'?'desktop':''));
-  const isMobile=forced?forced==='mobile':(!isSmartTv&&(isNativeApp||looksMobile));
 
   const profile=isMobile?PROFILES.mobile:((isSmartTv||forced==='tv')?PROFILES.tv:PROFILES.desktop);
 

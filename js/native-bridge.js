@@ -13,6 +13,7 @@
     },
     onHardwareBack(){},
     exitApp(){},
+    setImmersive(){},
     appVersion(){return Promise.resolve('')}
   };
 
@@ -29,6 +30,14 @@
       },
       onHardwareBack(cb){plugins.App?.addListener?.('backButton',cb)},
       exitApp(){plugins.App?.exitApp?.()},
+      /** Hides the system status bar while the player is fullscreen. */
+      setImmersive(on){
+        try{
+          const bar=plugins.StatusBar;
+          const p=on?bar?.hide?.():bar?.show?.();
+          p?.catch?.(()=>{});
+        }catch{}
+      },
       appVersion(){
         return Promise.resolve(plugins.App?.getInfo?.()).then(info=>String(info?.version||'')).catch(()=>'');
       }
