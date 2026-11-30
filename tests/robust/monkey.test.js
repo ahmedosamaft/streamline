@@ -45,7 +45,7 @@ const probe = (app) => app.page.evaluate(() => {
     focusCount: focus.length,
     focusVisible: focus.filter(vis).length,
     focusWhat: focus.slice(0, 2).map((e) => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}.${String(e.className).split(' ').slice(0, 2).join('.')}`),
-    // The known stranded-focus bug: the ring is left on a button of a dialog that has closed (see the todo in e2e/tv-navigation.test.js).
+    // The ring left on a button of a dialog that has closed (DialogManager afterClose now hands the focus back: e2e/player-tvdialogs.test.js).
     strandedInDialog: focus.some((e) => { const d = e.closest('dialog'); return Boolean(d) && !d.open; }),
     dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => d.id),
     typing: /INPUT|TEXTAREA|SELECT/.test(tag),
@@ -133,8 +133,6 @@ async function monkey(app, profile, { seed, seconds, label = '' }) {
   let spinnerSince = 0;
   let noFocusRun = 0;
   let softNoFocus = 0;
-  let stranded = 0;
-  let strandedRun = 0;
   const stop = (why, state) => {
     const file = path.join(REPORTS, `monkey-${profile}-${seed}${label ? `-${label}` : ''}.log`);
     try { fs.mkdirSync(REPORTS, { recursive: true }); fs.writeFileSync(file, `${why}\nstate ${JSON.stringify(state || {})}\n${trail.join('\n')}\n`); } catch { /* the message below carries the essentials */ }
@@ -170,18 +168,13 @@ async function monkey(app, profile, { seed, seconds, label = '' }) {
 
     if (profile === 'tv') {
       if (state.focusCount > 1) stop(`${state.focusCount} elements carry the focus ring: ${state.focusWhat.join(', ')}`, state);
-      if (state.focusCount === 1 && state.focusVisible !== 1) {
-        if (!state.strandedInDialog) stop(`the focus ring is on an element nobody can see: ${state.focusWhat.join(', ')}`, state);
-        stranded++;
-        strandedRun++;
-        if (strandedRun > 25) stop(`the focus ring has been stranded on a closed dialog's button for ${strandedRun} steps`, state);
-      } else strandedRun = 0;
+      if (state.focusCount === 1 && state.focusVisible !== 1) stop(`the focus ring is on ${state.strandedInDialog ? 'a button of a dialog that has closed' : 'an element nobody can see'}: ${state.focusWhat.join(', ')}`, state);
       if (state.focusCount === 0 && !state.playerOpen && !state.typing) { noFocusRun++; softNoFocus++; } else noFocusRun = 0;
       if (noFocusRun >= 8) stop('eight steps in a row without a focus ring on screen: the remote has nothing to move', state);
     }
     if (step % 25 === 0 && !(await app.alive())) stop('the page is not alive');
   }
-  return { steps: step, softNoFocus, stranded, closeCalls: await app.evaluate(() => window.__closeCalls || 0) };
+  return { steps: step, softNoFocus, closeCalls: await app.evaluate(() => window.__closeCalls || 0) };
 }
 
 /** Back to a usable screen the way a viewer would (no reload): close what is open, then use the app normally. */
@@ -203,7 +196,7 @@ suite('monkey', { size: 'small' }, ({ t, profile }) => {
     test: { timeout: (SECONDS + 150) * 1000 }
   }, async (app, ctx, nodeTest) => {
     const result = await monkey(app, profile, { seed: SEED, seconds: SECONDS });
-    nodeTest.diagnostic(`${profile}: ${result.steps} steps, ${result.softNoFocus} moments without a focus ring, ${result.stranded} with the ring stranded on a closed dialog (known bug), ${result.closeCalls} exit requests`);
+    nodeTest.diagnostic(`${profile}: ${result.steps} steps, ${result.softNoFocus} moments without a focus ring, ${result.closeCalls} exit requests`);
     app.assertNoErrors({ allow: R.PLAYER_NOISE });
 
     await recover(app, profile);

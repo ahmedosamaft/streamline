@@ -55,7 +55,8 @@ const isDialogOpen=DialogManager.isOpen;
 DialogManager.configure({
   order:['vkbdDlg','tvSelectDlg','tvExitDlg','logDlg','subDlg','dlg','settingsDlg'],
   beforeOpen(d,returnFocus){
-    if(tvFocusedEl&&!d.contains(tvFocusedEl))returnFocus.push(tvFocusedEl);
+    // what has the focus now, and where it sits: a card is replaced when the list renders behind the dialog, its place is not
+    if(tvFocusedEl&&!d.contains(tvFocusedEl))returnFocus.push({el:tvFocusedEl,desc:captureTvFocusDescriptor()});
     pushTvBackHistory(d.id||'dialog');
   },
   afterOpen(d,initialFocusEl){
@@ -65,9 +66,11 @@ DialogManager.configure({
   },
   afterClose(d,returnFocus){
     while(returnFocus.length){
-      const prev=returnFocus.pop();
-      if(prev&&document.body.contains(prev)&&isElVisible(prev)){setTvFocus(prev);return}
+      const{el,desc}=returnFocus.pop();
+      if(el&&document.body.contains(el)&&isElVisible(el)){setTvFocus(el);return}
+      if(restoreTvFocusDescriptor(desc))return;
     }
+    settleTvFocus();
   }
 });
 const openDialogModal=(d,initialFocusEl=null)=>DialogManager.open(d,initialFocusEl);
@@ -89,7 +92,7 @@ function captureTvFocusDescriptor(){
   return null;
 }
 function restoreTvFocusDescriptor(desc){
-  if(!desc)return;
+  if(!desc)return false;
   let next=null;
   if(desc.zone==='list-ch'){
     if(desc.id)next=$(`#list .ch[data-item-id="${CSS.escape(desc.id)}"]`);
@@ -112,7 +115,8 @@ function restoreTvFocusDescriptor(desc){
     else if(desc.fav)next=document.querySelector('#seriesNav [data-fav-series]');
     if(!next)next=document.querySelector('#seriesNav button');
   }
-  if(next&&isElVisible(next))setTvFocus(next);
+  if(next&&isElVisible(next)){setTvFocus(next);return true}
+  return false;
 }
 const subState={
   cues:[],enabled:false,label:'',langCode:'',delay:0,
@@ -1230,7 +1234,13 @@ function step(d){
   if(!playable.length)return;
   let i=playable.findIndex(x=>cur&&(x.id===cur.id||x.url===cur.url));
   i=Math.max(0,Math.min(playable.length-1,i+d));
-  if(playable[i]){play(playable[i]);document.querySelector('.ch.on')?.scrollIntoView({block:'nearest'})}
+  if(playable[i]){
+    const ringInList=tvMode&&Boolean(tvFocusedEl&&$('#list').contains(tvFocusedEl));
+    play(playable[i]);
+    const row=document.querySelector('.ch.on');
+    row?.scrollIntoView({block:'nearest'});
+    if(ringInList&&row)setTvFocus(row); // the list scrolls to the playing row: the ring goes with it instead of staying on a row that is out of view
+  }
 }
 
 function normalizeServerUrl(raw){
@@ -2815,6 +2825,36 @@ function visibleRect(el){
   return r.width>0&&r.height>0?r:null;
 }
 function isElVisible(el){return visibleRect(el)!==null}
+/** Where the remote lands when nothing sensible has the focus: the open title's card, the hero, the first card, a category chip, the rail, Settings. */
+function defaultTvFocus(){
+  for(const sel of['#list .ch.on','#list [data-hero="play"]','#list .ch','#groups .g.on','#groups .g','#rail .sec.on','#settingsBtn']){
+    const el=document.querySelector(sel);
+    if(el&&isElVisible(el))return el;
+  }
+  return null;
+}
+/** Whether the ring can be seen: rendered and not hidden. Unlike isElVisible it ignores [disabled]: a button that is busy still shows the ring. */
+function isRingShown(el){
+  if(!el||!el.isConnected||el.hidden||el.closest('[hidden]'))return false;
+  if(HAS_CHECK_VISIBILITY){
+    if(!el.checkVisibility({checkVisibilityCSS:true}))return false;
+  }else{
+    const st=getComputedStyle(el);
+    if(st.display==='none'||st.visibility==='hidden')return false;
+  }
+  const r=el.getBoundingClientRect();
+  return r.width>0&&r.height>0;
+}
+/** The element with the ring was hidden or removed by what just happened (a dialog closed, a title closed, a list was drawn again and
+ *  nothing is left in the same place): the ring goes to the layer that is up now, never stays on an element nobody can see. */
+function settleTvFocus(){
+  if(Platform.isMobile||isRingShown(tvFocusedEl))return;
+  const layer=getActiveModalDialog();
+  const next=layer?getDefaultFocusInDialog(layer):(tvMode?defaultTvFocus():null);
+  if(next&&setTvFocus(next))return;
+  tvFocusedEl?.classList.remove('tv-focus');
+  tvFocusedEl=null;
+}
 function getDefaultFocusInDialog(d){
   if(!d)return null;
   if(d.id==='vkbdDlg')return $('#vkGrid .vk-row .vk-btn')||$('#vkDoneTopBtn');
@@ -3380,6 +3420,9 @@ document.addEventListener('keyboardStateChange',e=>{
   webosKeyboardVisible=Boolean(e?.detail?.visibility);
 });
 
+// The remote's colour, transport and channel keys by keyCode or key name: what acts on the page, so what an open dialog must not pass through.
+const REMOTE_SHORTCUT_CODES=new Set([403,404,405,406,412,413,415,417,19,427,428]);
+const REMOTE_SHORTCUT_KEYS=new Set(['ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue','MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaRewind','MediaFastForward','ChannelUp','ChannelDown','PageUp','PageDown']);
 window.addEventListener('keydown',e=>{
   const kc=e.keyCode||e.which||0;
   const key=e.key||'';
@@ -3472,6 +3515,12 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if(webosKeyboardVisible)return;
+
+  // An open dialog owns the remote: its colour, transport and channel keys do nothing to the page behind it (the keyboard has its own, above).
+  if((REMOTE_SHORTCUT_CODES.has(kc)||REMOTE_SHORTCUT_KEYS.has(key))&&getActiveModalDialog()){
+    if(key!=='PageUp'&&key!=='PageDown')e.preventDefault(); // those two may still scroll a long dialog
+    return;
+  }
 
   // 4. LG Remote Color Buttons & Dedicated Media Keys
   if(kc===403||key==='ColorF0Red'){e.preventDefault();toggleFavFromRemote();return}
@@ -3599,6 +3648,12 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();
     const v=$('#v');v.paused?v.play().catch(()=>{}):v.pause();
   }
+},true);
+// TV: whatever a key just did (closed a title or a dialog, drew the list again), the remote must still have a ring to move. The arrow
+// keys only ever move it onto visible elements, so they are left out; the check runs once the key's own work has settled.
+window.addEventListener('keydown',e=>{
+  if(!tvMode||/^Arrow/.test(e.key||''))return;
+  requestAnimationFrame(settleTvFocus);
 },true);
 
 window.addEventListener('keyup',e=>{
