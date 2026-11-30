@@ -77,8 +77,10 @@
     wantsLite,
     refresh(){
       this.lite=wantsLite({mode:this.mode,profileId:profile.id,memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency,query:params.get('lite')||''});
-      const apply=()=>document.body.classList.toggle('fx-lite',this.lite);
-      if(document.body)apply();else document.addEventListener('DOMContentLoaded',apply,{once:true});
+      const doc=global.document;
+      if(!doc)return;
+      const apply=()=>doc.body.classList.toggle('fx-lite',this.lite);
+      if(doc.body)apply();else if(doc.addEventListener)doc.addEventListener('DOMContentLoaded',apply,{once:true});
     },
     set(mode){
       if(!FX_MODES.includes(mode))return;

@@ -883,9 +883,9 @@ function buildCard(it,idx,showGroup=false){
   const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
   const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
   const title=dispName(it),d=UI.dir(title);
-  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
     ${renderThumb(it,badge,prog,extra)}
-    <b dir="${d}">${esc(title)}</b><span class="gr" dir="${d}">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
+    <b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
 }
 function heroMetaHtml(it){
   const rate=UI.ratingValue(it.rating);
@@ -1148,7 +1148,7 @@ function render(){
       const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
       return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
         ${renderThumb(it,badge,p)}
-        <div class="tx"><b dir="${UI.dir(dispTitle)}">${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
+        <div class="tx" dir="${UI.dir(dispTitle)}"><b>${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
         ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">${UI.ico('close')}</button></div>`;
     }).join('');
@@ -1201,7 +1201,7 @@ function render(){
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
       return `<div class="ch ep ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" data-item-id="${esc(e.id)}" role="button" tabindex="0">
         ${renderThumb(e,'EP',epProg,`<span class="ep-no">${esc(e.epNum||idx+1)}</span>`)}
-        <div class="tx"><b dir="${UI.dir(e.name)}">${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
+        <div class="tx" dir="${UI.dir(e.name)}"><b>${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
         ${favButton(e,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
     }).join('')
       :(hasQ?UI.state({icon:'search',title:`No episodes match “${rawQ.trim()}”`,text:`Nothing in “${dispName(s)}” matches your search.`,actions:[`<button class="pill" type="button" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button>`]})
@@ -1301,7 +1301,7 @@ function render(){
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
     return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
-      <div class="tx"><b dir="${UI.dir(dispName(it))}">${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
+      <div class="tx" dir="${UI.dir(dispName(it))}"><b>${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
