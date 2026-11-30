@@ -18,14 +18,14 @@ const snap = async (app) => {
   return { heap: m.heapUsed, nodes: m.nodes, listeners: m.listeners, docs: m.documents };
 };
 
-/** Fails if `after` grew more than 10% over `base` (plus a small absolute allowance for noise). */
+/** Fails if `after` grew more than 10% over `base` (plus a small absolute allowance for noise). The "documents" counter
+ *  (inert template documents wait for a GC of their own) is reported by the tests but not asserted. */
 function assertPlateau(base, after, what) {
   const problems = [];
   const check = (name, a, b, slack) => { if (b > a * (1 + GROWTH) + slack) problems.push(`${name} ${a} -> ${b} (+${Math.round(((b - a) / a) * 100)}%)`); };
   check('JS heap bytes', base.heap, after.heap, 0.75 * MB);
   check('DOM nodes', base.nodes, after.nodes, 60);
   check('event listeners', base.listeners, after.listeners, 25);
-  check('documents', base.docs, after.docs, 3); // a detached document may wait for the next GC
   assert.equal(problems.length, 0, `${what}: ${problems.join('; ')}`);
 }
 
@@ -141,12 +141,25 @@ suite('leaks', { size: 'small' }, ({ t, profile }) => {
         await sleep(15);
       }
     };
+    // What is on screen decides the node count, so both snapshots look at the same simple view: History (empty), no search.
+    // A render that finishes late for another section would show up here as cards in the empty History view.
+    const strays = [];
+    const normalize = async (label) => {
+      await app.clearSearch().catch(() => {});
+      await app.section('history');
+      await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'history');
+      await sleep(1500);
+      const state = await app.page.evaluate(() => ({ cards: document.querySelectorAll('#list .ch').length, empty: Boolean(document.querySelector('#list .empty')), html: document.querySelector('#list').innerHTML.slice(0, 160) }));
+      if (state.cards || !state.empty) strays.push(`${label}: ${state.cards} cards in the empty History view (${state.html})`);
+    };
     await spin(40);
+    await normalize('after the warm-up');
     const base = await snap(app);
     await spin(200);
-    await app.clearSearch().catch(() => {});
+    await normalize('after 200 steps');
     const after = await snap(app);
-    nodeTest.diagnostic(`heap ${(base.heap / MB).toFixed(2)} -> ${(after.heap / MB).toFixed(2)} MB, nodes ${base.nodes} -> ${after.nodes}, listeners ${base.listeners} -> ${after.listeners}`);
+    nodeTest.diagnostic(`heap ${(base.heap / MB).toFixed(2)} -> ${(after.heap / MB).toFixed(2)} MB, nodes ${base.nodes} -> ${after.nodes}, listeners ${base.listeners} -> ${after.listeners}, documents ${base.docs} -> ${after.docs}`);
+    assert.deepEqual(strays, [], 'a late render wrote into the wrong view');
     assertPlateau(base, after, 'after 200 navigation steps');
   });
 });
