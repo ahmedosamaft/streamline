@@ -115,6 +115,22 @@ function pageInstrumentation({ seed, seedRandom, flag }) {
   watchBoot();
 }
 
+/** Event-loop lag: a 50 ms timer whose lateness is recorded (opt-in with { lag: true }; read it with app.lag()). */
+function lagSampler() {
+  const lag = { max: 0, over100: 0, over500: 0, samples: 0 };
+  window.__slLag = lag;
+  let last = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const late = now - last - 50;
+    last = now;
+    lag.samples++;
+    if (late > lag.max) lag.max = late;
+    if (late > 100) lag.over100++;
+    if (late > 500) lag.over500++;
+  }, 50);
+}
+
 async function launchBrowser({ headed = config().headed, args = [] } = {}) {
   return chromium.launch({ channel: 'chrome', headless: !headed, args: [...BROWSER_ARGS, ...args] });
 }
@@ -156,6 +172,11 @@ async function openApp(opts = {}) {
       serviceWorkers: 'block'
     });
     await context.addInitScript(pageInstrumentation, { seed, seedRandom: opts.seedRandom !== false, flag: '__sl_seeded' });
+    if (opts.lag) await context.addInitScript(lagSampler);
+    // Extra page-side setup that must run before any app script (break a browser API, fill storage...): fn or { fn, arg }.
+    for (const script of [].concat(opts.initScripts || [])) await (typeof script === 'function' ? context.addInitScript(script) : context.addInitScript(script.fn, script.arg));
+    // Keeps fuzzing away from the real internet (subtitle lookups, update checks): only this machine is reachable.
+    if (opts.isolate) await context.route((url) => /^https?:$/.test(url.protocol) && !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname), (route) => route.abort('blockedbyclient'));
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send('Performance.enable');
@@ -303,6 +324,43 @@ async function openApp(opts = {}) {
       waitReady,
       /** Resolves when no <dialog> is open (the login dialog closes a little after the catalog first shows). */
       waitNoDialogs: ({ timeout = 15000 } = {}) => page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout, polling: 50 }),
+      /** True when the page still answers within `timeout` (not crashed, not locked up) and has a document body. */
+      async alive({ timeout = 4000 } = {}) {
+        try { return await withTimeout(page.evaluate(() => Boolean(document.body) && document.readyState !== 'loading'), timeout, 'page.evaluate'); } catch { return false; }
+      },
+      /** Event-loop lag of the page (open with { lag: true }): { max, over100, over500, samples }; { reset: true } starts a new window. */
+      lag: ({ reset = false } = {}) => page.evaluate((r) => {
+        const l = window.__slLag;
+        if (!l) return null;
+        const out = { ...l };
+        if (r) Object.assign(l, { max: 0, over100: 0, over500: 0, samples: 0 });
+        return out;
+      }, reset),
+      /** What the viewer is left with: loader, cards, counts, open dialogs, toasts, the boot-failure card, ways forward. */
+      view: () => page.evaluate((s) => {
+        const visible = (el) => Boolean(el) && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+        const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+        const loader = document.querySelector(s.loader);
+        const on = document.querySelector('#sections .sec.on');
+        const dialogs = [...document.querySelectorAll('dialog[open]')].map((d) => d.id);
+        const actions = [...document.querySelectorAll('#list .empty button, #list [data-open-xt]')].filter(visible).map(text);
+        return {
+          loader: Boolean(loader) && !loader.hidden,
+          loaderText: loader && !loader.hidden ? text(loader) : '',
+          cards: document.querySelectorAll(s.card).length,
+          section: on ? on.dataset.sec : '',
+          counts: Object.fromEntries(['history', 'vod', 'series', 'live'].map((n) => [n, text(document.querySelector(`#cnt-${n}`))])),
+          dialogs,
+          loginError: text(document.querySelector(s.loginError)),
+          toasts: [...document.querySelectorAll('.sl-toast')].map(text),
+          fatal: Boolean(document.querySelector('.sl-fatal')),
+          offlineBanner: visible(document.querySelector('.sl-offline')),
+          emptyState: text(document.querySelector('#list .empty .state-title')) || text(document.querySelector('#list .empty')),
+          actions,
+          skeleton: Boolean(document.querySelector('#list .sk')),
+          noMedia: document.body.classList.contains('no-media')
+        };
+      }, PAGE_SEL),
       fillLogin,
       loginViaUi,
       evaluate: (fn, arg) => page.evaluate(fn, arg),

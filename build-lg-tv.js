@@ -301,14 +301,16 @@ function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.mkdirSync(path.join(OUT_DIR, 'vendor'), { recursive: true });
 
-  // 1. Generate 80x80 (icon.png) and 130x130 (largeIcon.png) icons from icon.ico
-  const srcImg = decodeLargestPngFromIco(path.join(ROOT, 'icon.ico'));
-  const icon80 = encodeRgbaToPng(80, 80, resizeRgba(srcImg, 80, 80));
-  const icon130 = encodeRgbaToPng(130, 130, resizeRgba(srcImg, 130, 130));
-  fs.writeFileSync(path.join(ROOT, 'icon.png'), icon80);
-  fs.writeFileSync(path.join(ROOT, 'largeIcon.png'), icon130);
-  fs.writeFileSync(path.join(OUT_DIR, 'icon.png'), icon80);
-  fs.writeFileSync(path.join(OUT_DIR, 'largeIcon.png'), icon130);
+  // 1. LG icons: the committed brand renders (scripts/build-brand.js); rebuilt from icon.ico only when one is missing.
+  let fallbackImg;
+  for (const [file, size] of [['icon.png', 80], ['largeIcon.png', 130]]) {
+    const source = path.join(ROOT, file);
+    if (!fs.existsSync(source)) {
+      fallbackImg = fallbackImg || decodeLargestPngFromIco(path.join(ROOT, 'icon.ico'));
+      fs.writeFileSync(source, encodeRgbaToPng(size, size, resizeRgba(fallbackImg, size, size)));
+    }
+    fs.copyFileSync(source, path.join(OUT_DIR, file));
+  }
   fs.copyFileSync(path.join(ROOT, 'icon.ico'), path.join(OUT_DIR, 'icon.ico'));
 
   // 2. Copy appinfo.json
@@ -323,7 +325,7 @@ function main() {
   const ipkPath = path.join(DIST_DIR, ipkName);
   const res = buildIpkFromDir(OUT_DIR, appInfo, ipkPath);
 
-  console.log(`✓ Generated LG webOS icons: icon.png (80x80), largeIcon.png (130x130)`);
+  console.log(`✓ LG webOS icons: icon.png (80x80), largeIcon.png (130x130)`);
   console.log(`✓ Staged webOS app directory: ${OUT_DIR}`);
   console.log(`✓ Packaged LG webOS installer (${res.method}): ${res.path}`);
 }

@@ -7,6 +7,7 @@
  * leak   open/close a movie (native) and a live channel (hls.js -> native fallback) N times; heap / DOM nodes / listeners.
  * dpad   TV profile, 6x CPU, a 500-card grid: key -> next frame latency per D-pad press, plus the focus trace.
  * seek   main-thread cost of seek key presses with a large watch history, and of pausing with a 500-card list.
+ * playcpu main-thread time per 10 s of playback, of seeking and of a paused player (6x CPU, TV, 500 cards behind the player).
  * Prints a table and writes tests/reports/player-bench-<label>.json. One browser at a time, everything closed on exit. */
 
 const fs = require('fs');
@@ -340,9 +341,54 @@ async function seek() {
   return out;
 }
 
+/** Steady-state cost of watching: main-thread time per 10 s of playback (6x CPU, TV profile, a 500-card list behind the player). */
+async function playcpu() {
+  const stack = await h.startStack({ size: 'default', root: ROOT });
+  const browser = await h.launchBrowser();
+  const out = {};
+  let app;
+  try {
+    app = await h.openApp({ profile: 'tv', stack, browser });
+    await app.search('a');
+    out.cards = await app.cardCount();
+    await app.evaluate(() => { play(shownItems.find((x) => x.url && x.kind === 'vod')); });
+    await app.waitPlaying({ minTime: 1.2, timeout: 30000 });
+    // the mock clip is 20 s long: loop it so the player stays open for the whole measurement instead of ending mid-window
+    await app.evaluate(() => { document.getElementById('v').loop = true; if (!isFullscreen()) toggleFullscreen(); }); // openItem() does the same on a TV
+    await app.sleep(500);
+    await app.throttle({ cpu: 6 });
+    const windowCost = async (label, during) => {
+      const rows = [];
+      for (let i = 0; i < Number(opt('windows', 5)); i++) {
+        await app.sleep(1200);
+        const a = await app.metrics();
+        await during();
+        const b = await app.metrics();
+        rows.push({ scriptMs: b.scriptMs - a.scriptMs, layoutMs: b.layoutMs - a.layoutMs, styleMs: b.styleMs - a.styleMs, taskMs: b.taskMs - a.taskMs });
+      }
+      out[label] = Object.fromEntries(['scriptMs', 'layoutMs', 'styleMs', 'taskMs'].map((k) => [k, h.median(rows.map((r) => r[k]))]));
+    };
+    await windowCost('playing10s', () => app.sleep(10000));
+    // seeking keeps the control bar and the progress UI updating every frame
+    await windowCost('seeking10s', async () => {
+      for (let i = 0; i < 20; i++) { await app.press(i % 2 ? 'Left' : 'Right'); await app.sleep(450); }
+      await app.sleep(1000);
+    });
+    await app.evaluate(() => document.getElementById('v').pause());
+    await windowCost('paused10s', () => app.sleep(10000));
+    await app.throttle({ cpu: 1 });
+    app.assertNoErrors();
+  } finally {
+    if (app) await app.close();
+    await browser.close().catch(() => {});
+    await stack.stop();
+  }
+  return out;
+}
+
 (async () => {
   const result = { label: LABEL, root: ROOT, at: new Date().toISOString() };
-  const scenarios = { boot, leak, dpad, dpadab, vkbd, seek };
+  const scenarios = { boot, leak, dpad, dpadab, vkbd, seek, playcpu };
   for (const name of ONLY) {
     if (!scenarios[name]) continue;
     const started = Date.now();

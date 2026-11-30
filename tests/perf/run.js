@@ -1,6 +1,7 @@
 'use strict';
 /* Performance suite: node tests/perf/run.js --label baseline [--root DIR] [--profile mobile,tv,desktop]
  *                   [--size small,default,huge] [--cpu 1,4,6] [--net none,fast3g] [--runs 3] [--full] [--no-interact]
+ *                   [--note TEXT] (free text kept in the report, e.g. for a root exported with git archive, which has no git info)
  * Without --profile/--size/--cpu it runs a standard set of cells (mobile 1x/4x, TV 1x/6x, desktop 1x; small, default
  * and huge catalogs). Results go to tests/reports/<label>.json and a table; compare two runs with
  * node tests/perf/compare.js A.json B.json. One browser at a time, everything is stopped when done. */
@@ -57,7 +58,7 @@ function gitInfo(root) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('node tests/perf/run.js --label NAME [--root DIR] [--profile a,b] [--size a,b] [--cpu 1,4,6] [--net none,fast3g] [--runs N] [--full] [--no-interact] [--list]');
+    console.log('node tests/perf/run.js --label NAME [--root DIR] [--note TEXT] [--profile a,b] [--size a,b] [--cpu 1,4,6] [--net none,fast3g] [--runs N] [--full] [--no-interact] [--list]');
     return 0;
   }
   const label = args.label || 'adhoc';
@@ -70,6 +71,7 @@ async function main() {
   const git = gitInfo(root);
   const report = {
     label,
+    note: args.note || '',
     startedAt: new Date().toISOString(),
     root,
     ...git,
@@ -81,7 +83,7 @@ async function main() {
     runs,
     cells: []
   };
-  console.log(`perf "${label}"  root=${root}  commit=${git.commit}${git.dirty ? '+dirty' : ''}  cells=${cells.length}  runs=${runs}`);
+  console.log(`perf "${label}"  root=${root}  commit=${git.commit}${git.dirty ? '+dirty' : ''}${args.note ? `  (${args.note})` : ''}  cells=${cells.length}  runs=${runs}`);
 
   const sizes = [...new Set(cells.map((c) => c.size))];
   let n = 0;

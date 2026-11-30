@@ -311,6 +311,23 @@ test('kv: values that cannot be cloned fail softly', async () => {
   assert.equal(await kv.set('good', 1), true);
 });
 
+test('kv.dropMemory() forgets the in-memory copies but IndexedDB still serves them', async () => {
+  const idb = fakeIndexedDB();
+  const kv = S.createKv({ indexedDB: idb });
+  await kv.set('seriesEps:1', { episodes: [{ id: 1 }] });
+  await kv.set('seriesEps:2', { episodes: [{ id: 2 }] });
+  assert.equal(kv.mem.size, 2);
+  assert.equal(kv.dropMemory(), 2);
+  assert.equal(kv.mem.size, 0);
+  assert.equal(kv.dropMemory(), 0);
+  assert.deepEqual(await kv.get('seriesEps:2'), { episodes: [{ id: 2 }] }, 'read back from IndexedDB');
+  assert.equal(kv.mem.size, 1, 'and cached again');
+  const noDb = S.createKv({ indexedDB: null });
+  await noDb.set('a', 1);
+  assert.equal(noDb.dropMemory(), 1, 'without IndexedDB the memory copy is all there is: dropping it is the caller\'s call');
+  assert.equal(await noDb.get('a'), null);
+});
+
 test('create() wires both stores to a global object', async () => {
   const g = { localStorage: fakeLocalStorage(), indexedDB: fakeIndexedDB() };
   const { store, kv } = S.create(g);

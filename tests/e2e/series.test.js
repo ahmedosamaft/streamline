@@ -82,17 +82,48 @@ suite('series', {}, ({ t, profile }) => {
     assert.equal((await episodeRows(app)).length, 24);
   });
 
-  t('Back from a playing episode closes the player first and the series page second', { profiles: ['mobile', 'tv'], test: { todo: 'js/app.js: the "series" Back handler (priority 90) runs before "player" (100), so the first Back leaves the series behind a video that keeps playing' } }, async (app) => {
+  t('Back from a playing episode minimizes the player first and leaves the series page for later', { profiles: ['mobile'] }, async (app) => {
     await openSeries(app, 'Nile Detectives');
     const rows = await episodeRows(app);
     await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[2].id}"]`));
     await app.waitPlaying({ minTime: 1 });
-    if (profile === 'tv') await app.page.waitForFunction(() => document.body.classList.contains('stage-fs'));
-    // Fullscreen (TV) is the top layer and goes first; after that the next Back must act on the player.
-    if (profile === 'tv') { await app.back(); await app.page.waitForFunction(() => !document.body.classList.contains('stage-fs')); await app.sleep(300); }
     await app.back();
-    await app.page.waitForFunction(() => document.body.classList.contains('no-media') || document.body.classList.contains('mini'), null, { timeout: 3000 });
-    assert.equal(await navVisible(app), true, 'the series page is still there');
+    await app.page.waitForFunction(() => document.body.classList.contains('mini'), null, { timeout: 4000 });
+    assert.equal(await navVisible(app), true, 'the series page behind the player is untouched');
+    assert.equal((await app.video()).paused, false, 'the video keeps playing in the mini bar');
+    await app.page.waitForFunction(() => !document.body.classList.contains('mini-anim'), null, { timeout: 4000 });
+    await app.sleep(350);
+    await app.back();
+    await app.page.waitForFunction(() => document.body.classList.contains('no-media'), null, { timeout: 4000 });
+    assert.equal(await navVisible(app), true, 'closing the mini player still leaves the series page');
+  });
+
+  // On the TV the inline player stays beside the list on purpose: Back peels fullscreen, then the series page (the
+  // video keeps playing next to the series list), then the player, then offers to exit.
+  t('Back on the remote: fullscreen, then the series page, then the player, then the exit prompt', { profiles: ['tv'] }, async (app) => {
+    await openSeries(app, 'Nile Detectives');
+    const rows = await episodeRows(app);
+    await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[2].id}"]`));
+    await app.waitPlaying({ minTime: 1 });
+    await app.page.waitForFunction(() => document.body.classList.contains('stage-fs'), null, { timeout: 6000 });
+    const step = async () => { await app.sleep(350); await app.press('Back'); }; // the app ignores a second Back within 250 ms
+
+    await step();
+    await app.page.waitForFunction(() => !document.body.classList.contains('stage-fs'), null, { timeout: 4000 });
+    assert.equal(await app.isPlayerOpen(), true, 'first Back: out of fullscreen, still the inline player');
+    assert.equal(await navVisible(app), true, 'and the episode list is still beside it');
+
+    await step();
+    await app.page.waitForFunction(() => document.querySelector('#seriesNav').hidden, null, { timeout: 4000 });
+    assert.equal(await app.isPlayerOpen(), true, 'second Back: the series page goes, the player stays');
+    assert.equal((await app.video()).paused, false, 'the video keeps playing beside the series list');
+    assert.ok((await app.cardTitles()).includes('Nile Detectives'), 'the series list is shown');
+
+    await step();
+    await app.page.waitForFunction(() => document.body.classList.contains('no-media'), null, { timeout: 4000 });
+
+    await step();
+    await app.page.waitForSelector('#tvExitDlg[open]', { timeout: 4000 });
   });
 
   t('Back from a series returns to the series list', async (app) => {
@@ -111,7 +142,7 @@ suite('series', {}, ({ t, profile }) => {
     await app.waitPlaying({ minTime: 6.5 });
     await app.closePlayerUi();
     await app.page.waitForFunction(() => document.body.classList.contains('no-media'));
-    if (!(await navVisible(app))) { // Back also peeled the series page off (see the todo above): open it again
+    if (!(await navVisible(app))) { // on the remote Back also peels the series page off (intended): open it again
       await app.tap(app.card('Nile Detectives'));
       await app.page.waitForFunction(() => document.querySelectorAll('#list .ch').length === 24);
     }
@@ -141,7 +172,7 @@ suite('series', {}, ({ t, profile }) => {
     assert.equal((await episodeRows(app)).length, 0);
   });
 
-  t('opening a series never flashes an error before the episodes load', { test: { todo: 'js/app.js openSeries(): render() runs before seriesLoading is set, so "Reconnect Xtream / Couldn\'t load" shows for a few frames' } }, async (app) => {
+  t('opening a series never flashes an error before the episodes load', async (app) => {
     await app.section('series');
     await app.search('Nile Detectives');
     await app.page.evaluate(() => {

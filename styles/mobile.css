@@ -69,7 +69,7 @@ body.mobile #list .card .gr{font-size:12px}
 body.mobile .card-rate,body.mobile .card-fav,body.mobile .live-tag{top:8px}
 body.mobile .card-rate,body.mobile .live-tag{left:8px}
 body.mobile .card-fav{right:8px}
-body.mobile #list .card .thumb::before{font-size:2.4em}
+body.mobile #list .card .thumb.nop::before{font-size:2.4em}
 body.mobile .morenote{padding:12px var(--m-pad)}
 @media (orientation:landscape) and (max-height:500px){
   body.mobile .card-grid,body.mobile .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
@@ -79,10 +79,9 @@ body.mobile .morenote{padding:12px var(--m-pad)}
 body.mobile .ch{padding:6px var(--m-pad);gap:12px;border-radius:0}
 body.mobile .ch.on{background:var(--surf)}
 body.mobile .ch.on::before{display:none}
-body.mobile .ch{--tw:128px}
-body.mobile .ch.poster{--tw:72px}
-body.mobile .ch.ep{--tw:132px}
-body.mobile .ch .thumb{border-radius:var(--r-card)}
+body.mobile .ch .thumb{width:128px;border-radius:var(--r-card)}
+body.mobile .ch.poster .thumb{width:72px}
+body.mobile .ch.ep .thumb{width:132px}
 body.mobile .ch b{font-size:14px;line-height:1.35}
 body.mobile .star,body.mobile .del-h{align-self:flex-start;width:40px;height:40px}
 
