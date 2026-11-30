@@ -2488,8 +2488,9 @@ $('#subFileInput').onchange=async e=>{
 $('#playPauseBtn').onclick=()=>{
   if(!cur)return;
   const v=$('#v');
-  if(v.paused){v.play().catch(()=>{});showSeekHud('▶ Playing')}
+  if(v.paused){v.play().catch(()=>setPlayPauseLabel(v.paused));showSeekHud('▶ Playing')}
   else{v.pause();showSeekHud('II Paused')}
+  setPlayPauseLabel(v.paused); // the media events confirm it, but the button must not trail the click by a task
 };
 $('#seekBackBtn').onclick=()=>seekBy(-10);
 $('#seekFwdBtn').onclick=()=>seekBy(10);
