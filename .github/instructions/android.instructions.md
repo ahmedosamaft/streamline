@@ -9,7 +9,8 @@ Hand-written code lives in `android/app/src/main/java/com/streamline/iptv/`; eve
 
 | File | Role |
 |---|---|
-| `MainActivity.java` | `BridgeActivity`; registers `PlaybackPlugin` and `ShellPlugin` **before** `super.onCreate`; launch splash; the `renderGuard` listener (renderer-loss recovery, splash release); WebView text zoom for the system font scale |
+| `MainActivity.java` | `BridgeActivity`; registers `PlaybackPlugin` and `ShellPlugin` **before** `super.onCreate`; launch splash; the `renderGuard` listener (renderer-loss recovery, splash release on a failed page); WebView text zoom for the system font scale |
+| `MainFrameWebViewClient.java` | `BridgeWebViewClient` installed after `super.onCreate`: only a main-frame error reaches the `WebViewListener`s (Capacitor reports every failed request, a poster included) |
 | `StreamlineApplication.java`, `Startup.java` | the `Application` and the `Startup` logcat timeline (`adb logcat -s Startup`) |
 | `LaunchSplash.java`, `Backdrop.java` | brand overlay until the page paints (`Shell.ready()`, 8 s safety limit); remembered page colour for the window and WebView |
 | `ShellPlugin.java` | Capacitor plugin `Shell`: `ready`, `setBackdrop`, event `memory` (from `onTrimMemory`) |
@@ -25,7 +26,7 @@ Generated and tracked but **never hand-edited**: `android/capacitor.settings.gra
 2. **Never request audio focus natively.** The WebView already manages it; a second request makes the WebView lose focus and pause itself.
 3. **The WebView pauses a playing `<video>` when the page is hidden.** Background playback depends on the foreground service plus `PlaybackSession.carryOnInBackground` in `js/mobile.js`. Do not remove either.
 4. **Status bar:** `StatusBar` and `SystemBars` each re-apply the last style they got after a configuration change; `NativeBridge.setStatusBarBackdrop` therefore sets both. Never set only one. The window and WebView background follow the page through `Shell.setBackdrop`.
-5. **The renderer can die.** `MainActivity` recovers (recreate; up to 3 losses in 60 s, the 4th ends the app quietly) and ends the playback session; keep `onDestroy` destroying the WebView. Any new native state tied to the page must be released in `endSession`/`onDestroy`. `renderGuard.onReceivedError` releases the launch splash on any failed load, a subresource included (an open item: narrow it to the main frame, [docs/STATUS.md](../../docs/STATUS.md)).
+5. **The renderer can die.** `MainActivity` recovers (recreate; up to 3 losses in 60 s, the 4th ends the app quietly) and ends the playback session; keep `onDestroy` destroying the WebView. Any new native state tied to the page must be released in `endSession`/`onDestroy`. The launch splash is released by the page's `Shell.ready()` or by a failed *main frame* only: `MainFrameWebViewClient` keeps a failed subresource (a poster on a dead host) away from `renderGuard`; do not hand a `WebViewListener` anything it must not treat as "the page failed". Scenario `splash` checks it.
 6. **Memory pressure** reaches the page as `memory:low` through `Shell`; keep the level mapping in `ShellPlugin.report` in step with `docs/ANDROID.md`.
 7. **Cleartext is on by design** (`usesCleartextTraffic`, `server.cleartext`, `allowMixedContent`, `androidScheme: http`): most IPTV servers are plain HTTP. Xtream requests use `CapacitorHttp` (native HTTP, no CORS). Do not "fix" this to HTTPS-only.
 8. **Do not rely on `startForegroundService` while the app is in the background** (Android 12+ refuses); handle the exception, set `refused`, keep playing.
@@ -36,6 +37,7 @@ Generated and tracked but **never hand-edited**: `android/capacitor.settings.gra
 13. **Release build:** R8 minify + shrinkResources; Capacitor ships consumer rules, the app keeps `PlaybackPlugin` and `ShellPlugin`. A new plugin class needs a keep rule in `proguard-rules.pro`; verify on the shrunk build (`node tests\android\release.js --install --inspectable` builds the real R8 release with WebView debugging on, then `node tests\android\run.js plugins`).
 14. **Backups are off:** `allowBackup=false`, `fullBackupContent=false`, `data_extraction_rules.xml` excludes every domain, because the WebView storage holds the playlist login. Do not turn it back on.
 15. Never commit a keystore, `local.properties` or signing passwords. Only debug-signed APKs are built; `release.js` signs with the debug key for local tests only (there is no release signing key yet).
+16. **Back at the root parks the task.** When the web layer's Back chain (`BackNavigator`, `handleRootBack`) has nothing left to close, `NativeBridge.exitApp()` calls `App.minimizeApp()` (`moveTaskToBack`), not `App.exitApp()` (`finish`): the next launch is a hot start on the same page. The chain closes the player before the root is reached, so nothing plays in a parked app; keep it that way (a title that plays at the root would keep the foreground service alive). Scenario `back` checks the chain and the parking.
 
 ## Build and device testing (PowerShell)
 
@@ -46,7 +48,7 @@ node build-android.js                                          # stage www\ + ca
 cd android; .\gradlew.bat assembleDebug --no-daemon; cd ..      # first run ~5 min -> android\app\build\outputs\apk\debug\app-debug.apk
 adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 node tests\mock\xtream-server.js --port 9333 --size default     # mock provider for the scenarios (demo/demo)
-node tests\android\run.js list                                 # 14 on-device scenarios: startup trace launch ab memory huge posters poster-host http crash service plugins cycles matrix
+node tests\android\run.js list                                 # 16 on-device scenarios: startup trace launch splash ab memory huge posters poster-host http crash service back plugins cycles matrix
 ```
 
-Emulator: AVD `Medium_Phone_API_37.0` (1080x2400, 420 dpi, so CSS px x 2.625 = device px; read rects through CDP, never hard-code coordinates). The emulator reaches the host's loopback at `10.0.2.2` (scenarios use `adb reverse`). Use `adb shell input tap/swipe` for real touch and `adb emu rotate` to rotate. Known flaky under host load: `crash` sections G (rotation spam) and K (split-screen); after heavy `wm` churn the emulator's graphics backend (gfxstream) can crash, so restart the emulator before reading a failure. Never put a real playlist on a device that automation drives. Full checklist: the [android-device-check](../prompts/android-device-check.prompt.md) prompt.
+Emulator: AVD `Medium_Phone_API_37.0` (1080x2400, 420 dpi, so CSS px x 2.625 = device px; read rects through CDP, never hard-code coordinates). The emulator reaches the host's loopback at `10.0.2.2` (scenarios use `adb reverse`). Use `adb shell input tap/swipe` for real touch and `adb emu rotate` to rotate. Known flaky under heavy host load: `crash` section G (rotation spam); section K (split-screen) used to fail when the 20 s mock title ended early (a resumed position), which `app.playFirst` now prevents; after heavy `wm` churn the emulator's graphics backend (gfxstream) can crash, so restart the emulator before reading a failure. Never put a real playlist on a device that automation drives. Full checklist: the [android-device-check](../prompts/android-device-check.prompt.md) prompt.

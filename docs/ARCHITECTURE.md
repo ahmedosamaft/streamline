@@ -219,7 +219,7 @@ Rule of thumb for new code: pure logic goes to `js/core/` with a unit test; DOM 
 | `Playback` plugin event `action` | `{action:'play'\|'pause'\|'seekBack'\|'seekForward'\|'seekTo'\|'stop', position?:seconds}` | `NativeBridge.playback.onAction` -> `PlaybackSession.ACTIONS` (presses the app's own buttons / sends `player:seek-to`) |
 | `Playback` plugin event `pip` | `{active:boolean}` | `NativeBridge.playback.onPipChange` -> `body.pip` and `player:pip` |
 | `Shell` plugin event `memory` | `{level, background, trim}` | `NativeBridge.onMemoryPressure` -> `memory:low` |
-| `App` plugin event `backButton` | none | `NativeBridge.onHardwareBack(cb)` -> `handleTvBack()`, then `exitApp()` when nothing handled it |
+| `App` plugin event `backButton` | none | `NativeBridge.onHardwareBack(cb)` -> `handleTvBack()`, then `exitApp()` when nothing handled it (on Android that is `App.minimizeApp()`: the task is parked, not finished) |
 
 ### Other browser events the app depends on
 
@@ -244,7 +244,7 @@ Rules: emit from the module that owns the fact; keep payloads small, plain and d
 | 85 | `miniplayer` | js/mobile-player.js (**mobile only**) | `MiniPlayer.covering()`: a title is open and the expanded player is on screen (not docked, not fullscreen, not PiP) | `minimize()` when `canMinimize()` (not failed); a failed stream cannot be docked, so it closes the player (`AppButtons.press('close')`) |
 | 90 | `series` | app.js | `sec==='series' && activeSeries` | closes the series page (`activeSeries=null`, `render()`, focus the series row) |
 | 100 | `player` | app.js | `Boolean(cur)` | `closePlayer` (this also closes a docked mini bar) |
-| after the chain | `handleRootBack` | app.js | smart-TV user agent | opens `#tvExitDlg`; otherwise `webOS.platformBack()` when that exists; otherwise "not handled" (Android then calls `NativeBridge.exitApp()`) |
+| after the chain | `handleRootBack` | app.js | smart-TV user agent | opens `#tvExitDlg`; otherwise `webOS.platformBack()` when that exists; otherwise "not handled" (Android then calls `NativeBridge.exitApp()`: `App.minimizeApp()`, the task moves to the back and the next launch is a hot start on the same page; [ANDROID.md](ANDROID.md#back-at-the-root)) |
 
 Consequences on **mobile**: with the expanded player open Back goes dialogs, fullscreen, then shrinks the player to the mini bar (even over a series page), then the series page closes, and a docked mini bar is a persistent bar that Back closes last. On **TV and desktop** `js/mobile-player.js` returns at once, no `miniplayer` handler exists and the order is unchanged: dialogs, fullscreen, series, player.
 
@@ -476,7 +476,7 @@ Summary here; the full map, build, device tooling and crash handling are in [AND
 
 | Plugin | From | Used for |
 |---|---|---|
-| `App` | `@capacitor/app` | `backButton` listener, `exitApp()`, `getInfo()` (version for Settings) |
+| `App` | `@capacitor/app` | `backButton` listener, `minimizeApp()` (Back at the root parks the task; `exitApp()` would finish the activity and is not used), `getInfo()` (version for Settings) |
 | `ScreenOrientation` | `@capacitor/screen-orientation` | `lock({orientation:'landscape'})` / `unlock()` for fullscreen |
 | `StatusBar` | `@capacitor/status-bar` | `hide()`/`show()` (immersive fullscreen), `setStyle`, `setBackgroundColor` |
 | `SystemBars` | Capacitor core | `setStyle({style, bar:'StatusBar'})` |
@@ -492,8 +492,9 @@ Summary here; the full map, build, device tooling and crash handling are in [AND
 
 | Class | Job |
 |---|---|
-| `StreamlineApplication`, `Startup` | the process-wide `Application` only stamps the start-up timeline; `Startup.mark(step)` logs `+N ms <step>` under the logcat tag `Startup` (`adb logcat -s Startup`): application, activity, bridge up, page started / commit visible / loaded, window focused, page painted. Read by `tests/android/run.js trace` |
-| `MainActivity` | `BridgeActivity`; registers `PlaybackPlugin` and `ShellPlugin` before `super.onCreate`; shows `LaunchSplash`; the `renderGuard` WebView listener recreates the activity when the WebView renderer dies (`MAX_RENDERER_LOSSES = 3` within `RENDERER_LOSS_WINDOW_MS` = 60 s: the 4th loss ends the app quietly with a toast; recreated only when visible, a PiP window just closes) and dismisses the splash when the WebView reports a failed load (`onReceivedError`, which also fires for a subresource: see [STATUS.md](STATUS.md)); text zoom follows the system font scale |
+| `StreamlineApplication`, `Startup` | the process-wide `Application` only stamps the start-up timeline; `Startup.mark(step)` logs `+N ms <step>` under the logcat tag `Startup` (`adb logcat -s Startup`): application, activity, bridge up, page started / commit visible / loaded, window focused, page painted (or "page failed to load" when the main frame fails: both release the launch splash). Read by `tests/android/run.js trace` and `splash` |
+| `MainActivity` | `BridgeActivity`; registers `PlaybackPlugin` and `ShellPlugin` before `super.onCreate` and installs `MainFrameWebViewClient` right after it; shows `LaunchSplash`; the `renderGuard` WebView listener recreates the activity when the WebView renderer dies (`MAX_RENDERER_LOSSES = 3` within `RENDERER_LOSS_WINDOW_MS` = 60 s: the 4th loss ends the app quietly with a toast; recreated only when visible, a PiP window just closes) and releases the splash when the page itself fails to load (`onReceivedError`); text zoom follows the system font scale |
+| `MainFrameWebViewClient` | `BridgeWebViewClient` that passes only main-frame errors on to the `WebViewListener`s: Capacitor reports every failed request, a poster on a dead host included, and the splash must not go before the page has painted |
 | `LaunchSplash`, `Backdrop` | brand splash over the WebView until `Shell.ready()` (8 s safety limit); remembered page colour for the window and WebView |
 | `ShellPlugin` | Capacitor plugin `Shell`; maps `onTrimMemory` levels to the JS event `memory` |
 | `PlaybackPlugin` | Capacitor plugin `Playback`. JS to native: `isPipSupported()`, `update({title, subtitle, playing, live, position, duration, ratio, rect})`, `stop()`, `enterPip()`. Native to JS events: `action` and `pip`. Asks `POST_NOTIFICATIONS` once (Android 13+) with the first `update` |

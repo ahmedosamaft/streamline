@@ -106,7 +106,7 @@ module.exports = {
     dev.start();
     await dev.sleep(2500);
     const first = await dev.page({ timeoutMs: 30000 });
-    if ((await mock.catalogSize(first)) === 0) await mock.seed(first, { port: Number(args['mock-port']) || mock.MOCK.port });
+    await mock.ensureSeeded(first, { port: Number(args['mock-port']) || mock.MOCK.port });
     await first.eval("['watchHistory', 'watchProg', 'seriesLast', 'lastSec', 'last'].forEach((key) => localStorage.removeItem(key)); true");
     first.close();
     dev.coldStart();

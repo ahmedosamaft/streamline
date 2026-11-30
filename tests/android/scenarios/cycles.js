@@ -35,7 +35,7 @@ module.exports = {
     dev.start();
     await dev.sleep(2500);
     let page = await dev.page({ timeoutMs: 30000 });
-    if ((await mock.catalogSize(page)) === 0) await mock.seed(page, { port });
+    await mock.ensureSeeded(page, { port });
     await page.eval("['watchHistory', 'watchProg', 'seriesLast', 'lastSec', 'last'].forEach((key) => localStorage.removeItem(key)); true");
     page.close();
     dev.coldStart();

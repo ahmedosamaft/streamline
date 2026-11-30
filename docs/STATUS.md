@@ -12,7 +12,7 @@ A living page: where the project stands, how that is verified, what is still ope
 | Design system | tokens and six themes with original names and a migration of the old keys, `UI` kit, generated poster fallbacks, `fx-lite` rendering profile with the "Visual effects" setting, static TV focus ring, `::backdrop` variables that work on Chromium 120, WCAG contrast tests per theme, new brand assets and Android icons | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) |
 | Player and network | play generations, the start/stall supervisor, lazy hls.js/mpegts.js, abortable network layer, the safety net (boot guard card, offline banner), TV Companion Proxy flow with address and subtitle-look validation, Electron request limits and crash recovery, hardened `server.js` (static allow-list, SSRF rules, CLI flags) | [ARCHITECTURE.md](ARCHITECTURE.md) sections 7, 9 and 11 |
 | TV and mobile behaviour | dialogs hand the focus back to something visible and own the remote while open (`settleTvFocus`), mobile Back order (expanded player minimizes before the series page; the docked bar closes last), the mini player stays docked when the phone rotates, search debounce 140 ms | [ARCHITECTURE.md](ARCHITECTURE.md) sections 5 and 8 |
-| Android | launch splash and page-colour backdrop, WebView renderer recovery with a loop guard (the 4th loss within 60 s ends the app), native memory events, backups off, R8 release build, startup marks, 14 on-device scenarios | [ANDROID.md](ANDROID.md) |
+| Android | launch splash (released by the page's first paint or a failed main frame, never by a failed poster) and page-colour backdrop, WebView renderer recovery with a loop guard (the 4th loss within 60 s ends the app), Back at the root parks the task (hot relaunch), native memory events, backups off, R8 release build, startup marks, 16 on-device scenarios | [ANDROID.md](ANDROID.md) |
 | Tests | mock Xtream provider with fault injection, one harness for mobile/TV/desktop profiles, unit, e2e, robust and perf suites, the forensics tools, golden D-pad traces, packaging test, CI workflow | [TESTING.md](TESTING.md) |
 | Performance | search p50 about 1,000 to 150 ms, lazy libraries, skip-identical list writes, static TV ring, lazy library maps, cheaper search warm-up; gates and roadmap defined | [PERFORMANCE.md](PERFORMANCE.md) |
 | Docs | this set: `AGENTS.md`, `.github/` instructions and prompts, `docs/*`, README | [AGENTS.md](../AGENTS.md) |
@@ -21,11 +21,11 @@ A living page: where the project stands, how that is verified, what is still ope
 
 | Suite | Evidence | Gap |
 |---|---|---|
-| unit (`npm.cmd test`, 26 files) | 580 pass and 1 documented todo at `c69e59a` (`native-bridge.test.js`: `App.exitApp` and `addListener` rejections are not wrapped yet) | none |
+| unit (`npm.cmd test`, 26 files) | 581 pass, 0 todo on `r2/android` (580 pass and 1 documented todo at `c69e59a`: the `native-bridge.test.js` todo, `App.exitApp` and `addListener` rejections, was fixed with the Back-at-the-root change) | none |
 | e2e (`npm.cmd run test:e2e`, 26 files, three profiles) | **full run on the merged master `c69e59a`: 546 pass, 0 fail, 0 todo (766 s)**; every known-bug todo has been fixed | none |
 | robust (`npm.cmd run test:robust`, 15 files) | the last full run on record (earlier tree state): 318 pass, 13 fail, 27 documented todo; `catalog` and `player-electron` were re-run green afterwards | one `leaks` case failed in that run and has no re-run on record; **record a full run** |
 | perf (`npm.cmd run test:perf`) and forensics | TV 6x and mobile 4x series of the merged tree against the baseline, and the effect of each shipped fix ([PERFORMANCE.md](PERFORMANCE.md#results)) | not re-measured on a quiet host since the last fixes; no standard-cell series of the final master |
-| Android (`node tests\android\run.js <scenario>`) | 14 scenarios on the emulator, run per scenario during the sprint | `crash` sections G and K are known flaky under host load; memory numbers need a quiet-host re-baseline; no physical-phone run is on record |
+| Android (`node tests\android\run.js <scenario>`) | 16 scenarios on the emulator (API 37). Final debug build of `r2/android`, pass or fail only (the host was shared with other agents: no cold-start or memory numbers were taken): `plugins` 25/25, `splash` 11/11, `back` 16/16, `launch` 1/1, `startup` 1/1, `service` 16/16, `memory` 1/1, `cycles` 16/16, `crash` 41/41 (sections G and K included), `matrix` 2/2 (123 states probed, no layout findings). The R8 release built with `release.js --inspectable` passes `plugins`, `splash`, `back`, `launch` and `service`; the plain R8 release starts and paints on the emulator and exposes no WebView debugging socket | cold-start and memory numbers need a quiet-host re-baseline; `crash` G can still flake under heavy load; no physical-phone run is on record |
 | CI | `.github/workflows/ci.yml` exists and its commands were run locally | **never run on GitHub** (see below) |
 | real LG TV (webOS 25) | the `.ipk` builds and its content is checked by `package-tv`; the merged-master build (372,562 B, `ares-package`, minified) was **installed on the TV on 2026-11-30 (`ares-install -d tv`, Success) but not launched or tested yet** | first launch and a remote-control pass on the real TV (see below) |
 
@@ -58,10 +58,11 @@ The merged-master `.ipk` was installed on the TV on 2026-11-30 and has not been 
 
 ### 5. Android
 
-- `MainActivity.renderGuard` releases the launch splash on **any** failed load (`onReceivedError` also fires for a failed subresource), so a single failed image can drop the splash before the page painted. Narrow it to the main frame.
-- Consider `moveTaskToBack(true)` for Back at the root instead of exiting the app (the activity is `singleTask`).
-- Re-baseline the memory numbers (`memory`, `huge`, `posters`, `cycles`) on a quiet host; the ones on record were taken while other agents were running.
-- `crash` sections G (rotation spam) and K (split-screen) are known flaky under load; the emulator's graphics backend (gfxstream) can crash after heavy `wm` changes. See [ANDROID.md](ANDROID.md#emulator-and-device-pitfalls).
+The splash guard (`MainFrameWebViewClient`, scenario `splash`) and Back at the root (`moveTaskToBack`, scenario `back`) are done and device-tested (see the Android row above); what is left:
+
+- Re-baseline the cold-start and memory numbers (`startup`, `trace`, `memory`, `huge`, `posters`, `cycles`) on a quiet host. The `r2/android` round ran every scenario for pass or fail only, because other agents were measuring at the same time; the numbers on record are older.
+- `crash` section G (rotation spam) can still fail under heavy host load (it passed 7 of 7 times with the final build); section K was a test-state flake and is fixed ([ANDROID.md](ANDROID.md#device-test-tooling-testsandroid)); the emulator's graphics backend (gfxstream) can crash, or the page stop answering, after heavy `wm` churn: the first `matrix` run of the round stopped at `size-foldable-cover` with a 60 s page timeout and the same group passed after an emulator restart. See [ANDROID.md](ANDROID.md#emulator-and-device-pitfalls).
+- Not covered on a device: a physical phone, Android 11 or older (the only system image here is API 37; parking at the root there rests on the `moveTaskToBack` API contract) and the Android 13 themed icon (the emulator launcher cannot draw it; the monochrome layer is in the APK).
 - There is no release signing key: `node tests\android\release.js` signs the R8 build with the **debug** key for local installs only. A published APK needs its own keystore, kept outside the repository.
 
 ### 6. A decision is pending: Play/Pause behind dialogs
@@ -71,7 +72,6 @@ While a dialog is open the remote's colour, transport and channel keys do nothin
 ### 7. Smaller things
 
 - Record a full robust run on the merged master (the full e2e run is recorded in the table above).
-- `native-bridge.js`: wrap `App.exitApp` and the `addListener` registration in `attempt()` (the unit todo).
 - A standard-cell `tests/perf/run.js --images raster` series of the final master, and the Android device numbers, for the results tables.
 - `README.md` was brought up to date at the end of the sprint; re-check it when a command or a setting changes.
 
@@ -91,6 +91,7 @@ All sprint branches are merged into `master`; the worktrees under `E:\sl-wt` are
 | `sprint/docs` | `E:\sl-wt\docs` | see `git log` | documentation only (`AGENTS.md`, `README.md`, `.github/`, `docs/`); merge it into `master` |
 | `wip/perf-js` | none | `6350b7d` | **not merged**: `js/list-chunks.js` and its 11 unit tests, nothing loads it |
 | `wip/perf-css` | none | `1411566` | **not merged**, UNVERIFIED prototype |
+| `r2/android` | `E:\sl-wt\r2-android` | see `git log` | **not merged**: Android round 2 from `master` `84535c5` (main-frame-only splash guard, Back at the root parks the task, scenarios `splash` and `back`, scenario safety against a real playlist, the `crash` K flake, docs) |
 
 ## Resume commands (Windows PowerShell)
 

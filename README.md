@@ -374,7 +374,7 @@ The UI is split into small files with explicit patterns so new platforms and fea
 
 ### Android (Capacitor)
 
-The Android app wraps the same `index.html` in a native WebView using [Capacitor](https://capacitorjs.com/). On a phone the UI switches to a **mobile layout** (`body.mobile`): search bar on top, bottom navigation bar, touch-scrollable poster rows, swipeable hero banner, native soft keyboard, and landscape lock in fullscreen. The Android **Back** gesture closes dialogs/fullscreen/player first and exits at the root. You can preview the layout in any browser with `index.html?mobile=1`. Fullscreen inside the app is the CSS one (Capacitor's WebView rejects the HTML5 Fullscreen API): the status bar is hidden and the screen is locked to landscape while it is on.
+The Android app wraps the same `index.html` in a native WebView using [Capacitor](https://capacitorjs.com/). On a phone the UI switches to a **mobile layout** (`body.mobile`): search bar on top, bottom navigation bar, touch-scrollable poster rows, swipeable hero banner, native soft keyboard, and landscape lock in fullscreen. The Android **Back** gesture closes dialogs/fullscreen/player first and, at the root, moves the app to the background (the next launch is instant and shows the page as you left it). You can preview the layout in any browser with `index.html?mobile=1`. Fullscreen inside the app is the CSS one (Capacitor's WebView rejects the HTML5 Fullscreen API): the status bar is hidden and the screen is locked to landscape while it is on.
 
 **Browsing while something plays:** drag the picture down (or tap the chevron) and it docks as a mini bar above the bottom navigation; tap it or swipe it up to bring the picture back.
 

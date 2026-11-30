@@ -5,6 +5,8 @@
  *   node tests/mock/xtream-server.js --port 9333 --size default      (on this machine; "huge" for stress runs)
  *   mock.expose();                                  // adb reverse: the device's localhost:9333 reaches this machine
  *   await mock.seed(page);                          // sets the playlist, reloads, waits until the catalog is cached
+ *   await mock.ensureSeeded(page);                  // the same, unless the app already holds this mock's whole catalog
+ *   await mock.faults({ kind: 'reset', target: 'img' });   // the mock cuts every poster request ({ reset: true } clears)
  */
 const dev = require('./device');
 
@@ -13,6 +15,34 @@ const server = (port = MOCK.port) => `http://localhost:${port}`;
 
 const expose = (port = MOCK.port) => dev.adb(['reverse', `tcp:${port}`, `tcp:${port}`]);
 const unexpose = (port = MOCK.port) => dev.adb(['reverse', '--remove', `tcp:${port}`], { check: false });
+
+/** Fault rules for the mock running on this machine (tests/mock/faults.js), for example { kind: 'reset', target: 'img' }
+ *  (every poster request is cut); `{ reset: true }` clears them. Returns the active rules with their `fired` counters. */
+const faults = async (rules, port = MOCK.port) => {
+  const response = await fetch(`http://127.0.0.1:${port}/__mock/faults`, { method: 'POST', body: JSON.stringify(rules) });
+  return (await response.json()).rules;
+};
+
+/** The server address of the playlist the app holds: '' when there is none, once the page has loaded the app (a page that
+ *  is still about:blank or booting is waited for). Never log it: it may be a real provider's. */
+async function savedServer(page, { timeoutMs = 15000 } = {}) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const found = await page
+      .eval("(() => { if (location.hostname !== 'localhost' || !document.body) return null; try { return String(JSON.parse(localStorage.getItem('xtMeta')).s || ''); } catch { return ''; } })()")
+      .catch(() => null);
+    if (found !== null) return found;
+    if (Date.now() > until) return '';
+    await dev.sleep(250);
+  }
+}
+
+/** A scenario that plays titles must never drive a real account: refuse any playlist that is not a loopback address. */
+async function assertMock(page) {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(await savedServer(page))) {
+    throw new Error('the app is not pointed at the mock provider (mock.seed(page) points it there; nothing was played)');
+  }
+}
 
 /** Items the app currently holds (live + movies + series), 0 before the catalog is loaded. */
 const catalogSize = (page) => page.eval("typeof catalog === 'undefined' ? 0 : catalog.live.length + catalog.vod.length + catalog.series.length");
@@ -65,4 +95,18 @@ async function seed(page, { port = MOCK.port, timeoutMs = 120000, fresh = false 
   return catalogSize(page);
 }
 
-module.exports = { MOCK, server, expose, unexpose, catalogSize, waitForCatalog, clearCatalogCache, seed };
+/** `seed` unless the app already holds this mock's whole catalog: a scenario never runs on whatever playlist the device
+ *  happens to have saved (a real account's, for one). The old catalog is dropped when the playlist is switched. */
+async function ensureSeeded(page, { port = MOCK.port, ...options } = {}) {
+  if ((await savedServer(page)) === server(port)) {
+    try {
+      await waitForCatalog(page, { min: await expectedItems(port), timeoutMs: 20000 }); // a page that is still booting from its cache
+      return catalogSize(page);
+    } catch {
+      // incomplete: load it again
+    }
+  }
+  return seed(page, { port, fresh: true, ...options });
+}
+
+module.exports = { MOCK, server, expose, unexpose, faults, savedServer, assertMock, catalogSize, waitForCatalog, clearCatalogCache, seed, ensureSeeded };

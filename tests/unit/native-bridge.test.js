@@ -18,7 +18,7 @@ function capacitor(results = {}) {
   };
   const plugin = (name, names) => Object.fromEntries(names.map((n) => [n, method(name, n)]));
   const Plugins = {
-    App: plugin('App', ['addListener', 'exitApp', 'getInfo']),
+    App: plugin('App', ['addListener', 'exitApp', 'minimizeApp', 'getInfo']),
     StatusBar: plugin('StatusBar', ['hide', 'show', 'setStyle', 'setBackgroundColor']),
     SystemBars: plugin('SystemBars', ['setStyle']),
     ScreenOrientation: plugin('ScreenOrientation', ['lock', 'unlock']),
@@ -83,7 +83,7 @@ describe('NativeBridge Capacitor adapter (Android app)', () => {
     assert.equal(typeof web.playback.supportsPip, 'function');
   });
 
-  test('hardware back, exit and immersive mode map to the App and StatusBar plugins', () => {
+  test('hardware back and immersive mode map to the App and StatusBar plugins; Back at the root parks the task instead of finishing it', () => {
     const { calls, Capacitor } = capacitor();
     const nb = bridge({ Capacitor });
     const cb = () => {};
@@ -91,7 +91,7 @@ describe('NativeBridge Capacitor adapter (Android app)', () => {
     nb.exitApp();
     nb.setImmersive(true);
     nb.setImmersive(false);
-    assert.deepEqual(calls, [['App.addListener', 'backButton', cb], ['App.exitApp'], ['StatusBar.hide'], ['StatusBar.show']]);
+    assert.deepEqual(calls, [['App.addListener', 'backButton', cb], ['App.minimizeApp'], ['StatusBar.hide'], ['StatusBar.show']]);
   });
 
   test('a light backdrop asks for dark icons, a dark one for light icons, and both plugins always agree', () => {
@@ -152,10 +152,9 @@ describe('NativeBridge Capacitor adapter (Android app)', () => {
     assert.deepEqual(unhandled, []);
   });
 
-  // exitApp() and onHardwareBack() call the plugin directly instead of through attempt(), so a rejection escapes.
-  test('exitApp and the hardware-back listener swallow plugin rejections too', { todo: 'native-bridge.js: wrap App.exitApp/addListener in attempt()' }, async () => {
+  test('exitApp and the hardware-back listener swallow plugin rejections too', async () => {
     const reject = () => Promise.reject(new Error('plugin failed'));
-    const { Capacitor } = capacitor({ 'App.exitApp': reject, 'App.addListener': reject });
+    const { Capacitor } = capacitor({ 'App.minimizeApp': reject, 'App.addListener': reject });
     const nb = bridge({ Capacitor });
     const unhandled = await collectUnhandled(() => {
       nb.exitApp();
