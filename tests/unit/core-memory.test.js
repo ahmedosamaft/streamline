@@ -168,7 +168,7 @@ test('low: the search index and the in-memory copies go too, and the first searc
   const st = d.engine.stats();
   assert.deepEqual([st.indexes, st.memo, st.vocabularies, st.drops], [0, 0, 0, 1]);
   assert.equal(d.kv.mem.size, 0);
-  assert.ok(d.lines.some(l => /^Low memory \(low, app in background\): dropped the search index \| \d+ catalogs?, about [\d.]+ [KM]B$/.test(l)), d.lines.join('\n'));
+  assert.ok(d.lines.some(l => /^Low memory \(low, app in background\): dropped the search index \| \d+ (index|indexes), about [\d.]+ [KM]B$/.test(l)), d.lines.join('\n'));
   assert.ok(d.lines.some(l => /dropped the in-memory copies of cached lookups \| 2 entries$/.test(l)));
   assert.equal(d.lines.length, 5, 'moderate and low drops, one line each');
   assert.deepEqual(d.engine.search(d.catalog.vod, 'midnight harbor').items.map(i => i.id), answer, 'rebuilt on demand, same answer');

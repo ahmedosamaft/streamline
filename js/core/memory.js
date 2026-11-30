@@ -102,7 +102,7 @@
       .add('moderate', 'the typo word lists', () => { const r = search.dropVocabulary(); return freed(r.lists, n => `${plural(n, 'list', 'lists')}, ${r.words} words`); })
       .add('moderate', 'the remembered search results', () => freed(search.clearMemo(), n => plural(n, 'result', 'results')))
       .add('moderate', 'half of the cached series episode lists', () => freed(episodes.trimTo(Math.floor(episodes.size / 2)), n => plural(n, 'series', 'series')))
-      .add('low', 'the search index', () => { const r = search.dropIndexes(); return freed(r.indexes, n => `${plural(n, 'catalog', 'catalogs')}, about ${fmtSize(r.bytes)}`); })
+      .add('low', 'the search index', () => { const r = search.dropIndexes(); return freed(r.indexes, n => `${plural(n, 'index', 'indexes')}, about ${fmtSize(r.bytes)}`); })
       .add('low', 'the in-memory copies of cached lookups', () => freed(kv.dropMemory(), n => plural(n, 'entry', 'entries')))
       .add('critical', 'the rest of the cached series episode lists', () => freed(episodes.trimTo(0), n => plural(n, 'series', 'series')))
       .add('critical', 'the list lookups (favourites, continue watching, categories)', () => freed(library.dropViews(), n => plural(n, 'list', 'lists')));
