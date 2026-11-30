@@ -102,6 +102,14 @@ describe('UI kit text helpers', () => {
     assert.notEqual(UI.hue('Alpha'), UI.hue('Omega'));
   });
 
+  test('hueClass buckets the hue into the 24 static classes the stylesheet defines', () => {
+    for (const n of ['a', 'ظل القمر', '', null, undefined, 'x'.repeat(500), 'The Last Horizon']) assert.match(UI.hueClass(n), /^hu(\d|1\d|2[0-3])$/, String(n));
+    assert.equal(UI.hueClass('The Last Horizon'), UI.hueClass('  the last horizon '));
+    const css = read('styles/app.css');
+    for (let i = 0; i < 24; i++) assert.ok(css.includes(`.hu${i}{background:linear-gradient(`), `.hu${i} is defined`);
+    assert.equal(new Set(Array.from({ length: 600 }, (_, i) => UI.hueClass(`Title ${i}`))).size, 24, 'every bucket gets used');
+  });
+
   test('dir follows the first letter, ignoring digits, punctuation and brackets', () => {
     const cases = [['The Last Horizon', 'ltr'], ['ظل القمر', 'rtl'], ['(2024) ليلة', 'rtl'], ['123 ظل', 'rtl'], ['Ahlan | أهلا', 'ltr'], ['שלום', 'rtl'], ['', 'ltr'], [null, 'ltr'], ['2024', 'ltr'], ['—  — ', 'ltr']];
     for (const [text, want] of cases) assert.equal(UI.dir(text), want, JSON.stringify(text));
@@ -126,6 +134,43 @@ describe('UI kit text helpers', () => {
   test('ratingValue shows one decimal for real ratings and nothing otherwise', () => {
     assert.deepEqual(['7.3', '7', 7.25, ' 8.0 '].map(UI.ratingValue), ['7.3', '7.0', '7.3', '8.0']);
     for (const none of ['', '0', 0, 'abc', null, undefined, '-1']) assert.equal(UI.ratingValue(none), '', String(none));
+  });
+});
+
+describe('UI kit image hooks', () => {
+  const setup = () => {
+    const handlers = {};
+    UI.watchImages({ addEventListener: (type, fn) => { handlers[type] = fn; } });
+    const make = (inThumb = true) => {
+      const classes = new Set(), parentClasses = new Set();
+      const img = { tagName: 'IMG', classes, parentClasses, removed: false, remove() { this.removed = true; }, classList: { add: (c) => classes.add(c) } };
+      img.parentElement = { classList: { contains: (c) => inThumb && c === 'thumb', add: (c) => parentClasses.add(c) } };
+      return img;
+    };
+    return { handlers, make };
+  };
+
+  test('a picture that failed falls back to the generated placeholder', () => {
+    const { handlers, make } = setup();
+    const img = make();
+    handlers.error({ target: img });
+    assert.ok(img.parentClasses.has('nop') && img.removed);
+    const other = make(false);
+    handlers.error({ target: other });
+    assert.ok(!other.removed && other.parentClasses.size === 0, 'images outside a thumbnail are left alone');
+  });
+
+  test('only the first pictures of a burst fade in; the rest of the burst appears at once', () => {
+    const { handlers, make } = setup();
+    const burst = (t0, n) => Array.from({ length: n }, (_, i) => { const img = make(); handlers.load({ target: img, timeStamp: t0 + i }); return img; });
+    const first = burst(1000, 20);
+    assert.ok(first.every((img) => img.classes.has('ok')), 'every loaded picture becomes visible');
+    assert.equal(first.filter((img) => img.classes.has('nf')).length, 12, 'the 8 first fade, the other 12 skip the transition');
+    const later = burst(5000, 3);
+    assert.ok(later.every((img) => !img.classes.has('nf')), 'a late picture (a new burst) fades in again');
+    const stray = make(false);
+    handlers.load({ target: stray, timeStamp: 6000 });
+    assert.equal(stray.classes.size, 0);
   });
 });
 
@@ -353,6 +398,15 @@ describe('Stylesheets and markup stay consistent', () => {
     const selectors = selectorsOf(read('styles/mobile.css').replace(/\/\*[\s\S]*?\*\//g, ''));
     assert.ok(selectors.length > 100, `parsed ${selectors.length} selectors`);
     assert.deepEqual(selectors.filter((s) => !s.startsWith('body.mobile') && s !== '.page-bar'), []);
+  });
+
+  test('thumbnail rules stay cheap to resolve: no per-element custom properties, pseudo-elements only on .nop', () => {
+    const text = all.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.equal(/--tw\b|--k-ic\b/.test(text), false, 'card widths and kind icons are plain declarations');
+    const preludes = [...text.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()));
+    const pseudo = preludes.filter((s) => /\.thumb\b/.test(s) && /::(before|after)/.test(s));
+    assert.ok(pseudo.length >= 4, `found ${pseudo.length} thumbnail pseudo-element rules`);
+    assert.deepEqual(pseudo.filter((s) => !s.includes('.nop')), [], 'a picture that loaded never resolves ::before/::after');
   });
 
   test('the TV profile is the only place that sets the 28px body size', () => {
