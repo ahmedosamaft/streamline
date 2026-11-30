@@ -1705,7 +1705,7 @@ $('#groups').onclick=e=>{
 }
 $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
-  if(jump){sec=jump.dataset.jump;activeSeries=null;render();$('#list').scrollTop=0;return}
+  if(jump){sec=jump.dataset.jump;groupBySec[sec]='All';activeSeries=null;render();$('#list').scrollTop=0;return}
   if(e.target.closest('[data-reset-grp]')){groupBySec[sec]='All';render();return}
   if( e.target.closest('[data-open-xt]')){switchDlgTab('xt');openDialogModal($('#dlg'));return}
   if(e.target.closest('#searchAllSeriesBtn')){activeSeries=null;render();return}

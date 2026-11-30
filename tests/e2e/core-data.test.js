@@ -131,6 +131,28 @@ describe('core data layer', () => {
   }
 
   for (const profile of h.profiles()) {
+    test(`[${profile}] the "matches in other tabs" jump opens that tab on All categories, so its matches are listed`, async () => {
+      const app = await h.openApp({ profile, stack, browser });
+      try {
+        // Precondition: the series tab starts on a category (the Egyptian-series default), which has no "Nile" in it.
+        assert.notEqual(await app.evaluate(() => groupBySec.series), 'All');
+        await app.search('Nile');
+        assert.equal(await app.cardCount(), 0, 'no movie has Nile in it: the empty state offers the other tabs');
+        await app.tap('#list [data-jump="series"]');
+        await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'series');
+        assert.ok((await app.cardTitles()).includes('Nile Detectives'), 'the series match is listed, not an empty list under the old category');
+        assert.equal(await app.evaluate(() => groupBySec.series), 'All');
+        assert.equal(await app.evaluate(() => document.querySelector('#groups .g.on')?.dataset.g), 'All', 'and the All chip says so');
+        await app.section('vod');
+        assert.ok(await app.evaluate(() => document.querySelector('#groups .g.on')?.dataset.g), 'the other tabs keep their own chip');
+        app.assertNoErrors();
+      } finally {
+        await app.close();
+      }
+    });
+  }
+
+  for (const profile of h.profiles()) {
     describe(`[${profile}]`, () => {
       let app;
       before(async () => { app = await h.openApp({ profile, stack, browser }); });
