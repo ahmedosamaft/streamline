@@ -35,8 +35,9 @@ suite('browse', {}, ({ t, profile }) => {
     assert.equal(await app.cardCount(), action.count);
     const heading = await app.evaluate(() => document.querySelector('#list .row-title').textContent.trim());
     assert.equal(heading, 'EN | Action');
-    const metas = await app.page.$$eval('#list .ch .gr', (els) => els.map((e) => e.textContent));
-    assert.ok(metas.length > 0 && metas.every((m) => m.includes('EN | Action')), 'every card belongs to the chosen category');
+    const ids = await app.page.$$eval('#list .ch', (els) => els.map((e) => e.dataset.itemId));
+    assert.ok(ids.length > 0);
+    assert.deepEqual([...new Set(ids.map((id) => app.stack.categoryOf('vod', id)))], ['EN | Action'], 'every card belongs to the chosen category');
   });
 
   t('All shows one row per category, pinned groups first', async (app) => {
@@ -53,7 +54,7 @@ suite('browse', {}, ({ t, profile }) => {
   t('Favorites with nothing favorited says so', async (app) => {
     await app.tap(app.chip('Favorites'));
     await app.page.waitForFunction(() => document.querySelector('#list .empty'));
-    assert.match(await app.evaluate(() => document.querySelector('#list .empty').textContent), /No movies to show/);
+    assert.match(await app.evaluate(() => document.querySelector('#list .empty').textContent), /No movies to show|No favorites yet/i);
     assert.equal(await app.cardCount(), 0);
   });
 

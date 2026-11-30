@@ -264,6 +264,7 @@ async function openApp(opts = {}) {
       if (login === 'ui') {
         await loginViaUi();
         await waitReady({ timeout });
+        await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 50 });
         return 'ui';
       }
       try {
@@ -275,6 +276,7 @@ async function openApp(opts = {}) {
       // The seeded boot did not produce a catalog (storage format changed?): fall back to the real login form.
       await loginViaUi();
       await waitReady({ timeout });
+      await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 50 });
       return 'ui-fallback';
     }
 
@@ -299,6 +301,8 @@ async function openApp(opts = {}) {
       snapshot,
       waitFor,
       waitReady,
+      /** Resolves when no <dialog> is open (the login dialog closes a little after the catalog first shows). */
+      waitNoDialogs: ({ timeout = 15000 } = {}) => page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout, polling: 50 }),
       fillLogin,
       loginViaUi,
       evaluate: (fn, arg) => page.evaluate(fn, arg),

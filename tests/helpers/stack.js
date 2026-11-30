@@ -149,6 +149,20 @@ async function startStack({ size, root, faults, seed, mock: mockOptions = {} } =
     info,
     known: info.known,
     counts: info.counts,
+    /** The provider's own record of an item (id as the app shows it: "vod:10003" or 10003). */
+    itemOf(kind, itemId) {
+      const id = Number(String(itemId).replace(/^[a-z]+:/i, ''));
+      const index = mock.catalog.indexOf(kind, id);
+      if (index < 0) return null;
+      const ctx = { base: mockUrl };
+      return kind === 'vod' ? mock.catalog.vodItem(index, ctx) : kind === 'live' ? mock.catalog.liveItem(index, ctx) : mock.catalog.seriesItem(index, ctx);
+    },
+    /** The category name the app groups this item under ("Movies" / "Live TV" / "Series" when the id is unknown). */
+    categoryOf(kind, itemId) {
+      const item = this.itemOf(kind, itemId);
+      const cat = item && mock.catalog.categories[kind].find((c) => String(c.id) === String(item.category_id));
+      return cat ? cat.name : { vod: 'Movies', live: 'Live TV', series: 'Series' }[kind];
+    },
     setFaults: (rules) => mock.faults.configure(rules),
     resetFaults: () => mock.faults.reset(),
     stats: () => ({ ...mock.stats, log: mock.stats.log.slice() }),

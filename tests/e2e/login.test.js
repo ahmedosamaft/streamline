@@ -24,6 +24,7 @@ async function loadM3uLink(app) {
     document.querySelector('#load').click();
   }, link);
   await app.waitReady();
+  await app.waitNoDialogs();
 }
 
 suite('login', {}, ({ t, profile }) => {
@@ -48,6 +49,7 @@ suite('login', {}, ({ t, profile }) => {
     await loginIdle(app);
     await app.loginViaUi();
     await app.waitReady();
+    await app.waitNoDialogs();
     assert.deepEqual(await openDialogs(app), []);
   });
 
@@ -74,6 +76,7 @@ suite('login', {}, ({ t, profile }) => {
   t('a successful login closes the dialog, shows the catalog and survives a reload', { open: FIRST_RUN }, async (app) => {
     await app.loginViaUi();
     await app.waitReady();
+    await app.waitNoDialogs();
     const snap = await app.snapshot();
     assert.deepEqual(snap.openDialogs, []);
     assert.deepEqual([snap.counts.vod, snap.counts.series, snap.counts.live], [String(app.stack.counts.vod), String(app.stack.counts.series), String(app.stack.counts.live)]);
