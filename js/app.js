@@ -383,7 +383,7 @@ function renderThumb(it,badge,prog,extra=''){
   const kind=THUMB_KIND[badge]||'vod';
   const ini=kind==='ep'?`E${it.epNum||''}`:UI.initials(dispName(it));
   const img=it.logo?`<img src="${esc(it.logo)}" loading="lazy" decoding="async" alt="">`:'';
-  return `<div class="thumb${it.logo?'':' nop'}" data-k="${kind}" data-ini="${esc(ini)}" style="--h:${UI.hue(it.name)}">${img}${extra}${bar}</div>`;
+  return `<div class="thumb ${UI.hueClass(it.name)}${it.logo?'':' nop'}" data-k="${kind}" data-ini="${esc(ini)}">${img}${extra}${bar}</div>`;
 }
 function renderProgBadge(prog){
   if(!prog)return'';
@@ -393,6 +393,15 @@ function renderProgBadge(prog){
 }
 
 let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
+const reducedMotion=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:false};
+const motionOk=()=>!Platform.fx.lite&&!reducedMotion.matches;
+// A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer, where
+// animating every row and card separately costs a layer and per-frame work each.
+function enterView(list){
+  if(!motionOk()||!list.animate)return;
+  list.getAnimations().forEach(a=>a.cancel());
+  list.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.22,.8,.2,1)'});
+}
 const CARD_ROW_LIMIT=20,CARD_ROWS_MAX=14;
 function buildCard(it,idx,showGroup=false){
   const prog=sec==='vod'?getProg(it):(sec==='series'?seriesLast[it.id]:null);
@@ -482,7 +491,7 @@ function drawHero(animate=false){
     el.querySelectorAll('.hero-seg').forEach((seg,k)=>seg.classList.toggle('cur',k===heroSlide));
     el.classList.remove('hero-anim');
     void el.offsetWidth;
-    el.classList.add('hero-anim');
+    if(motionOk())el.classList.add('hero-anim');
   }
   if(focusKey){
     const btn=el.querySelector(`[data-hero="${focusKey}"]`);
@@ -605,7 +614,7 @@ function render(){
 
   // A new view (section, category, series, search on/off) fades its content in; a refresh of the same view stays still.
   const viewKey=`${sec}|${activeSeries?activeSeries.id:''}|${activeSeason}|${groupBySec[sec]||''}|${hasQ?1:0}`;
-  $('#list').classList.toggle('enter',viewKey!==lastViewKey);
+  if(viewKey!==lastViewKey)enterView($('#list'));
   lastViewKey=viewKey;
 
   const seenSeries=new Set();
