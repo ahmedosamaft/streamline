@@ -192,6 +192,19 @@ suite('tv-dialogs', { profiles: ['tv'] }, ({ t }) => {
     assert.deepEqual([f.count, f.visible, f.inClosedDialog], [1, true, false], `the ring settled on something visible: ${JSON.stringify(f)}`);
   });
 
+  t('a list that scrolled away from the ring while a key was handled: the ring is brought back into view', async (app) => {
+    await app.section('series');
+    await app.page.waitForFunction(() => document.querySelectorAll('#list .ch').length > 10, null, { timeout: 15000 });
+    for (let i = 0; i < 9; i++) await app.press('Down');
+    assert.equal((await focus(app)).visible, true, 'the ring is on a lower row, in view');
+    await app.evaluate(() => { document.querySelector('#list').scrollTop = 0; }); // what a list drawn again late does to the scroll position
+    const lost = await focus(app);
+    assert.deepEqual([lost.count, lost.visible], [1, false], 'the ring is out of view now');
+    await app.press('Stop'); // any key that is not an arrow: the check runs once the key has been handled
+    await app.page.waitForFunction(() => { const r = document.querySelector('.tv-focus').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }, null, { timeout: 3000 });
+    assert.equal((await focus(app)).item, lost.item, 'the same card, scrolled back');
+  });
+
   t('with no dialog open the colour keys act on the page again, and PageUp/PageDown may scroll a dialog', async (app) => {
     const start = await app.activeSection();
     await app.press('Blue');
