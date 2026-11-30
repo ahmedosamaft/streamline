@@ -105,6 +105,29 @@ function readExpr(src, i) {
   if (id && /^\s*[,);]/.test(src.slice(i + id[0].length, i + id[0].length + 10))) return { kind: 'id', value: id[0], end: i + id[0].length };
   return { kind: 'other', value: src.slice(i, i + 40).split('\n')[0], end: i };
 }
+/** The text after a key argument up to the closing paren, split at the commas that are not inside brackets or strings. */
+function readRest(src, i) {
+  const parts = [];
+  let depth = 0, start = i;
+  for (let j = i; j < src.length; j++) {
+    const c = src[j];
+    if (c === "'" || c === '"') { j = readQuoted(src, j).end - 1; continue; }
+    if (c === '`') { j = readTemplate(src, j).end - 1; continue; }
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') {
+      if (depth === 0) { parts.push(src.slice(start, j)); return parts; }
+      depth--;
+    } else if (c === ',' && depth === 0) { parts.push(src.slice(start, j)); start = j + 1; }
+  }
+  return parts;
+}
+/** store.get(key, fallback, guard): the guard's text when it is a string literal, 'custom' for any other expression, null when absent. */
+function readGuard(src, i) {
+  const guard = (readRest(src, i)[2] || '').trim();
+  if (!guard) return null;
+  const literal = /^(['"])(.*)\1$/.exec(guard);
+  return literal ? literal[2] : 'custom';
+}
 const escapeRe = s => s.replace(/[$.*+?^${}()|[\]\\]/g, '\\$&');
 function constantValue(src, name) {
   const m = new RegExp(`(?<![\\w$.])${escapeRe(name)}\\s*=(?!=)\\s*`).exec(src);
@@ -122,7 +145,7 @@ function scanSource(file, raw) {
   const events = [], unresolved = [], cleanups = [];
   const clean = stripComments(raw);
   let src = clean;
-  const add = (role, backend, key, how) => events.push({ file, role, backend, key, how });
+  const add = (role, backend, key, how, guard) => events.push({ file, role, backend, key, how, guard });
   const fromExpr = (expr, what) => {
     if (expr.kind === 'str') return { key: expr.value };
     if (expr.kind === 'tpl' && expr.value) return { key: `${expr.value}*` };
@@ -145,7 +168,7 @@ function scanSource(file, raw) {
   for (const m of src.matchAll(ACCESS)) {
     const expr = readExpr(src, m.index + m[0].length);
     const k = fromExpr(expr, `${m[1]}.${m[2]}(${expr.value})`);
-    if (k) add(ROLE[m[2]], BACKEND[m[1]], k.key, `${m[1]}.${m[2]}`);
+    if (k) add(ROLE[m[2]], BACKEND[m[1]], k.key, `${m[1]}.${m[2]}`, m[1] === 'store' && m[2] === 'get' ? readGuard(src, expr.end) : undefined);
   }
   for (const name of wrappers) {
     for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${escapeRe(name)}\\s*\\(`, 'g'))) {
@@ -204,6 +227,16 @@ test('the scanner understands literals, templates, constants, helpers, lists and
   ]);
 });
 
+test('the scanner reads the guard argument of store.get(), through nested brackets, strings and templates', () => {
+  const src = [
+    "store.get('a', 1, 'number'); store.get('b', f(1, 2)); store.get(\"c\", { x: [1, 2], y: ')' }, \"obj\");",
+    "store.get('d', null, guardFn); store.get('e', `a,b${1}`, 'string'); store.get('f'); store.set('g', 1, 'ignored');",
+    "store.get('h', [], 'array')?.length;"
+  ].join('\n');
+  const reads = scanSource('x.js', src).events.filter(e => e.how === 'store.get');
+  assert.deepEqual(reads.map(e => [e.key, e.guard]), [['a', 'number'], ['b', null], ['c', 'obj'], ['d', 'custom'], ['e', 'string'], ['f', null], ['h', 'array']]);
+});
+
 test('the scanner fails loudly on key expressions it cannot follow', () => {
   const bad = [
     "store.get(someFunction(x))", "store.set(name, 1)", "idbCache.get(`${prefix}:x`)", "store.get(a + b)",
@@ -259,4 +292,24 @@ test('the registry names a script that really touches each key', () => {
 test('retired keys are not used anywhere, and start-up still removes their leftovers', () => {
   for (const key of S.RETIRED_KEYS) assert.ok(!byKey.has(key), `${key} is retired but still used in ${list((byKey.get(key) || { files: [] }).files)}`);
   assert.deepEqual(scans.flatMap(s => s.cleanups), ['js/app.js'], 'app.js removes the retired keys once at start-up');
+});
+
+test('every store.get() passes the guard the registry names: a wrong-typed saved value can never reach start-up code', () => {
+  const reads = events.filter(e => e.how === 'store.get');
+  assert.ok(reads.length > 20, `only ${reads.length} store.get() calls found: the scanner has lost track of the code`);
+  const wrong = reads.filter(e => e.guard !== S.KEYS[e.key].guard).map(e => `${e.file}: store.get('${e.key}', ...) uses ${e.guard === null ? 'no guard' : `"${e.guard}"`}, the registry says "${S.KEYS[e.key].guard}"`);
+  assert.deepEqual(wrong, []);
+  const unguarded = Object.entries(S.KEYS).filter(([key, info]) => info.where === 'localStorage' && info.guard === undefined && reads.some(e => e.key === key)).map(([key]) => key);
+  assert.deepEqual(unguarded, [], 'a key read through store.get() needs a guard in the registry');
+  // Read straight from localStorage, so they check the type themselves (a whitelist of known values).
+  const direct = Object.entries(S.KEYS).filter(([key, info]) => info.where === 'localStorage' && !reads.some(e => e.key === key)).map(([key]) => key).sort();
+  assert.deepEqual(direct, ['fx', 'theme']);
+});
+
+test('"Reset settings" on the boot-failure card removes exactly the registry settings, and never user data', () => {
+  const card = constantList(stripComments(fs.readFileSync(path.join(ROOT, 'js', 'safety-net.js'), 'utf8')), 'SETTING_KEYS');
+  const settings = Object.keys(S.KEYS).filter(k => S.KEYS[k].setting);
+  assert.deepEqual([...card].sort(), settings.sort(), 'js/safety-net.js SETTING_KEYS and the registry disagree');
+  for (const key of ['xtMeta', 'fav', 'watchHistory', 'watchProg', 'seriesLast']) assert.ok(!S.KEYS[key].setting, `${key} is user data, not a setting`);
+  for (const key of ['fastBootV1', 'cacheV2', 'cache']) assert.ok(!S.KEYS[key].setting, `${key} is a cache`);
 });
