@@ -3440,14 +3440,21 @@ $('#tvExitConfirm').onclick=()=>{
 };
 
 // --- TV Mode & 5-Way Spatial D-Pad Remote Controller Navigation ---
-function isElVisible(el){
-  if(!el||el.disabled||el.hidden)return false;
-  if(el.closest('[hidden]'))return false;
-  const st=getComputedStyle(el);
-  if(st.display==='none'||st.visibility==='hidden')return false;
+// checkVisibility() (Chromium 105+) answers "rendered and not visibility:hidden" without building a computed-style object.
+const HAS_CHECK_VISIBILITY=typeof Element.prototype.checkVisibility==='function';
+/** The element's rect when it can be seen and focused (enabled, no [hidden] ancestor, rendered, not visibility:hidden), else null. */
+function visibleRect(el){
+  if(!el||el.disabled||el.hidden||el.closest('[hidden]'))return null;
+  if(HAS_CHECK_VISIBILITY){
+    if(!el.checkVisibility({checkVisibilityCSS:true}))return null;
+  }else{
+    const st=getComputedStyle(el);
+    if(st.display==='none'||st.visibility==='hidden')return null;
+  }
   const r=el.getBoundingClientRect();
-  return r.width>0&&r.height>0;
+  return r.width>0&&r.height>0?r:null;
 }
+function isElVisible(el){return visibleRect(el)!==null}
 function getDefaultFocusInDialog(d){
   if(!d)return null;
   if(d.id==='vkbdDlg')return $('#vkGrid .vk-row .vk-btn')||$('#vkDoneTopBtn');
@@ -3471,8 +3478,9 @@ function getDefaultFocusInDialog(d){
 function setTvFocus(el){
   if(!el||!isElVisible(el))return false;
   if(tvFocusedEl&&tvFocusedEl!==el)tvFocusedEl.classList.remove('tv-focus');
-  document.querySelectorAll('.tv-focus').forEach(x=>{if(x!==el)x.classList.remove('tv-focus')});
-  document.querySelectorAll('.hero-active').forEach(x=>x.classList.remove('hero-active'));
+  // live collections: far cheaper than a document-wide querySelectorAll on every key press
+  for(const x of [...document.getElementsByClassName('tv-focus')])if(x!==el)x.classList.remove('tv-focus');
+  for(const x of [...document.getElementsByClassName('hero-active')])x.classList.remove('hero-active');
   if(el.dataset.hero==='swap')el.closest('.hero-banner')?.classList.add('hero-active');
   tvFocusedEl=el;
   el.classList.add('tv-focus');
@@ -3490,23 +3498,33 @@ function setTvFocus(el){
 function getActiveModalDialog(){
   return DialogManager.active();
 }
-function getFocusableCandidates(){
+/** Focusable elements of the active layer, in DOM order, each with its rect (read once, so scoring does not touch layout again). */
+function collectFocusables(){
   const activeDlg=getActiveModalDialog();
+  let nodes;
   if(activeDlg){
     const sel='button:not([disabled]),input:not([type="hidden"]):not([type="file"]):not([disabled]),textarea:not([disabled]),select:not([disabled]),.subitem,.tv-opt,#logBox';
-    return[...activeDlg.querySelectorAll(sel)].filter(isElVisible);
+    nodes=activeDlg.querySelectorAll(sel);
+  }else{
+    const sel=[
+      'header input','header button',
+      '#rail .rail-btn','#rail .sec',
+      '#stage','#continueStageBtn',
+      '.acts button',
+      '#seriesNav button',
+      '#groups .g',
+      '#list [data-hero]','#list .ch','#list .star','#list .del-h','#list .empty button'
+    ].join(',');
+    nodes=document.querySelectorAll(sel);
   }
-  const sel=[
-    'header input','header button',
-    '#rail .rail-btn','#rail .sec',
-    '#stage','#continueStageBtn',
-    '.acts button',
-    '#seriesNav button',
-    '#groups .g',
-    '#list [data-hero]','#list .ch','#list .star','#list .del-h','#list .empty button'
-  ].join(',');
-  return[...document.querySelectorAll(sel)].filter(isElVisible);
+  const els=[],rects=[];
+  for(let i=0;i<nodes.length;i++){
+    const r=visibleRect(nodes[i]);
+    if(r){els.push(nodes[i]);rects.push(r)}
+  }
+  return{els,rects};
 }
+function getFocusableCandidates(){return collectFocusables().els}
 function focusRail(){
   const target=document.querySelector('#rail .sec.on')||document.querySelector('#rail .sec');
   return target?setTvFocus(target):false;
@@ -3515,22 +3533,33 @@ function focusRail(){
 function moveInCards(dir){
   const el=tvFocusedEl;
   const go=t=>{if(t&&isElVisible(t))setTvFocus(t);return true};
-  const cards=[...document.querySelectorAll('#list .ch.card')].filter(isElVisible);
+  // Visible cards and their rects, read in a single pass and only when the move needs them (a grid can hold 500).
+  let cards=null,rects=null;
+  const scan=()=>{
+    if(cards)return;
+    cards=[];rects=[];
+    const nodes=document.querySelectorAll('#list .ch.card');
+    for(let i=0;i<nodes.length;i++){
+      const r=visibleRect(nodes[i]);
+      if(r){cards.push(nodes[i]);rects.push(r)}
+    }
+  };
   if(el.dataset.hero!==undefined){
     const swap=document.querySelector('#list [data-hero="swap"]');
     const nearestCard=()=>{
+      scan();
       const first=cards[0]||document.querySelector('#list .ch');
       if(!first)return null;
       if(!cards.length)return first;
-      const rowTop=first.getBoundingClientRect().top;
+      const rowTop=rects[0].top;
       const er=el.getBoundingClientRect();
       const cx=er.left+er.width/2;
       let best=first,bestD=Infinity;
-      for(const c of cards){
-        const cr=c.getBoundingClientRect();
+      for(let i=0;i<cards.length;i++){
+        const cr=rects[i];
         if(Math.abs(cr.top-rowTop)>20)continue;
         const d=Math.abs(cr.left+cr.width/2-cx);
-        if(d<bestD){bestD=d;best=c}
+        if(d<bestD){bestD=d;best=cards[i]}
       }
       return best;
     };
@@ -3564,27 +3593,40 @@ function moveInCards(dir){
   }
   if(!el.classList.contains('card'))return false;
   const r=el.getBoundingClientRect();
-  const sameRow=cards.filter(c=>c!==el&&Math.abs(c.getBoundingClientRect().top-r.top)<20);
-  if(dir==='right'){
-    const next=sameRow.filter(c=>c.getBoundingClientRect().left>r.left+4).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left)[0];
-    return go(next);
-  }
-  if(dir==='left'){
-    const prev=sameRow.filter(c=>c.getBoundingClientRect().left<r.left-4).sort((a,b)=>b.getBoundingClientRect().left-a.getBoundingClientRect().left)[0];
-    if(prev)return go(prev);
+  scan();
+  if(dir==='right'||dir==='left'){
+    // the nearest card on the same row (top within 20px) on that side
+    let best=null,bestLeft=0;
+    for(let i=0;i<cards.length;i++){
+      const c=cards[i];
+      if(c===el)continue;
+      const cr=rects[i];
+      if(Math.abs(cr.top-r.top)>=20)continue;
+      if(dir==='right'){
+        if(cr.left>r.left+4&&(!best||cr.left<bestLeft)){best=c;bestLeft=cr.left}
+      }else if(cr.left<r.left-4&&(!best||cr.left>bestLeft)){best=c;bestLeft=cr.left}
+    }
+    if(dir==='right')return go(best);
+    if(best)return go(best);
     focusRail();
     return true;
   }
   const sign=dir==='down'?1:-1;
   const cx=r.left+r.width/2;
-  const beyond=cards.map(c=>({c,cr:c.getBoundingClientRect()})).filter(x=>(x.cr.top-r.top)*sign>20);
-  if(beyond.length){
-    const nearest=Math.min(...beyond.map(x=>Math.abs(x.cr.top-r.top)));
+  // the closest row in that direction (more than 20px away), then the card on it whose centre is nearest to ours
+  let nearest=Infinity;
+  for(let i=0;i<rects.length;i++){
+    const away=(rects[i].top-r.top)*sign;
+    if(away>20&&away<nearest)nearest=away;
+  }
+  if(nearest!==Infinity){
     let best=null,bestD=Infinity;
-    for(const x of beyond){
-      if(Math.abs(x.cr.top-r.top)>nearest+20)continue;
-      const d=Math.abs(x.cr.left+x.cr.width/2-cx);
-      if(d<bestD){bestD=d;best=x.c}
+    for(let i=0;i<cards.length;i++){
+      const cr=rects[i];
+      const away=(cr.top-r.top)*sign;
+      if(away<=20||away>nearest+20)continue;
+      const d=Math.abs(cr.left+cr.width/2-cx);
+      if(d<bestD){bestD=d;best=cards[i]}
     }
     return go(best);
   }
@@ -3680,16 +3722,23 @@ function moveTvFocus(dir){
       if($('#list').classList.contains('rows-mode')||tvFocusedEl.dataset.hero!==undefined){
         if(moveInCards(dir))return true;
       }else{
-        const rows=[...document.querySelectorAll('#list .ch')].filter(isElVisible);
+        // Vertical list (up to 500 rows): visibility is only checked from the focused row outward, not for every row.
+        const all=document.querySelectorAll('#list .ch');
         const parentRow=tvFocusedEl.closest('.ch');
-        const rIdx=parentRow?rows.indexOf(parentRow):-1;
-        if(tvFocusedEl.classList.contains('ch')&&rIdx>=0){
+        const at=parentRow&&isElVisible(parentRow)?Array.prototype.indexOf.call(all,parentRow):-1;
+        const neighbour=step=>{
+          for(let i=at+step;i>=0&&i<all.length;i+=step)if(isElVisible(all[i]))return all[i];
+          return null;
+        };
+        if(tvFocusedEl.classList.contains('ch')&&at>=0){
           if(dir==='down'){
-            if(rIdx<rows.length-1)return setTvFocus(rows[rIdx+1]);
+            const next=neighbour(1);
+            if(next)return setTvFocus(next);
             return true;
           }
           if(dir==='up'){
-            if(rIdx>0)return setTvFocus(rows[rIdx-1]);
+            const prev=neighbour(-1);
+            if(prev)return setTvFocus(prev);
             const grp=document.querySelector('#list [data-hero="swap"]')||document.querySelector('#list [data-hero="play"]')||document.querySelector('#groups .g.on')||document.querySelector('#groups .g')||document.querySelector('#seriesNav button');
             if(grp&&isElVisible(grp))return setTvFocus(grp);
             return true;
@@ -3703,7 +3752,7 @@ function moveTvFocus(dir){
             focusRail();
             return true;
           }
-        }else if(parentRow&&rIdx>=0){
+        }else if(parentRow&&at>=0){
           const star=parentRow.querySelector('.star');
           const del=parentRow.querySelector('.del-h');
           if(dir==='left'){
@@ -3711,8 +3760,8 @@ function moveTvFocus(dir){
             return setTvFocus(parentRow);
           }
           if(dir==='right'&&tvFocusedEl===star&&del)return setTvFocus(del);
-          if(dir==='down'&&rIdx<rows.length-1)return setTvFocus(rows[rIdx+1]);
-          if(dir==='up'&&rIdx>0)return setTvFocus(rows[rIdx-1]);
+          if(dir==='down'){const next=neighbour(1);if(next)return setTvFocus(next)}
+          if(dir==='up'){const prev=neighbour(-1);if(prev)return setTvFocus(prev)}
         }
       }
     }
@@ -3803,19 +3852,20 @@ function moveTvFocus(dir){
     }
   }
 
-  const cands=getFocusableCandidates();
+  const {els:cands,rects:candRects}=collectFocusables();
   if(!cands.length)return false;
   if(!tvFocusedEl||!isElVisible(tvFocusedEl)||!cands.includes(tvFocusedEl)){
     const def=activeDlg?getDefaultFocusInDialog(activeDlg):(document.querySelector('#list .ch.on')||document.querySelector('#list [data-hero="play"]')||document.querySelector('#list .ch')||$('#settingsBtn')||cands[0]);
     return setTvFocus(def||cands[0]);
   }
 
-  const r1=tvFocusedEl.getBoundingClientRect();
+  const r1=candRects[cands.indexOf(tvFocusedEl)];
   const cx1=r1.left+r1.width/2,cy1=r1.top+r1.height/2;
   let best=null,bestScore=Infinity;
-  for(const el of cands){
+  for(let i=0;i<cands.length;i++){
+    const el=cands[i];
     if(el===tvFocusedEl)continue;
-    const r2=el.getBoundingClientRect();
+    const r2=candRects[i];
     const cx2=r2.left+r2.width/2,cy2=r2.top+r2.height/2;
     const dx=cx2-cx1,dy=cy2-cy1;
     let primary=0,perp=0,overlap=false;
