@@ -187,8 +187,9 @@ body:not(.fx-lite) .thumb img:not(.ok){opacity:0}
 .gr{color:var(--mute);font-size:var(--t-cap);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-block:.1em;margin-block:-.1em}
 .gr:empty{display:none}
 .res-tag{color:var(--acc-text);font-weight:700}
+.res-tag .ic{width:.8em;height:.8em;margin-inline-end:.3em;vertical-align:-.05em}
 .done-tag{color:var(--ok);font-weight:700}
-.star,.del-h{display:grid;place-items:center;flex:none;width:var(--ctl-h);height:var(--ctl-h);border-radius:50%;color:var(--mute);transition:background var(--dur-1),color var(--dur-1)}
+.star,.del-h{display:grid;place-items:center;align-self:center;flex:none;width:var(--ctl-h);height:var(--ctl-h);border-radius:50%;color:var(--mute);transition:background var(--dur-1),color var(--dur-1)}
 .star:hover,.del-h:hover{background:var(--hover);color:var(--text)}
 .star .ic,.del-h .ic{width:calc(var(--ic) * 1.05);height:calc(var(--ic) * 1.05);margin:0}
 .star.on{color:var(--heart)}

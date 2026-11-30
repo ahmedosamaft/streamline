@@ -6,7 +6,8 @@
  *                            font stack, a little tracking and a text-size factor are applied to everything under the player.
  *  fit(app, spec)            measures a control bar: every control inside its container, inside the overscan-safe area of the
  *                            window and inside every clipping ancestor, no label spilling out of its button, no box scrolling
- *                            sideways, and the focus ring of each focusable control unclipped. Returns the list of problems. */
+ *                            sideways, and the focus ring of each focusable control unclipped. Returns the list of problems.
+ *  fitRows(app)              the boxes of the parts of the list rows (row, thumbnail, text block, heart, remove button). */
 
 const WIDE_FONTS = "Verdana,'DejaVu Sans',Tahoma,'Segoe UI',sans-serif";
 
@@ -93,4 +94,10 @@ const fit = (app, spec) => app.evaluate(({ container, boxes = [], controls = [],
   return problems;
 }, spec);
 
-module.exports = { stress, unstress, fit, WIDE_FONTS };
+/** The boxes of the parts of each list row (px, one decimal: centre, size and sides) and the row's right padding. */
+const fitRows = (app, { selector = '#list .ch', limit = 12 } = {}) => app.evaluate(({ selector, limit }) => [...document.querySelectorAll(selector)].slice(0, limit).map((row) => {
+  const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { cy: +(b.top + b.height / 2).toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1), l: +b.left.toFixed(1), r: +b.right.toFixed(1) }; };
+  return { cls: row.className.replace(/\s+/g, ' ').trim(), dir: row.querySelector('.tx')?.getAttribute('dir') || '', pad: parseFloat(getComputedStyle(row).paddingRight), row: box(row), thumb: box(row.querySelector('.thumb')), tx: box(row.querySelector('.tx')), title: box(row.querySelector('.tx b')), star: box(row.querySelector('.star')), del: box(row.querySelector('.del-h')) };
+}), { selector, limit });
+
+module.exports = { stress, unstress, fit, fitRows, WIDE_FONTS };

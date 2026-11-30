@@ -211,7 +211,7 @@ function renderStageIdlePrompt(){
     const p=getProg(last);
     const label=itemTitle(last);
     const posTxt=last.isVod&&p&&!p.completed&&p.pos>=5?` (${fmtTime(p.pos)})`:'';
-    $('#msg').innerHTML=`<div>Pick a channel, movie, or series to start watching.</div><button class="pill pri" id="continueStageBtn">▶ Continue: ${esc(label)}${esc(posTxt)}</button>`;
+    $('#msg').innerHTML=`<div>Pick a channel, movie, or series to start watching.</div><button class="pill pri" id="continueStageBtn">${UI.ico('play')}Continue: ${esc(label)}${esc(posTxt)}</button>`;
     const btn=$('#continueStageBtn');
     if(btn)btn.onclick=()=>play(last);
   }else{
@@ -438,7 +438,7 @@ function renderThumb(it,badge,prog,extra=''){
 function renderProgBadge(prog){
   if(!prog)return'';
   if(prog.completed)return'<span class="done-tag">✓ Watched</span>';
-  if(prog.pos>=5)return`<span class="res-tag">▶ ${fmtTime(prog.pos)}${prog.dur>0?' / '+fmtTime(prog.dur):''}</span>`;
+  if(prog.pos>=5)return`<span class="res-tag">${UI.ico('play')}${fmtTime(prog.pos)}${prog.dur>0?' / '+fmtTime(prog.dur):''}</span>`;
   return'';
 }
 
@@ -480,7 +480,7 @@ function buildCard(it,idx,showGroup=false){
   if(sec==='vod'&&prog)lead=renderProgBadge(prog);
   else if(sec==='series'&&prog){
     const epShort=String(prog.name||'').split(' · ')[0];
-    lead=prog.completed?`<span class="done-tag">✓ ${esc(epShort)}</span>`:`<span class="res-tag">▶ ${esc(epShort)}${prog.pos>=5?' ('+fmtTime(prog.pos)+')':''}</span>`;
+    lead=prog.completed?`<span class="done-tag">✓ ${esc(epShort)}</span>`:`<span class="res-tag">${UI.ico('play')}${esc(epShort)}${prog.pos>=5?' ('+fmtTime(prog.pos)+')':''}</span>`;
   }
   // A row already carries its category as the title, so the group only repeats under mixed lists (search, favorites).
   const meta=[it.year];
@@ -916,7 +916,7 @@ function render(){
     if(sec==='vod'&&prog)leadTag=renderProgBadge(prog);
     else if(sec==='series'&&prog){
       const epShort=String(prog.name||'').split(' · ')[0];
-      leadTag=prog.completed?`<span class="done-tag">✓ ${esc(epShort)}</span>`:`<span class="res-tag">▶ ${esc(epShort)}${prog.pos>=5?' ('+fmtTime(prog.pos)+')':''}</span>`;
+      leadTag=prog.completed?`<span class="done-tag">✓ ${esc(epShort)}</span>`:`<span class="res-tag">${UI.ico('play')}${esc(epShort)}${prog.pos>=5?' ('+fmtTime(prog.pos)+')':''}</span>`;
     }
     const metaParts=[it.group];
     if(it.rating)metaParts.push(`★ ${it.rating}`);
