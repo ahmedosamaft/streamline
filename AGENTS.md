@@ -64,7 +64,7 @@ The four test scripts exist in `package.json`; the `tests/` folder behind them i
 
 ## Golden rules
 
-1. **Platform isolation.** Mobile code lives only in `js/mobile*.js` (first line `if(!Platform.isMobile)return;`) and `styles/mobile.css` (every selector under `body.mobile`). TV rules live under `body.tv-mode`. **Shared code (`js/app.js`, `styles/app.css`, `index.html`, `js/platform.js`) must not regress any platform**: after touching it, check mobile, TV and desktop.
+1. **Platform isolation.** Mobile code lives only in `js/mobile*.js` (the IIFE starts with `if(!Platform.isMobile)return;`) and `styles/mobile.css` (every selector under `body.mobile`, bar one default-hidden `.page-bar` rule). TV rules live under `body.tv-mode`. **Shared code (`js/app.js`, `styles/app.css`, `index.html`, `js/platform.js`) must not regress any platform**: after touching it, check mobile, TV and desktop.
 2. **Platform differences are data, not sniffing.** Add a flag to `Platform.profile` (`js/platform.js`) and read it. Do not test `navigator.userAgent` in feature code.
 3. **Classic scripts only.** No `import`/`export`, no `type="module"`, no bundler. Modules shared with Node tests are UMD (global in the browser, `module.exports` in Node). A new script needs a `<script>` tag in `index.html` (staging copies the whole `js/` and `styles/` folders, but does not add tags).
 4. **No secrets, ever.** Never commit or print a real password, a credentialed stream URL (`/movie/<user>/<pass>/...`, `password=`), or `localStorage.xtMeta`. The repo already pre-fills a provider URL and user name (`DEFAULT_XT_SERVER`, `DEFAULT_XT_USER`, also in `index.html`); add nothing like that, and never a password. **Tests use the mock provider on loopback, never a real account.**

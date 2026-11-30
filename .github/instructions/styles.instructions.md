@@ -18,13 +18,14 @@ Two files today: `styles/app.css` (shared + desktop + TV) and `styles/mobile.css
 - 10-foot UI: `body.tv-mode` raises font sizes, control height (`--ctl-h:52px`) and spacing. Keep text readable at 1920x1080 from the sofa; keep important UI inside a safe margin.
 - The global `[hidden]{display:none!important}` exists because author `display:flex` rules defeat the `hidden` attribute. Do not remove it.
 - Do not use emoji or exotic Unicode glyphs for icons: webOS TV fonts lack them. Use inline SVG (`.ic`, `heartIcon()`, `SVG_IC`).
-- The TV runs Chromium 120 (webOS 25). Do not rely on features newer than that (for example `light-dark()`, `field-sizing`, `Set` union methods, iterator helpers) without checking support.
+- The TV runs Chromium 120 (webOS 25). Do not rely on features newer than that (for example `light-dark()`, `field-sizing`, `Set` union methods, iterator helpers) without checking support. `appinfo.json` pins no minimum webOS version; older TVs run older Chromium (LG docs: webOS 6.x = 79, 22 = 87, 23 = 94, 24 = 108), so prefer well-supported CSS in TV rules.
 
 ## Performance rules (the TV is the slowest device)
 
-- Effects are expensive on TV GPUs: `backdrop-filter`, large `blur()`, big animated `box-shadow`, `filter`. Today `app.css` uses `backdrop-filter` on `.msg`, `.seekhud`, `.fs-btns .pill`. Do not add more, and never animate them, without measuring on the TV or with CPU throttling.
+- Effects are expensive on TV GPUs: `backdrop-filter`, large `blur()`, big animated `box-shadow`, `filter`. Today `app.css` uses `backdrop-filter` on `.msg`, `.seekhud`, `.fs-btns .pill`, and `filter:blur(40px) brightness(.55) saturate(1.3)` on the full-width `.hero-bg`. Do not add more, and never animate them, without measuring on the TV or with CPU throttling.
 - Animate only `transform` and `opacity`. Use `will-change` sparingly and only for the duration of a gesture (the mini player sets it on `.stage` only while `.mini-drag`/`.mini-anim`).
 - Respect `prefers-reduced-motion` for new decorative motion.
+- Heavy effects must be skippable. A reduced-effects mode (`fx-lite`) is planned for TVs and low-end devices (not on this branch); when it exists, gate every new blur, backdrop or shadow behind it, and never make an effect the only carrier of meaning.
 - Keep selectors cheap; avoid `:has()` on large lists (it is used in a few `body.mobile` settings rules).
 
 ## Specificity traps

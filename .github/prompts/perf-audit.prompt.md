@@ -22,12 +22,15 @@ A large provider has about 32k movies, 11k channels and 16k series. Use the mock
 | Suspect | Why |
 |---|---|
 | `render()` on every `pause` event and many clicks | rebuilds up to 500 list items or 14 rows x 20 cards with `innerHTML` |
-| search while a query is active | `render()` re-ranks all of live, movies, series and history every call (`filterAndRankItems`) |
+| search while a query is active | `render()` re-ranks all of live, movies, series and history every call (`filterAndRankItems`); there is no search index |
 | hero rotation timer | 100 ms interval calling `isElVisible` (computed style + layout read) |
 | `timeupdate` | `renderSubOverlayNow()` every tick |
 | `persistCatalog` | maps and structured-clones the whole catalog into IndexedDB after each load |
+| big JSON | `JSON.parse` of `get_vod_streams` and friends runs synchronously on the main thread (and through `CapacitorHttp` on Android); Electron buffers up to 80 MB and returns it as a string over IPC |
+| `idbCache` / `memCache` | keeps every value it reads or writes (a second copy of the catalog, every series' episodes) with no eviction |
 | per-item `_n` / `_q` strings | cached lazily on every item the first time you search: memory grows with the catalog |
-| CSS effects | `backdrop-filter` on `.msg`, `.seekhud`, `.fs-btns .pill`; large focus shadows; `scale(1.06)` focus cards on TV |
+| script weight | `hls.js` (about 404 KB) and `mpegts.js` (about 213 KB) are render-blocking `<script>`s in `<head>` |
+| CSS effects | `filter:blur(40px)` on `.hero-bg`; `backdrop-filter` on `.msg`, `.seekhud`, `.fs-btns .pill`; large focus shadows; `scale(1.06)` focus cards on TV |
 
 ## Steps
 

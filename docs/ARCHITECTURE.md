@@ -13,7 +13,7 @@ One page (`index.html`) and one set of scripts run everywhere. Only the shell ar
 | Shell | Entry | Page origin | HTTP to the provider | Media requests |
 |---|---|---|---|---|
 | LG webOS TV | `.ipk` containing the staged bundle (`dist/lg-webos`) | `file://` | `fetch` straight to the provider; XHR fallback; optional "TV Companion Proxy" URL (`#proxyUrl`, `store 'proxyUrl'`) | direct, or `proxyUrl/proxy?url=` |
-| Windows (Electron) | `main.js`: `win.loadFile('index.html')` | `file://` | IPC `http:request` (Node `http`/`https`, own User-Agent, redirects, TLS relax); `webSecurity:false` | Chromium network stack, headers rewritten in `session.webRequest.onBeforeSendHeaders` |
+| Windows (Electron) | `main.js`: `win.loadFile('index.html')` | `file://` | IPC `http:request` (Node `http`/`https`, own User-Agent, redirects, TLS relax); `webSecurity:false` | Chromium network stack, headers rewritten in `session.defaultSession.webRequest.onBeforeSendHeaders` |
 | Android (Capacitor) | WebView on `android/app/src/main/assets/public` (copy of `www/`) | `http://localhost` (`androidScheme: http`) | `fetch`/XHR patched by `CapacitorHttp` (native HTTP, no CORS); cleartext allowed | direct URL |
 | LAN browser | `server.js` serves the repo root | `http://<host>:8787` | `/ping` answers `ok` so `proxy=true`: every request goes `/proxy?url=...&ua=...` | `/proxy` (Range passthrough) |
 
@@ -448,6 +448,7 @@ IndexedDB `streamline_cache_db` (version 1), object store `kv`: `catalogV3`, `se
 - Logs redact passwords and `/live|movie|series/<user>/<pass>/` URLs (`redactClient`, `redact`), but a hand-written `console.log` of a URL would not be redacted. Never log raw stream URLs.
 - The repo pre-fills a provider URL and user name as defaults (`DEFAULT_XT_SERVER`, `DEFAULT_XT_USER` in `js/app.js`, and in the Add playlist markup in `index.html`). Do not add more such data and never a password.
 - `server.js` listens on `0.0.0.0`, answers CORS `*` and `/proxy` fetches any URL it is given: run it only on a trusted network.
+- After a certificate error (self-signed provider certificates are common) `main.js` and `server.js` retry that host with relaxed TLS verification for the rest of the session (a WARN is logged in Electron). Streams from such hosts are not authenticated.
 - Accessibility snapshots, `page.content()` and screenshots echo input values (the password once the Add playlist page is open): close it first, and use the mock provider in tests.
 
 ## 14. External services

@@ -122,7 +122,7 @@ Sections are `history`, `vod`, `series`, `live`; the code is hard-wired to them,
 
 ### Add a setting row
 
-1. `index.html`, `#settingsDlg .set-grid`: copy an existing row (for example the `#footerBtn` one): `.set-row` with `.set-txt` (`.set-ic` svg, `.set-lbl`, `.set-sub`) and a `button.pill#myBtn`. Group under an `h4.set-section`.
+1. `index.html`, `#settingsDlg .set-grid`: copy an existing row (for example the `#footerBtn` one): `.set-row` with `.set-txt` (`.set-ic` svg, `.set-lbl`, `.set-sub`) and a `button.pill#quietBtn`. Group under an `h4.set-section`.
 2. `js/app.js`, next to `applyFooterState`:
 
 ```js
@@ -132,7 +132,7 @@ applyQuiet(Boolean(store.get('quiet',false)));
 ```
 
 3. Styles for the effect in `styles/app.css` under `body.quiet ...`. TV size comes free (`body.tv-mode .set-row .pill` has `min-height:68px`). The row is reachable by D-pad automatically (dialog buttons are focus candidates).
-4. Mobile: a TV-only row is hidden by adding `body.mobile .set-row:has(#myBtn)` to the `display:none!important` list at the top of `styles/mobile.css`; a mobile-relevant row is styled under `body.mobile #settingsDlg` and fed by `SettingsPage` in `js/mobile.js`.
+4. Mobile: a TV-only row is hidden by adding `body.mobile .set-row:has(#quietBtn)` to the `display:none!important` list at the top of `styles/mobile.css`; a mobile-relevant row is styled under `body.mobile #settingsDlg` and fed by `SettingsPage` in `js/mobile.js`.
 5. Test: click, reload, state persisted; D-pad reaches it; mobile page looks right.
 
 ### Add a theme
@@ -289,7 +289,7 @@ Each item was checked against the code or the dependencies in this repo; items m
 - **Capacitor's WebView rejects the HTML5 Fullscreen API.** `BridgeWebChromeClient.onShowCustomView` hides the custom view at once, so `fullscreenApi` is false for the native app and fullscreen is CSS (`body.stage-fs`) plus `ScreenOrientation` and `StatusBar.hide()`.
 - **Xtream calls go through `CapacitorHttp`** (patched `fetch`/XHR, native HTTP) to avoid CORS, and **cleartext HTTP is enabled** (`usesCleartextTraffic`, `server.cleartext`, `allowMixedContent`, `androidScheme: http`) because most IPTV servers are plain HTTP. If streams fail but the catalog loads, try `"CapacitorHttp": { "enabled": false }` and sync again (then the API needs CORS or the proxy).
 - **The WebView pauses a playing `<video>` when the page is hidden** (app left, PiP closed, screen off), sometimes again right after the first resume: `PlaybackSession.carryOnInBackground` resumes it (up to 5 times inside 10 s) and the foreground service keeps the process alive. **Do not request audio focus natively**: the WebView already manages it and a second request makes it lose focus and pause itself.
-- **The status-bar icon tone follows the colour painted behind it** (`StatusBarTone` -> `NativeBridge.setStatusBarBackdrop`), and **`StatusBar` and `SystemBars` must agree**: each re-applies its last style after a rotation, so setting only one left white icons on a white page.
+- **The status-bar icon tone follows the colour painted behind it** (`StatusBarTone` -> `NativeBridge.setStatusBarBackdrop`), and **`StatusBar` and `SystemBars` must agree**: each re-applies its last style after a rotation, so setting only one left white icons on a white page. Capacitor names a style after the *background*: `LIGHT` means dark icons.
 - **Rotation vs picture-in-picture:** the floating window is landscape-shaped but the screen is not rotated; auto-fullscreen therefore requires a rotated screen too (`Orientation.sideways`). The mini player stays a bar when the phone is turned.
 - **Emulator geometry:** `Medium_Phone_API_37.0` is 1080x2400 at 420 dpi, so device px = CSS px x 2.625 *(read rects through CDP and convert; never hard-code coordinates)*. `adb shell input swipe` produces real touch drags; `adb emu rotate` rotates the emulator. The AVD must be started by its exact name (`emulator -list-avds`).
 - **A Java or `android/` change does nothing until the APK is rebuilt and reinstalled**; `cap sync` only copies web files (and the installed app keeps its old copy until `adb install -r`).
@@ -297,7 +297,7 @@ Each item was checked against the code or the dependencies in this repo; items m
 **Media and providers**
 
 - **Movie files (`.mkv`, `.mp4`, `.avi`, ...) are played natively and never sent through hls.js** (`modesForUrl`): hls.js downloaded the whole movie as a "playlist" and stalled for minutes. Most catalog movies are `.mkv` (H.264 + AAC): Chrome, Edge, Electron and the Android WebView open them, **embedded browsers (VS Code Simple Browser), Firefox and Safari cannot play Matroska**; the app then says "This device can't play MKV files" within about a second.
-- **The IPTV account usually allows ONE simultaneous stream.** Never run parallel playback against a real account (a harness plus a browser plus a phone makes the provider answer HTML pages or 503). The Xtream auth log line shows `connections=active/max`.
+- **The IPTV account usually allows ONE simultaneous stream** *(field lesson: the auth log line shows `connections=active/max`)*. Never run parallel playback against a real account (a harness plus a browser plus a phone made the provider answer HTML pages or 503).
 - *(field lesson)* The `.mp4` alias of an `.mkv` answered an empty 200 on the maintainers' provider, so `altUrl` is a guess, not a fallback to rely on. Live providers are flaky: HTML or 503 instead of a stream happens, hence the 45 s start and 30 s stall timeouts.
 - The password is stored by the page in `localStorage.xtMeta` and inside cached sessions; Playwright accessibility snapshots, `page.content()` and screenshots echo input values. Close the Add playlist page before snapshotting, and use the mock provider.
 
@@ -311,6 +311,9 @@ Each item was checked against the code or the dependencies in this repo; items m
 - **id selectors beat classes**: `#settingsDlg`, `#subDlg`, `#logDlg` are sized by id in `app.css`, so on mobile they were 94 to 95vw wide until `mobile.css` added equally specific resets (`body.mobile #settingsDlg.page`).
 - **Late modules miss early events**: `js/app.js` emits `catalog:change` during its synchronous boot, before `mobile.js` subscribes. Use `{replay:true}`.
 - **A dialog missing from `DialogManager`'s `order` is invisible to the D-pad.** Keep `order` and the `BackNavigator` priorities (10 to 70) in the same sequence.
+- **DOM order and event bubbling matter for the mobile overlay.** `.mp` is inserted before `#subOv` inside `#stage` so `.mp.show ~ .subov` can lift the subtitles above the controls; and its click handler calls `stopPropagation()` because `#stage.onclick` in `js/app.js` toggles play/pause (fullscreen) or fullscreen (TV mode) and must not see overlay touches.
+- **A hidden page does not tick animations**: Web Animations `onfinish` never fires there, so every animation-driven state change needs a fallback timer (see `MiniPlayer.run`: `setTimeout(finish, MINI_MOVE_MS + 200)`).
+- **Big data does not belong in `store`**: localStorage has a quota of about 5 MB and `store.set` swallows the error silently. The catalog, episodes and subtitle caches live in IndexedDB through `idbCache`.
 - **Playwright `page.mouse` moves take zero time** and the mini player measures velocity from `performance.now()` samples, so a scripted drag reads as an infinite fling. Add real delays or use `adb shell input swipe`. Also: a stray click can land on a list row and start playing a stale item; `page.goto` can take minutes with external images (use local ones).
 
 **Tooling and builds**

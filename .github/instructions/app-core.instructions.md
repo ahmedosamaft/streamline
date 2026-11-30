@@ -16,7 +16,7 @@ applyTo: "js/app.js,js/core/**"
 7. **Never log or persist secrets in new places.** Use `logApp` (it redacts passwords and `/live|movie|series/<user>/<pass>/` URLs). History stores no credentialed URL when Xtream ids exist (`recordHistory`). Do not add real hosts, users or passwords to defaults, fixtures or tests.
 8. **Keep `render()` cheap.** It runs on many events (including every `pause`). Lists are capped (`slice(0,500)`, `CARD_ROW_LIMIT=20`, `CARD_ROWS_MAX=14`). Do not add work per `timeupdate` beyond what exists.
 9. **Dialogs and Back** stay in sync: a new dialog id goes into `DialogManager.configure({order})` and gets a `BackNavigator` handler with the matching priority (`openDialogHandler(id,priority)`).
-10. **Persisted data is a contract.** localStorage keys, the IndexedDB `kv` store (`catalogV3`, `seriesEps:*`, `subSearch:*`, `subCm:*`, `subCues:*`) and the Electron `catalog-cache.json` already exist on user devices: change shapes only with a migration path (see the `cacheV2` and legacy `cache` fallbacks in the boot code).
+10. **Persisted data is a contract.** localStorage keys, the IndexedDB `kv` store (`catalogV3`, `seriesEps:*`, `subSearch:*`, `subCm:*`, `subCues:*`) and the Electron `catalog-cache.json` already exist on user devices: change shapes only with a migration path (see the `cacheV2` and legacy `cache` fallbacks in the boot code). Large data goes through `idbCache` (IndexedDB), never `store` (localStorage: about 5 MB quota, and `store.set` swallows the error silently).
 
 ## Where things are
 

@@ -23,13 +23,14 @@ Generated and tracked but **never hand-edited**: `android/capacitor.settings.gra
 1. **The web app talks to native only through `NativeBridge`** (`js/native-bridge.js`). Adding a native method means: both adapters in `native-bridge.js` (web no-op and Capacitor), a `@PluginMethod` in Java, a rebuilt APK. `npm.cmd run android:sync` alone does not ship Java changes.
 2. **Never request audio focus natively.** The WebView already manages it (a call or another media app pauses playback); a second request makes the WebView lose focus and pause itself.
 3. **The WebView pauses a playing `<video>` when the page is hidden.** Background playback depends on the foreground service (keeps the process alive) plus `PlaybackSession.carryOnInBackground` in `js/mobile.js`. Do not remove either.
-4. **Status bar:** `StatusBar` and `SystemBars` each re-apply the last style they got after a configuration change; `NativeBridge.setStatusBarBackdrop` therefore sets both. Never set only one.
+4. **Status bar:** `StatusBar` and `SystemBars` each re-apply the last style they got after a configuration change; `NativeBridge.setStatusBarBackdrop` therefore sets both. Never set only one. Capacitor names a style after the background (`LIGHT` = dark icons).
 5. **Cleartext is on by design** (`usesCleartextTraffic`, `server.cleartext`, `allowMixedContent`, `androidScheme: http`): most IPTV servers are plain HTTP. Xtream requests use `CapacitorHttp` (native HTTP, no CORS). Do not "fix" this to HTTPS-only.
 6. **Do not call `startForegroundService` while the app is in the background** (Android refuses; `PlaybackPlugin.start` swallows `IllegalStateException`).
 7. Notification permission is asked **once**, with the first playback; playback works without it.
-8. `minSdk 24`, `compileSdk`/`targetSdk 36`, Java 21 (`capacitor.build.gradle`). Guard newer APIs with `Build.VERSION.SDK_INT`.
-9. Versions: `versionName` and `versionCode` in `android/app/build.gradle` change together with `package.json` and `appinfo.json` (see BUILD-RELEASE).
-10. Never commit a keystore, `local.properties` or signing passwords. Only debug-signed APKs are built today.
+8. Picture-in-picture rejects aspect ratios beyond about 2.39:1 either way: `PictureInPicture` clamps to 2.38 (`MAX_ASPECT`). Keep the clamp when you touch the params.
+9. `minSdk 24`, `compileSdk`/`targetSdk 36`, Java 21 (`capacitor.build.gradle`). Guard newer APIs with `Build.VERSION.SDK_INT`.
+10. Versions: `versionName` and `versionCode` in `android/app/build.gradle` change together with `package.json` and `appinfo.json` (see BUILD-RELEASE).
+11. Never commit a keystore, `local.properties` or signing passwords. Only debug-signed APKs are built today.
 
 ## Build and device testing (PowerShell)
 
