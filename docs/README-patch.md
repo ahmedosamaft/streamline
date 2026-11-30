@@ -49,7 +49,7 @@ Replace the "Six visual themes" list with:
 - Six visual themes with their own identity: **Ember** (default dark), **Daylight** (light), **Noir**, **Orchid**, **Jade** and **Tide**. Themes saved by earlier versions (YouTube Dark/Light, Netflix, Twitch, Spotify, Ocean) are migrated to the closest new one.
 - **Visual effects** setting (Settings): **Auto** (flat, lightweight rendering on TVs and low-memory devices), **Full**, or **Lite** (no blur, glow or looping animation).
 - Generated poster placeholders (a colour and monogram per title) instead of grey boxes when a picture is missing, slow or broken.
-- A connection banner when you go offline, automatic retries when the connection returns, and a recovery card (Reload / Clear cached catalog) if the app ever fails to start.
+- A connection banner when you go offline, automatic retries when the connection returns, and a recovery card (**Reload** / **Clear cached catalog** / **Reset settings**) if the app ever fails to start.
 ````
 
 ## 4. Requirements, Installation and Development
@@ -254,7 +254,7 @@ Add these entries before "Installer or application uses the old icon or build":
 ````markdown
 ### The app shows "Streamline hit a problem while starting"
 
-The start-up guard caught a failure (or the app did not finish starting within 25 seconds). Your logins, favorites and history are safe. Press **Reload**; if it keeps happening press **Clear cached catalog** (it removes only the cached playlist snapshots and the cache database, then the playlist is downloaded again). Details are in **Logs**.
+The start-up guard caught a failure (or the app did not finish starting within 25 seconds). Your logins, favorites and history are safe. Press **Reload**; if it keeps happening press **Clear cached catalog** (it removes only the cached playlist snapshots and the cache database, then the playlist is downloaded again) or **Reset settings** (it removes only preferences such as theme, effects mode, subtitle look and volume). Details are in **Logs**.
 
 ### A list is missing after a refresh, or "Could not refresh Live TV" appears
 

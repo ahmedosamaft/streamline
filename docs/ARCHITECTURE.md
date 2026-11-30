@@ -145,7 +145,7 @@ Why it matters:
 |---|---|
 | `Text` | `esc`, `norm`, `cleanTitle`, `dispName`, `itemTitle`, `fmtCount`, `fmtTime`, `fmtAgo`, `fmtSize`, `urlBaseName`, `fold` / `foldInto` / `tokenize` (the canonical search form: case, Latin diacritics, Arabic alef/hamza/ya/taa-marbuta variants, tashkeel, tatweel, digit scripts) |
 | `LRU` | `new LRU(max)` or `{max, maxCost, cost, canEvict, onEvict}`: `get`, `peek`, `set`, `touch`, `delete`, `trimTo(n)`, `size`; pinned entries (`canEvict` false) are skipped |
-| `Storage` | `create(window)` returns `{store, kv, onIssue, report}`. `store.get(key, fallback, guard)` (guard: `'array'`, `'object'`, `'string'`, `'number'`, `'boolean'` or a function) never throws and returns the fallback for a missing, damaged or wrongly shaped value; `store.set` returns a boolean and, on a full quota, drops regenerable caches first (`REGENERABLE_KEYS`: `cache`, `cacheV2`, `fastBootV1`, in that order). `kv` is the promise-based IndexedDB cache with a small in-memory LRU (`get`, `set`, `remove`, `keys`, `dropMemory`, `evictRegenerable`). `KEYS` is the registry of everything persisted; `RETIRED_KEYS` lists dead keys that start-up removes |
+| `Storage` | `create(window)` returns `{store, kv, onIssue, report}`. `store.get(key, fallback, guard)` (guard: `'array'`, `'object'`, `'string'`, `'number'`, `'boolean'`, a range/shape guard such as `'unit'` 0..1, `'fontSize'` 8..120, `'hexColor'`, `'urlOrEmpty'` (see `GUARDS`), or a function) never throws and returns the fallback for a missing, damaged or wrongly shaped value; `store.set` returns a boolean and, on a full quota, drops regenerable caches first (`REGENERABLE_KEYS`: `cache`, `cacheV2`, `fastBootV1`, in that order). `kv` is the promise-based IndexedDB cache with a small in-memory LRU (`get`, `set`, `remove`, `keys`, `dropMemory`, `evictRegenerable`). `KEYS` is the registry of everything persisted (each localStorage key names its `guard`; preferences carry `setting: true`); `RETIRED_KEYS` lists dead keys that start-up removes |
 | `M3U` | `parse(text, onEntry?, {attrs})`: one tolerant pass, BOM/CRLF, quoted attributes with commas, `#EXTGRP` |
 | `Catalog` | `hydrate`, `serialize`, `persistPayload`, `partialOf`, `fastBootSnapshot`, `buildGroupIndex`, `fromM3U`, `classifyEntry`, `parseEpisodeName`, `seriesEpisodes`, `xtreamSection`, `mergeSections`, `sameAccount`, `sectionLabels`, `describeFailure`, `findPreferredVodGroup`, `dedupe` |
 | `Library` | `loadWatchState(store)`, `makeHistoryEntry`, `pushHistory`, `hydrateHistoryItem`, `createSeriesLookup`, `isFav`, `toggleFav`, `getProg`, `sectionView(pool)` (`byGroup`, `favoriteItems`, `continueItems`, counts), `dropViews` |
@@ -300,9 +300,9 @@ Boot IIFE (end of `app.js`), each step wrapped by `bootStage(name, fn, cleanup)`
 
 ### Storage rules (what `Core.Storage` guarantees and what you must do)
 
-- Read with a type: `store.get('fav', [], 'array')`. A damaged or wrongly typed value gives the fallback and one WARN in the log, never an exception. `watchState` loading drops unusable entries and reports them.
+- Read with a type: `store.get('fav', [], 'array')`. A damaged or wrongly typed value gives the fallback and one WARN in the log, never an exception. Every `store.get()` passes the guard its key names in `Storage.KEYS` (`guard: 'array'`, `'unit'`, `'hexColor'`, ...); `core-keys.test.js` checks it. `watchState` loading drops unusable entries and reports them.
 - `store.set` returns `false` instead of throwing; on a quota error it first drops the regenerable caches. Check the result only when it matters.
-- Every persisted key must be in `Storage.KEYS`; `tests/unit/core-keys.test.js` scans the scripts and fails when a key is written but never read (or the reverse) or the registry disagrees with the code. Dead keys go to `RETIRED_KEYS` (`lastSec`, `last`, `src`).
+- Every persisted key must be in `Storage.KEYS`; `tests/unit/core-keys.test.js` scans the scripts and fails when a key is written but never read (or the reverse) or the registry disagrees with the code. Preferences carry `setting: true` and must also be listed in `SETTING_KEYS` of `js/safety-net.js` (the boot-failure card's **Reset settings** removes exactly those; a test keeps both lists equal). Dead keys go to `RETIRED_KEYS` (`lastSec`, `last`, `src`).
 - Storage problems flow through `report` / `onIssue` into the app log; do not `console.warn` them.
 
 ### Search
@@ -373,7 +373,7 @@ The `<video>` event handlers run through `isolated(...steps)`: each step is guar
 
 ### Safety net (`js/safety-net.js`)
 
-Loaded first so it sees every later script. Window `error` and `unhandledrejection` events are logged (the app forwards them into its log with `SafetyNet.subscribe`) and shown as a small toast, rate limited (one per 5 s, three per minute); benign noise (`ResizeObserver loop`, aborted plays) is ignored. **Boot guard:** if the app script throws before `SafetyNet.markReady()`, or does not finish within 25 s, a card "Streamline hit a problem while starting" offers Reload and "Clear cached catalog" (only the catalog snapshots and the cache database; logins, favourites and history stay). **Connectivity:** an offline banner and the `net:offline` / `net:online` events. All messages pass through `StreamlineCore.Redact` (two regex rules remain as a fallback if it failed to load). `SafetyNet.guard(name, fn, fallback)` wraps a feature entry point; `SafetyNet.toast(text, {kind, ms})` is the way to show a short message.
+Loaded first so it sees every later script. Window `error` and `unhandledrejection` events are logged (the app forwards them into its log with `SafetyNet.subscribe`) and shown as a small toast, rate limited (one per 5 s, three per minute); benign noise (`ResizeObserver loop`, aborted plays) is ignored. **Boot guard:** if the app script throws before `SafetyNet.markReady()`, or does not finish within 25 s, a card "Streamline hit a problem while starting" offers **Reload**, **Clear cached catalog** (only the catalog snapshots and the cache database) and **Reset settings** (only the preferences listed in `SETTING_KEYS`, which the registry marks `setting: true`); logins, favourites, history and progress always stay. **Connectivity:** an offline banner and the `net:offline` / `net:online` events. All messages pass through `StreamlineCore.Redact` (two regex rules remain as a fallback if it failed to load). `SafetyNet.guard(name, fn, fallback)` wraps a feature entry point; `SafetyNet.toast(text, {kind, ms})` is the way to show a short message.
 
 ### Mobile overlay (`js/mobile-player.js`)
 
@@ -526,7 +526,7 @@ The startup banner prints the active proxy policy. Command-line flags (`--allow-
 
 ## 12. Persistence inventory
 
-Everything persisted is registered in `Core.Storage.KEYS` (the unit test `core-keys.test.js` keeps this table and the code honest). `localStorage` values are JSON text.
+Everything persisted is registered in `Core.Storage.KEYS` (the unit test `core-keys.test.js` keeps this table and the code honest; each localStorage key also names the `guard` its reads must pass, and preferences are flagged `setting`). `localStorage` values are JSON text.
 
 | Key | Where | Holds | Notes |
 |---|---|---|---|

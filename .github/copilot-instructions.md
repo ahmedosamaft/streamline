@@ -24,7 +24,7 @@ Version 1.2.0. Read [AGENTS.md](../AGENTS.md) first. Deep dives in [docs/](../do
 - **Classic scripts only.** No `import`/`export`, no `type="module"` (unsafe over `file://` in the LG and Android bundles). Modules shared with Node are UMD. A new script needs a `<script>` tag in `index.html` (core modules also in `ORDER` of `tests/unit/core-umd.test.js`).
 - **Use the existing patterns.** New cross-module signal: a new `Events` name (document it). New closable layer: a `BackNavigator` handler. New native call: `NativeBridge` + plugin + Java (a Java change needs a rebuilt APK, not only `cap sync`).
 - **Pure logic goes in `js/core/*` with a unit test**; DOM and state glue stays in its region of `js/app.js`. No behaviour change without a test.
-- **Storage is typed and registered.** `store.get(key, fallback, 'array')`; every persisted key in `Core.Storage.KEYS`; rebuildable caches obey `memory:low` (`Core.Memory`).
+- **Storage is typed and registered.** `store.get(key, fallback, 'array')`; every persisted key in `Core.Storage.KEYS` with its guard (preferences also in `SETTING_KEYS` of `js/safety-net.js`); rebuildable caches obey `memory:low` (`Core.Memory`).
 - **Redact every log.** URLs, sessions and logins are logged only through `logApp(...)` or `Core.Redact.text/url/object`; a new place that learns a password calls `Core.Redact.register`.
 - **Design tokens, not literals.** Colours, sizes, radii, timings only in `styles/tokens.css`; markup helpers from `UI.*`; check a light and a dark theme; Arabic titles use `unicode-bidi:plaintext`.
 - **Player.** Every failure ends in `failStep` or `failPlayback` (`SUPERVISOR` timeouts); async work checks `playGen`; libraries load via `LibraryLoader`. Movie files (`.mkv`, `.mp4`, `.avi`) never go through hls.js.

@@ -6,7 +6,7 @@ How the tests are organised, how to run them, how to write a new one, and how to
 
 | Suite | Command | Speed | Needs | Proves |
 |---|---|---|---|---|
-| unit | `npm.cmd test` | seconds | Node 22 | pure logic: `js/core/*`, `Theme`, `UI`, `Platform`, `Events`, `DialogManager`, `BackNavigator`, `NativeBridge`, `LibraryLoader`, `stage-web`, the mock provider itself |
+| unit | `npm.cmd test` | seconds | Node 22 | pure logic: `js/core/*`, `Theme`, `UI`, `Platform`, `Events`, `DialogManager`, `BackNavigator`, `NativeBridge`, `LibraryLoader`, `stage-web`, the mock provider itself; plus drift guards: `core-keys` (every persisted key is registered, read with its guard, and "Reset settings" removes exactly the preferences), `core-umd` (script order and UMD rules), `design-system` (tokens, themes, WCAG contrast, mobile scoping) |
 | e2e | `npm.cmd run test:e2e` | minutes | system Google Chrome | user flows in the real page on the mobile, TV and desktop profiles |
 | robust | `npm.cmd run test:robust` | many minutes | Chrome (Electron for one file) | the app survives a broken world: provider faults, offline, storage abuse, hostile and huge catalogs, CPU/heap limits, monkey input, leaks, credential leaks |
 | perf | `npm.cmd run test:perf` | minutes per run | Chrome | numbers (boot, search, tab switch, scroll jank, D-pad latency, memory) per profile, size and CPU throttle |
