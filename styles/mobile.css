@@ -88,7 +88,7 @@ body.mobile .ch .thumb{width:128px;border-radius:var(--r-card)}
 body.mobile .ch.poster .thumb{width:72px}
 body.mobile .ch.ep .thumb{width:132px}
 body.mobile .ch b{font-size:14px;line-height:1.35}
-body.mobile .star,body.mobile .del-h{align-self:flex-start;width:40px;height:40px}
+body.mobile .star,body.mobile .del-h{width:44px;height:44px}
 
 /* ---------- watch page: the player is pinned on top, then the title block ---------- */
 body.mobile .stage{flex:none;width:100%;aspect-ratio:16/9;border-radius:0;border:0;box-shadow:none;background:#000}
