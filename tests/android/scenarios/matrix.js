@@ -113,14 +113,26 @@ module.exports = {
     let page = await app.open();
 
     // A change of the navigation mode or of the cutout swaps a system overlay, which Android answers by relaunching every
-    // activity (a resource-paths change cannot be declared as handled): the page is a new one, on the cached catalog.
-    async function reconnect() {
-      await dev.sleep(2500);
-      if ((await page.eval('1').catch(() => 0)) === 1 && (await page.eval("document.readyState === 'complete'").catch(() => false))) return;
-      page.close();
-      page = await dev.page({ timeoutMs: 30000 });
+    // activity (a resource-paths change cannot be declared as handled): the page is a new one, on the cached catalog. The
+    // relaunch can come several seconds after the change on a busy host, so wait for the page to actually be a new one.
+    async function reconnect(change) {
+      const origin = await page.eval('performance.timeOrigin').catch(() => null);
+      change();
+      const until = Date.now() + 15000;
+      let relaunched = false;
+      while (Date.now() < until && !relaunched) {
+        await dev.sleep(800);
+        const now = await page.eval('performance.timeOrigin').catch(() => null);
+        if (now === null) {
+          page.close();
+          page = await dev.page({ timeoutMs: 30000 }).catch(() => page);
+          relaunched = true;
+        } else if (now !== origin) {
+          relaunched = true;
+        }
+      }
       await mock.waitForCatalog(page, { min: 3000, timeoutMs: 60000 });
-      await dev.sleep(1500);
+      await dev.sleep(2000);
     }
 
     async function settle(ms = 1800) {
@@ -256,9 +268,7 @@ module.exports = {
       log('\n== navigation modes');
       const shots = [];
       for (const mode of ['threeButton', 'gesture']) {
-        dev.setNavigation(mode);
-        await settle(3000);
-        await reconnect();
+        await reconnect(() => dev.setNavigation(mode));
         await states(`nav-${mode}-portrait`, 'nav', shots);
         // Three-button navigation moves the bar to the side in landscape, to the right (rotation 1) or the left (rotation 3).
         for (const rotation of mode === 'threeButton' ? [1, 3] : [1]) {
@@ -274,15 +284,13 @@ module.exports = {
       log('\n== display cutouts');
       const shots = [];
       for (const kind of ['corner', 'double', 'tall']) {
-        dev.setCutout(kind);
-        await reconnect();
+        await reconnect(() => dev.setCutout(kind));
         for (const [rotation, tag] of [[0, 'portrait'], [1, 'landscape']]) {
           await rotateTo(PHONE, rotation);
           await states(`cutout-${kind}-${tag}`, 'cutouts', shots, { mini: rotation === 0 });
         }
       }
-      dev.setCutout(null);
-      await reconnect();
+      await reconnect(() => dev.setCutout(null));
       await rotateTo(PHONE, 0);
       sheet('cutouts', shots);
     }

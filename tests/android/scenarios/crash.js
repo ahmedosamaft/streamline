@@ -174,7 +174,8 @@ module.exports = {
       dev.rotate(0);
       await dev.sleep(1500);
       check('the page was never reloaded', (await originOf(page)) === origin);
-      check('the layout follows the final rotation', await page.eval('innerHeight > innerWidth'));
+      const [width, height] = await page.eval('[innerWidth, innerHeight]');
+      check('the layout follows the final rotation', height > width, `${width}x${height}`);
       dev.rotate('auto');
       page.close();
     });
