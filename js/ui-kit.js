@@ -73,6 +73,15 @@
   const state=({icon='film',art='',title='',text='',actions=[],tone=''}={})=>
     `<div class="empty state${tone?' '+tone:''}"><div class="state-art">${art==='streams'?streams():ico(icon)}</div><h3 class="state-title">${esc(title)}</h3>${text?`<p class="state-text">${esc(text)}</p>`:''}${actions.length?`<div class="state-actions">${actions.join('')}</div>`:''}</div>`;
 
+  /** One quiet line above search results ("Showing results for matrix"). The term can be Arabic inside an English sentence, so
+   *  it is a bidi-isolated run (<bdi dir="auto">): it keeps its own reading direction and never reorders the words around it. */
+  const hint=(lead,term)=>`<p class="hint" role="status">${ico('search')}<span>${esc(lead)} <bdi dir="auto">${esc(term)}</bdi></span></p>`;
+  /** The typo-corrected search text the data layer attaches to a result array (`corrected`), as a hint, or nothing. */
+  const correctedHint=matches=>{
+    const term=matches&&matches.corrected;
+    return term?hint('Showing results for',term):'';
+  };
+
   /** Placeholder layout while a catalog loads. One shimmer sweeps the whole block (see .sk in app.css). */
   const skeleton=(kind='home',label='Loading…')=>{
     const card=wide=>`<i class="sk-card${wide?' wide':''}"></i>`;
@@ -137,7 +146,7 @@
     sync();
   }
 
-  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,skeleton,watchImages};
+  const UI={esc,hash,hue,hueClass,dir,initials,flags,badgesHtml,ratingValue,ico,streams,state,hint,correctedHint,skeleton,watchImages};
 
   if(typeof document!=='undefined'){
     watchImages(document);

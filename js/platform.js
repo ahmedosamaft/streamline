@@ -22,7 +22,9 @@
       nativeVideoControls:true,  // the browser's own <video> controls (unless TV mode is on)
       fullscreenBar:true,        // the app's remote-friendly fullscreen bar (js/app.js showFsCtrlBar)
       fullscreenApi:true,
-      heroMeta:['rate','year','genre','group','ago']
+      heroMeta:['rate','year','genre','group','ago'],
+      gridCap:500,               // cards drawn in one grid; the rest stays behind a "showing first N" note
+      searchCap:500
     },
     tv:{
       id:'tv',
@@ -31,7 +33,9 @@
       nativeVideoControls:true,  // shown only when TV mode is switched off; otherwise the app draws remote-friendly controls
       fullscreenBar:true,
       fullscreenApi:true,
-      heroMeta:['rate','year','genre','group','ago']
+      heroMeta:['rate','year','genre','group','ago'],
+      gridCap:500,
+      searchCap:120              // every typed letter re-draws the results on a slow CPU: the best 120 are plenty for a remote
     },
     mobile:{
       id:'mobile',
@@ -40,7 +44,9 @@
       nativeVideoControls:false, // touch controls are drawn inside the video frame (js/mobile-player.js)
       fullscreenBar:false,
       fullscreenApi:!isNativeApp, // Capacitor's WebChromeClient rejects HTML5 fullscreen: use the CSS one there
-      heroMeta:['rate','year','ago'] // the small hero card keeps a single short meta line
+      heroMeta:['rate','year','ago'], // the small hero card keeps a single short meta line
+      gridCap:500,
+      searchCap:500
     }
   };
 

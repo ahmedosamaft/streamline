@@ -430,7 +430,7 @@
       const live=Boolean(model.item)&&!model.item.isVod;
       const known=Number.isFinite(video.duration)&&video.duration>0;
       const fraction=live?1:(known?clamp(video.currentTime/video.duration,0,1):0);
-      this.main.style.setProperty('--p',(fraction*100).toFixed(2));
+      this.bar.style.setProperty('--p',(fraction*100).toFixed(2));
     },
 
     // ---- gestures: one tracker for both states. Down on the picture minimizes (the picture follows the finger),

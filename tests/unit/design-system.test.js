@@ -227,6 +227,14 @@ describe('UI kit markup builders', () => {
     assert.match(svg, /class="streams big"/);
   });
 
+  test('the corrected-search hint isolates the term (any script), escapes it, and is empty without a correction', () => {
+    const withTerm = (term) => Object.defineProperty([], 'corrected', { value: term });
+    const html = UI.correctedHint(withTerm('ليل <القاهرة>'));
+    assert.match(html, /^<p class="hint" role="status">/);
+    assert.ok(html.includes('Showing results for <bdi dir="auto">ليل &lt;القاهرة&gt;</bdi>'), html);
+    for (const none of [[], null, undefined, withTerm('')]) assert.equal(UI.correctedHint(none), '');
+  });
+
   test('skeletons announce themselves to screen readers and match the layout they stand for', () => {
     assert.match(UI.skeleton('home', 'Loading <movies>'), /role="status"><span class="sr">Loading &lt;movies&gt;<\/span>/);
     assert.equal((UI.skeleton('grid').match(/sk-card/g) || []).length, 14);
@@ -303,6 +311,14 @@ describe('Platform.fx (visual effects profile)', () => {
     const win = loadScripts(['js/platform.js'], { localStorage: { getItem() { throw new Error('x'); }, setItem() { throw new Error('y'); } } });
     assert.equal(win.Platform.fx.mode, 'auto');
     assert.doesNotThrow(() => win.Platform.fx.set('lite'));
+  });
+
+  test('every profile caps the cards of one grid at 500; only the TV caps search results lower (each letter redraws them)', () => {
+    const { PROFILES } = boot().win.Platform;
+    for (const [id, profile] of Object.entries(PROFILES)) assert.equal(profile.gridCap, 500, `${id} grid cap`);
+    assert.equal(PROFILES.desktop.searchCap, 500);
+    assert.equal(PROFILES.mobile.searchCap, 500);
+    assert.ok(PROFILES.tv.searchCap < 500 && PROFILES.tv.searchCap >= 60, `tv search cap ${PROFILES.tv.searchCap}`);
   });
 });
 

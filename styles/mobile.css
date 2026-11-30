@@ -71,6 +71,7 @@ body.mobile .card-rate,body.mobile .live-tag{left:8px}
 body.mobile .card-fav{right:8px}
 body.mobile #list .card .thumb.nop::before{font-size:2.4em}
 body.mobile .morenote{padding:12px var(--m-pad)}
+body.mobile .hint{margin:8px var(--m-pad) 0}
 @media (orientation:landscape) and (max-height:500px){
   body.mobile .card-grid,body.mobile .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
 }
@@ -195,10 +196,10 @@ body.mobile .mini-bar{display:none}
 body.mobile.mini:not(.pip)>.wrap{grid-template-rows:minmax(0,1fr) auto}
 body.mobile.mini:not(.pip)>.wrap>aside{grid-row:1}
 body.mobile.mini:not(.pip) main{grid-row:2;position:relative;flex-direction:row;height:var(--mini-h);background:var(--surf);box-shadow:0 -1px 0 var(--line)}
-/* hairline progress along the top edge: the track, then the part already played (a live channel is full) */
-body.mobile.mini:not(.pip) main::before,body.mobile.mini:not(.pip) main::after{content:"";position:absolute;top:0;left:0;height:2px;z-index:9;pointer-events:none}
-body.mobile.mini:not(.pip) main::before{right:0;background:var(--line)}
-body.mobile.mini:not(.pip) main::after{width:calc(var(--p,0) * 1%);background:var(--grad)}
+/* hairline progress along the top edge: the track, then the part already played (a live channel is full). The played part belongs to the
+   bar, so the per-tick --p update only restyles the bar and not the whole player. */
+body.mobile.mini:not(.pip) main::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;z-index:9;pointer-events:none;background:var(--line)}
+body.mobile.mini:not(.pip) .mini-bar::after{content:"";position:absolute;top:0;left:0;height:2px;z-index:9;pointer-events:none;width:calc(var(--p,0) * 1%);background:var(--grad)}
 body.mobile.mini:not(.pip) .stage{width:calc(var(--mini-h) * 16 / 9);height:var(--mini-h);aspect-ratio:auto}
 body.mobile.mini:not(.pip) main>.info{display:none}
 /* the overlay shrinks to a tap target (taps expand the player); only its loading spinner stays, scaled to fit */
@@ -206,7 +207,7 @@ body.mobile.mini:not(.pip) .mp::before,body.mobile.mini:not(.pip) .mp-top,body.m
 body.mobile.mini:not(.pip) .mp-spinner{width:22px;height:22px;border-width:3px}
 body.mobile.mini:not(.pip) .mini-bar{display:flex;flex:1;min-width:0;align-items:center;gap:2px;padding:0 4px 0 12px;touch-action:none}
 body.mobile .mini-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-body.mobile .mini-title{font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile .mini-title{padding-block:.1em;margin-block:-.1em;font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.mobile .mini-sub{font-size:12px;line-height:1.25;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.mobile .mini-btn{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);cursor:pointer}
 body.mobile .mini-btn:active{background:var(--hover)}

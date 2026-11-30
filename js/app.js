@@ -393,12 +393,15 @@ function renderProgBadge(prog){
 let heroPicks=[],heroSlide=0,heroTimer=null,heroProg=0,lastViewKey='';
 const reducedMotion=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:false};
 const motionOk=()=>!Platform.fx.lite&&!reducedMotion.matches;
-// A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer, where
-// animating every row and card separately costs a layer and per-frame work each.
+// A new view (section, category, series, search on/off) fades its content in as a whole: one composited layer (opacity only,
+// 160 ms), where animating every row and card separately costs a layer and per-frame work each. Never on the first render
+// (it would delay the first paint), never with reduced motion or fx-lite, and a page whose frames are throttled or hidden
+// is finished by a timer, so the list can never be left dimmed.
 function enterView(list){
   if(!motionOk()||!list.animate)return;
   list.getAnimations().forEach(a=>a.cancel());
-  list.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.22,.8,.2,1)'});
+  const fade=list.animate([{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});
+  setTimeout(()=>{if(fade.playState==='running')fade.finish()},320);
 }
 const CARD_ROW_LIMIT=20,CARD_ROWS_MAX=14;
 function buildCard(it,idx,showGroup=false){
@@ -421,9 +424,7 @@ function buildCard(it,idx,showGroup=false){
   const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
   const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
   const title=dispName(it),d=UI.dir(title);
-  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
-    ${renderThumb(it,badge,prog,extra)}
-    <b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
+  return `<div class="ch card${live?' wide':''}${isOn?' on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">${renderThumb(it,badge,prog,extra)}<b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
 }
 function heroMetaHtml(it){
   const rate=UI.ratingValue(it.rating);
@@ -537,7 +538,7 @@ function heroAction(kind){
   if(kind==='fav'){toggleFav(it);drawHero();return}
   openItem(it);
 }
-function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
+function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint=''}){
   const list=$('#list');
   list.classList.add('rows-mode');
   shownItems=[];
@@ -574,8 +575,9 @@ function renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx}){
   }else{
     const title=hasQ?`Results for: ${rawQ.trim()}`:(effGrp==='Favorites'?'My Favorites':(effGrp==='Continue'?'Continue Watching':effGrp));
     const mixed=hasQ||effGrp==='Favorites'||effGrp==='Continue';
-    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div><div class="card-grid">${cardsOf(filtered.slice(0,500),mixed)}</div></section>`);
-    if(filtered.length>500)parts.push(`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`);
+    const cap=hasQ?Platform.profile.searchCap:Platform.profile.gridCap;
+    parts.push(`<section class="row-sec"><div class="row-head"><h3 class="row-title">${esc(title)}</h3><span class="row-count">${filtered.length.toLocaleString()}</span></div>${hint}<div class="card-grid">${cardsOf(filtered.slice(0,cap),mixed)}</div></section>`);
+    if(filtered.length>cap)parts.push(`<div class="morenote">Showing first ${cap} of ${filtered.length.toLocaleString()} items — ${hasQ?'type more letters':'use search or categories'} to narrow down.</div>`);
   }
   list.innerHTML=parts.join('');
   if(heroPicks.length){drawHero();startHeroRotation()}
@@ -612,7 +614,7 @@ function render(){
 
   // A new view (section, category, series, search on/off) fades its content in; a refresh of the same view stays still.
   const viewKey=`${sec}|${activeSeries?activeSeries.id:''}|${activeSeason}|${groupBySec[sec]||''}|${hasQ?1:0}`;
-  if(viewKey!==lastViewKey)enterView($('#list'));
+  if(lastViewKey&&viewKey!==lastViewKey)enterView($('#list'));
   lastViewKey=viewKey;
 
   const seenSeries=new Set();
@@ -675,7 +677,7 @@ function render(){
       restoreTvFocusDescriptor(prevFocusDesc);
       return;
     }
-    $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':'')+shownItems.map((it,idx)=>{
+    $('#list').innerHTML=(useHero?'<div class="hero-banner" id="heroBanner"></div>':UI.correctedHint(histMatches))+shownItems.map((it,idx)=>{
       const p=it.isVod?getProg(it):null;
       const isPoster=it.kind==='vod'||(it.kind==='episode'&&Boolean(it.logo));
       const badge=it.kind==='live'?'TV':(it.kind==='vod'?'MOV':'EP');
@@ -735,7 +737,7 @@ function render(){
     const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
     const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
     shownItems=filteredEps.slice(0,500);
-    $('#list').innerHTML=shownItems.length?shownItems.map((e,idx)=>{
+    $('#list').innerHTML=shownItems.length?UI.correctedHint(filteredEps)+shownItems.map((e,idx)=>{
       const epProg=getProg(e);
       const pBadge=renderProgBadge(epProg);
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
@@ -832,7 +834,7 @@ function render(){
   const badgeFallback=sec==='live'?'TV':(sec==='vod'?'MOV':'SER');
   const isSearchKbd=document.body.classList.contains('search-kbd-open');
   if(!cur||isSearchKbd){
-    renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx});
+    renderCardsView({filtered,effGrp,hasQ,rawQ,isSearchKbd,gs,secIdx,hint:UI.correctedHint(secMatched)});
     restoreTvFocusDescriptor(prevFocusDesc);
     return;
   }
@@ -860,7 +862,7 @@ function render(){
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';
-  $('#list').innerHTML=rowsHtml+moreHtml;
+  $('#list').innerHTML=UI.correctedHint(secMatched)+rowsHtml+moreHtml;
   restoreTvFocusDescriptor(prevFocusDesc);
 }
 

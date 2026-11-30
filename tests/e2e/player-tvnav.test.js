@@ -123,10 +123,10 @@ describe('TV D-pad navigation behaves exactly like the original implementation',
     await walkAndCompare('home', walk(11, 160));
   });
 
-  test('grid of 500 search results', async () => {
+  test('grid of search results at the search cap', async () => {
     await reset();
     await app.search('a');
-    assert.equal(await app.cardCount(), 500);
+    assert.equal(await app.cardCount(), await app.evaluate(() => Platform.profile.searchCap), 'the grid holds exactly the platform search cap');
     await app.evaluate(() => { setTvFocus(document.querySelector('#list .ch.card')); });
     await walkAndCompare('grid500', [...walk(12, 140), ...Array(30).fill('Right'), ...Array(30).fill('Down'), ...Array(12).fill('Left'), ...Array(40).fill('Up')]);
     await app.clearSearch();
