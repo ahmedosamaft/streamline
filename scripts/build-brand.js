@@ -74,7 +74,10 @@ const write = (file, buf) => {
     write(path.join(ROOT, 'icon.png'), await icon(80));
     write(path.join(ROOT, 'largeIcon.png'), await icon(130));
     write(path.join(BRAND, 'icon-1024.png'), await icon(1024));
-    write(path.join(ROOT, 'icon.ico'), ico(await Promise.all([16, 24, 32, 48, 64, 128, 256].map(async (size) => ({ size, png: await icon(size) })))));
+    // One frame at a time: they share this page, and concurrent shots resize its viewport under each other (the 16 to 128 px frames came out as cropped corners)
+    const frames = [];
+    for (const size of [16, 24, 32, 48, 64, 128, 256]) frames.push({ size, png: await icon(size) });
+    write(path.join(ROOT, 'icon.ico'), ico(frames));
 
     const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
     for (const [name, scale] of Object.entries(densities)) {

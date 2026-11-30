@@ -37,7 +37,7 @@ Get-ChildItem dist\*.ipk, dist\*.exe, android\app\build\outputs\apk\debug\*.apk 
 Get-FileHash -Algorithm SHA256 dist\*.ipk, android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-   Smoke test what you can: Android emulator install + launch (android-device-check prompt, at least `startup`, `crash` and `service`), LG `ares-install` / `ares-launch` when the TV answers (tv-remote-check prompt), Windows installer on a clean profile. State plainly what you could not test.
+   Smoke test what you can: Android emulator install + launch (android-device-check prompt, at least `startup`, `crash` and `service`), LG `ares-install` / `ares-launch` when the TV answers (tv-remote-check prompt), Windows `node tests\robust\run.js --file electron-packaged` (the unpacked app on a throw-away profile; running the installer itself replaces an installed copy, see [BUILD-RELEASE.md](../../docs/BUILD-RELEASE.md#5-windows-electron)). State plainly what you could not test.
 5. **Docs that hard-code the version** (README ipk/exe/apk names) need the new version; list them for the maintainer if README is not yours to edit.
 6. **Commit** the version bump: `chore: bump to <version>` (or `release: <version>`), trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 7. **Tag**: repo convention is one `vX.Y.Z` tag per version, force-moved to the newest commit of that version (`git tag -f -a v1.2.0 -m "Streamline v1.2.0"`). Run it only if asked; otherwise print it.

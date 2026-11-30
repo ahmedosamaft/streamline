@@ -432,7 +432,7 @@ app.whenReady().then(() => {
   ipcMain.handle('log:register-secret', (_e, secret) => {
     registerSecretValue(secret);
   });
-  ipcMain.handle('catalog:save', async (_e, data) => {
+  const saveCatalog = async (_e, data) => {
     try {
       const file = getCatalogPath();
       const tmp = file + '.tmp';
@@ -466,7 +466,11 @@ app.whenReady().then(() => {
       addLog('WARN', 'app', `Failed to save catalog cache: ${err.message}`);
       return false;
     }
-  });
+  };
+  // One save at a time, in the order they arrive: a first load saves twice a few milliseconds apart (the movies, then everything) and two
+  // writers on the same temp file garble it and make the second rename fail. saveCatalog never rejects, so the chain never breaks.
+  let catalogSaves = Promise.resolve();
+  ipcMain.handle('catalog:save', (e, data) => (catalogSaves = catalogSaves.then(() => saveCatalog(e, data))));
   ipcMain.handle('catalog:load', async () => {
     try {
       const file = getCatalogPath();
