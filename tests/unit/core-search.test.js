@@ -218,16 +218,40 @@ test('indexes are cached per array and built lazily by warm()', async () => {
   assert.equal(eng.index(pool), ix);
   assert.notEqual(eng.index(pool.slice()), ix);
   assert.equal(eng.index('nope'), null);
-  const built = [];
   const pools = [pool, [mk('x')], [mk('y')]];
-  let queue = [];
-  const sched = cb => queue.push(cb);
-  eng.warm(() => pools, sched);
-  while (queue.length) { const cb = queue.shift(); cb(); built.push(eng.index(pools[0]) === ix); }
-  assert.equal(built.length, 4, 'one idle task per pool plus the final empty one');
+  const queue = [];
+  eng.warm(() => pools, cb => queue.push(cb));
+  let tasks = 0;
+  while (queue.length) { queue.shift()(); tasks++; }
+  assert.equal(tasks, 4, 'one task per small pool plus the final empty one');
+  assert.equal(eng.index(pools[0]), ix, 'an index that exists is not rebuilt');
   assert.equal(eng.index(pools[1]) === eng.index(pools[1]), true);
   eng.warm(() => { throw new Error('boom'); }, cb => cb());
   eng.warm(() => [{ not: 'an array' }], cb => cb());
+});
+test('warm() builds big catalogs in short slices; a search in between finishes the job; the result equals a one-shot build', () => {
+  const sliced = S.createEngine({ slice: 100 });
+  const whole = S.createEngine();
+  const pool = Array.from({ length: 1050 }, (_, i) => ({ id: 'i' + (i % 1000), name: `Movie ${i} ${i % 7 ? 'alpha' : 'أسد'}`, file: `Movie ${i}.mkv ${i}.mkv`, year: String(1990 + (i % 30)), kind: 'vod', group: 'G' + (i % 5) }));
+  const queue = [];
+  sliced.warm(() => [pool], cb => queue.push(cb));
+  let tasks = 0;
+  while (queue.length) { queue.shift()(); tasks++; }
+  assert.equal(tasks, 12, '1050 items in slices of 100 = 11 slices, then the final empty task');
+  const a = sliced.index(pool), b = whole.index(pool);
+  assert.equal(a.hayN, b.hayN);
+  assert.equal(a.hayX, b.hayX);
+  assert.deepEqual([...a.offN], [...b.offN]);
+  assert.deepEqual([...a.dupGroup], [...b.dupGroup]);
+
+  const racing = S.createEngine({ slice: 100 });
+  const q2 = [];
+  racing.warm(() => [pool], cb => q2.push(cb));
+  q2.shift()(); q2.shift()(); // two slices done, the rest pending
+  const early = racing.search(pool, 'alpha 2019');
+  assert.deepEqual(early.items.map(i => i.id), whole.search(pool, 'alpha 2019').items.map(i => i.id), 'a query mid-warm-up is answered correctly');
+  while (q2.length) q2.shift()();
+  assert.equal(racing.index(pool), racing.index(pool));
 });
 test('parseQuery returns folded tokens and tolerates anything', () => {
   const q = S.parseQuery('  Déjà-Vu  أَسَد ٢٠٢٣ ');

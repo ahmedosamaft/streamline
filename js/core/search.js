@@ -50,6 +50,7 @@
     const folder = o.folder || { fold: Text.fold, foldInto: Text.foldInto, codesToString: Text.codesToString };
     const fold = folder.fold;
     const MAXE = Text.MAX_EXPANSION, MAXI = Text.MAX_INPUT;
+    const SLICE = o.slice || 4096; // items folded per warm-up task
     const indexes = new WeakMap();
     const memo = new LRU({ max: o.memo || 8 });
     let nextId = 1;
@@ -94,47 +95,68 @@
         }
       }
     }
-    function buildIndex(items) {
+    /**
+     * Resumable index construction: step(count) folds the next `count` items, finish() completes the rest and returns
+     * the index. warm() runs it in short slices (a 60k-title catalog is ~60 ms in one go, ~15 slices of ~4 ms).
+     */
+    function createBuilder(items) {
       const n = items.length, fi = folder.foldInto;
       const offN = new Int32Array(n + 1), offX = new Int32Array(n + 1), nameLen = new Uint16Array(n);
-      let bufN = new Uint16Array(Math.max(256, n * 40));
       const st = { buf: new Uint16Array(Math.max(256, n * 24)), p: 0, start: 0 };
-      let pN = 0, dupGroup = null;
       const uidFirst = new Map();
-      for (let i = 0; i < n; i++) {
-        const it = items[i] || {};
-        let name = it.name;
-        if (typeof name !== 'string') name = name == null ? '' : String(name);
-        nameLen[i] = name.length > 65535 ? 65535 : name.length;
-        offN[i] = pN;
-        const need = pN + (name.length > MAXI ? MAXI : name.length) * MAXE + 2;
-        if (need > bufN.length) bufN = grow(bufN, need);
-        if (name) pN = fi(name, bufN, pN);
-        bufN[pN++] = CH_NL;
-        offX[i] = st.p;
-        st.start = st.p;
-        appendExtras(st, it, name);
-        if (st.p + 2 > st.buf.length) st.buf = grow(st.buf, st.p + 2);
-        st.buf[st.p++] = CH_NL;
-        const uid = it.id || it.url;
-        if (uid) {
-          const prev = uidFirst.get(uid);
-          if (prev === undefined) uidFirst.set(uid, i);
-          else { if (!dupGroup) dupGroup = new Int32Array(n).fill(-1); dupGroup[prev] = prev; dupGroup[i] = prev; }
+      let bufN = new Uint16Array(Math.max(256, n * 40)), pN = 0, dupGroup = null, next = 0, result = null;
+      function step(count) {
+        const end = next + count < n ? next + count : n;
+        let p = pN, buf = bufN;
+        for (let i = next; i < end; i++) {
+          const it = items[i] || {};
+          let name = it.name;
+          if (typeof name !== 'string') name = name == null ? '' : String(name);
+          nameLen[i] = name.length > 65535 ? 65535 : name.length;
+          offN[i] = p;
+          const need = p + (name.length > MAXI ? MAXI : name.length) * MAXE + 2;
+          if (need > buf.length) buf = grow(buf, need);
+          if (name) p = fi(name, buf, p);
+          buf[p++] = CH_NL;
+          offX[i] = st.p;
+          st.start = st.p;
+          appendExtras(st, it, name);
+          if (st.p + 2 > st.buf.length) st.buf = grow(st.buf, st.p + 2);
+          st.buf[st.p++] = CH_NL;
+          const uid = it.id || it.url;
+          if (uid) {
+            const prev = uidFirst.get(uid);
+            if (prev === undefined) uidFirst.set(uid, i);
+            else { if (!dupGroup) dupGroup = new Int32Array(n).fill(-1); dupGroup[prev] = prev; dupGroup[i] = prev; }
+          }
         }
+        bufN = buf; pN = p; next = end;
+        return next >= n;
       }
-      offN[n] = pN;
-      offX[n] = st.p;
-      return {
-        id: nextId++, n, items, hayN: folder.codesToString(bufN, 0, pN), offN, hayX: folder.codesToString(st.buf, 0, st.p), offX,
-        hasExtras: st.p > n, nameLen, dupGroup, dyn: null, facets: null, version: 0
-      };
+      function finish() {
+        if (result) return result;
+        step(n);
+        offN[n] = pN;
+        offX[n] = st.p;
+        return (result = {
+          id: nextId++, n, items, hayN: folder.codesToString(bufN, 0, pN), offN, hayX: folder.codesToString(st.buf, 0, st.p), offX,
+          hasExtras: st.p > n, nameLen, dupGroup, dyn: null, facets: null, version: 0
+        });
+      }
+      return { n, step, finish };
     }
+    const builders = new WeakMap(); // catalog array -> builder still working on it (warm-up in progress)
     /** The (cached) index of a catalog array; rebuilt when the array changed length. */
     function index(pool) {
       if (!Array.isArray(pool)) return null;
       let ix = indexes.get(pool);
-      if (!ix || ix.n !== pool.length) { ix = buildIndex(pool); indexes.set(pool, ix); }
+      if (!ix || ix.n !== pool.length) {
+        let b = builders.get(pool);
+        if (!b || b.n !== pool.length) b = createBuilder(pool);
+        builders.delete(pool);
+        ix = b.finish();
+        indexes.set(pool, ix);
+      }
       return ix;
     }
     /** Call after an item gained searchable text in place (series episodes loaded on demand). */
@@ -151,7 +173,11 @@
       ix.version++;
       return true;
     }
-    /** Builds the indexes of several catalogs one idle task at a time, so the first search does not pay for them. */
+    /**
+     * Builds the indexes of several catalogs in the background, a few milliseconds per idle task, so the first search
+     * neither waits for them nor (on a slow TV) freezes the UI while they are built. A search that arrives earlier simply
+     * finishes the work synchronously. getPools() is read again on every task, so a replaced catalog is picked up.
+     */
     function warm(getPools, schedule) {
       const run = schedule || (cb => (typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 2000 }) : setTimeout(cb, 40)));
       let k = 0;
@@ -159,7 +185,17 @@
         let pools;
         try { pools = getPools(); } catch { return; }
         if (!pools || k >= pools.length) return;
-        try { index(pools[k++]); } catch { /* indexing is an optimisation; the first query will retry */ }
+        const pool = pools[k];
+        try {
+          const ready = Array.isArray(pool) ? indexes.get(pool) : null;
+          if (Array.isArray(pool) && !(ready && ready.n === pool.length)) {
+            let b = builders.get(pool);
+            if (!b || b.n !== pool.length) { b = createBuilder(pool); builders.set(pool, b); }
+            if (!b.step(SLICE)) { run(step); return; }
+            index(pool);
+          }
+        } catch { /* indexing is an optimisation; the first query rebuilds it */ }
+        k++;
         run(step);
       };
       run(step);
