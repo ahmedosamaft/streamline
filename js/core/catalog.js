@@ -14,22 +14,32 @@
   /**
    * @param {{live?:object[],vod?:object[],series?:object[],xtSession?:object}} raw
    * @param {{base:string,user:string,pass:string,primaryExt?:string,altExt?:string}|null} [sessionObj] Xtream session
-   * @returns {{live:object[],vod:object[],series:object[],xtSession:object|null}}
-   * Xtream entries only carry ids; their stream urls are rebuilt here from the session. Anything that is not an
-   * array of objects (a damaged cache) is skipped instead of throwing.
+   * @returns {{live:object[],vod:object[],series:object[],xtSession:object|null,skipped?:{live:number,vod:number,series:number,episodes:number,sections:string[]}}}
+   * Xtream entries only carry ids; their stream urls are rebuilt here from the session.
+   * A damaged cache is handled in two ways: entries that are not objects are skipped and counted in `skipped` (present only
+   * when something was skipped, so the app can log it); when nothing usable is left, or the saved login has no server
+   * address, it throws - the start-up guard then drops that cache and loads from the provider.
    */
   function hydrate(raw, sessionObj) {
     const xs = sessionObj || (raw && raw.xtSession) || null;
+    if (xs && !(typeof xs.base === 'string' && xs.base)) throw new Error('Catalog data is damaged: the saved login has no server address');
     const eu = xs ? encodeURIComponent(xs.user) : '', ep = xs ? encodeURIComponent(xs.pass) : '';
-    const base = xs ? String(xs.base || '').replace(/\/+$/, '') : '';
+    const base = xs ? xs.base.replace(/\/+$/, '') : '';
     const pExt = (xs && xs.primaryExt) || 'm3u8', aExt = (xs && xs.altExt) || '';
-    const listOf = key => (raw && Array.isArray(raw[key]) ? raw[key] : []);
+    const damage = { live: 0, vod: 0, series: 0, episodes: 0, sections: [] };
+    const listOf = key => {
+      const v = raw && raw[key];
+      if (v == null) return [];
+      if (Array.isArray(v)) return v;
+      damage.sections.push(key);
+      return [];
+    };
     const liveIn = listOf('live'), vodIn = listOf('vod'), seriesIn = listOf('series');
 
     const live = [];
     for (let idx = 0; idx < liveIn.length; idx++) {
       const c = liveIn[idx];
-      if (!isItem(c)) continue;
+      if (!isItem(c)) { damage.live++; continue; }
       const url = c.url || (xs && c.sId ? `${base}/live/${eu}/${ep}/${c.sId}.${pExt}` : '');
       const altUrl = c.altUrl !== undefined ? c.altUrl : (xs && c.sId && aExt ? `${base}/live/${eu}/${ep}/${c.sId}.${aExt}` : '');
       live.push({
@@ -48,7 +58,7 @@
     const vod = [];
     for (let idx = 0; idx < vodIn.length; idx++) {
       const m = vodIn[idx];
-      if (!isItem(m)) continue;
+      if (!isItem(m)) { damage.vod++; continue; }
       const ext = String(m.ext || 'mp4').replace(/^\./, '');
       const altExt = ext === 'mp4' ? 'mkv' : 'mp4';
       const url = m.url || (xs && m.sId ? `${base}/movie/${eu}/${ep}/${m.sId}.${ext}` : '');
@@ -72,7 +82,13 @@
     const series = [];
     for (let idx = 0; idx < seriesIn.length; idx++) {
       const s = seriesIn[idx];
-      if (!isItem(s)) continue;
+      if (!isItem(s)) { damage.series++; continue; }
+      let episodes = null;
+      if (Array.isArray(s.episodes)) {
+        const good = s.episodes.filter(isItem);
+        damage.episodes += s.episodes.length - good.length;
+        episodes = good.map(e => ({ ...e, isVod: true, seriesName: s.name }));
+      }
       series.push({
         id: s.id || (s.seriesId ? `series:${s.seriesId}` : `m3u-series:${idx}`),
         seriesId: s.seriesId,
@@ -84,10 +100,25 @@
         rating: s.rating || '',
         year: s.year || '',
         file: s.file || s.name || '',
-        episodes: Array.isArray(s.episodes) ? s.episodes.filter(isItem).map(e => ({ ...e, isVod: true, seriesName: s.name })) : null
+        episodes
       });
     }
-    return { live, vod, series, xtSession: xs };
+    const out = { live, vod, series, xtSession: xs };
+    if (damage.live || damage.vod || damage.series || damage.episodes || damage.sections.length) {
+      if (!live.length && !vod.length && !series.length) throw new Error(`Catalog data is damaged: no usable entries (${damageText(damage)})`);
+      out.skipped = damage;
+    }
+    return out;
+  }
+  /** "3 channels, 120 movies, 2 episodes, unreadable list(s): series" for log lines. */
+  function damageText(d) {
+    const parts = [];
+    if (d.live) parts.push(`${d.live} channel${d.live === 1 ? '' : 's'}`);
+    if (d.vod) parts.push(`${d.vod} movie${d.vod === 1 ? '' : 's'}`);
+    if (d.series) parts.push(`${d.series} series`);
+    if (d.episodes) parts.push(`${d.episodes} episode${d.episodes === 1 ? '' : 's'}`);
+    if (d.sections.length) parts.push(`unreadable list${d.sections.length === 1 ? '' : 's'}: ${d.sections.join(', ')}`);
+    return parts.join(', ');
   }
 
   // ---- Serialise for the disk caches -----------------------------------------------------------------------------
@@ -323,7 +354,7 @@
   }
 
   return {
-    hydrate, serialize, persistPayload, fastBootSnapshot, findPreferredVodGroup, buildGroupIndex, dedupe,
+    hydrate, damageText, serialize, persistPayload, fastBootSnapshot, findPreferredVodGroup, buildGroupIndex, dedupe,
     parseEpisodeName, classifyEntry, fromM3U, seriesEpisodes, SERIES_PIN_RES, SERIES_PIN_EXCLUDE
   };
 });

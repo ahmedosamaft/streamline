@@ -3,13 +3,16 @@ const api=window.streamline||null;
 // Pure data-layer logic lives in js/core/* (unit-tested under tests/unit); app.js keeps the state and the DOM.
 const Core=window.StreamlineCore;
 const{esc,norm,cleanTitle,dispName,itemTitle,fmtCount,fmtTime,fmtAgo,urlBaseName}=Core.Text;
-const{store,kv:idbCache}=Core.Storage.create(window);
+const{store,kv:idbCache,onIssue:onDataIssue,report:reportData}=Core.Storage.create(window);
 let catalog={live:[],vod:[],series:[]},xtSession=null;
 let catalogGroupIndex=Core.Catalog.buildGroupIndex(catalog);
 let activeSeries=null,activeSeason='All Seasons',seriesLoading=false;
 const SEARCH_DEBOUNCE_MS=140; // typing pause before the list re-renders; the indexed search answers in a few ms
-let shownItems=[],fav=new Set(Core.Library.sanitizeFavorites(store.get('fav',[],'array'))),cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
-let historyList=Core.Library.sanitizeHistory(store.get('watchHistory',[],'array')),watchProg=Core.Library.sanitizeProgressMap(store.get('watchProg',{},'object')),seriesLast=Core.Library.sanitizeProgressMap(store.get('seriesLast',{},'object'));
+const watchState=Core.Library.loadWatchState(store);
+watchState.issues.forEach(i=>reportData('WARN',i.message,i.details)); // reaches the app log through onDataIssue (below) once it exists
+Core.Storage.RETIRED_KEYS.forEach(k=>store.remove(k)); // written by older builds, never read by anything
+let shownItems=[],fav=watchState.fav,cur=null,hls=null,mp=null,proxy=false,tab='xt',loading=false,qTimer=null;
+let historyList=watchState.history,watchProg=watchState.watchProg,seriesLast=watchState.seriesLast;
 let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',series:'All',history:'All'};
 let resumeTarget=0,resumeApplied=true,lastProgSaveTs=0,isStreamLoading=false;
 // Playback supervisor (see failPlayback): every stream must end up playing or in an error card, never an endless spinner.
@@ -168,6 +171,9 @@ if(api){
   api.getLogs().then(info=>{uiLogs=info.entries||[];logFilePath=info.logFilePath||'';activeUA=info.currentUA||activeUA}).catch(()=>{});
   api.onLog(entry=>pushLogEntry(entry));
 }
+// Storage trouble (damaged settings, a full disk, IndexedDB unavailable) and anything else the data layer reports lands in the same log.
+onDataIssue(e=>logApp(e.level,e.message,e.details));
+Core.Search.onError(err=>reportData('WARN','Search index failed: using the slower fallback search',err?.message||String(err)));
 
 const HEART_PATH='M12 21.5C5 16.5 2 12.5 2 8.6 2 5.6 4.3 3.5 7 3.5c2 0 3.9 1.1 5 2.9 1.1-1.8 3-2.9 5-2.9 2.7 0 5 2.1 5 5.1 0 3.9-3 7.9-10 12.9z';
 function heartIcon(on){return`<svg class="ic heart${on?' on':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`}
@@ -227,16 +233,22 @@ const buildCatalogGroupIndex=Core.Catalog.buildGroupIndex;
 
 async function persistCatalog(cat,xs){
   const payload=Core.Catalog.persistPayload(cat,xs);
+  // Storage failures are logged by the storage layer itself (onDataIssue); the lines below add what they mean for the catalog.
   // 1. Save lightweight Fast-Boot snapshot to synchronous localStorage (instant 0ms startup render)
-  try{store.set('fastBootV1',Core.Catalog.fastBootSnapshot(cat,xs))}catch{}
+  try{store.set('fastBootV1',Core.Catalog.fastBootSnapshot(cat,xs))}
+  catch(err){logApp('WARN','The fast-start snapshot could not be built',err?.message||String(err))}
   // 2. Save full catalog to IndexedDB (unlimited capacity on LG webOS TV & browser)
   const savedToIdb=await idbCache.set('catalogV3',payload);
   // 3. Also save to Electron disk cache when running on Desktop
   let saved=false;
-  if(api){try{saved=Boolean(await api.saveCatalog(payload))}catch{}}
+  if(api){
+    try{saved=Boolean(await api.saveCatalog(payload))}
+    catch(err){logApp('WARN','Saving the catalog to disk failed',err?.message||String(err))}
+  }
   // The localStorage copy is only a fallback: with a disk/IndexedDB copy it would be a second, quota-eating, JSON.stringify of the whole catalog
   if(saved||savedToIdb){store.remove('cache');store.remove('cacheV2');return}
-  store.set('cacheV2',payload);
+  if(store.set('cacheV2',payload))logApp('INFO','The catalog was saved to the browser storage fallback (IndexedDB did not accept it)');
+  else logApp('WARN','The catalog could not be cached anywhere: the next start downloads it again');
 }
 
 function showAppLoader(msg='Loading catalog…'){
@@ -263,8 +275,10 @@ function trackSeriesEpisodes(sItem){
 }
 function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   const hadSeries=catalog.series.length>0;
-  xtSession=nextXtSession;
+  // Hydrate first: a damaged payload throws here (the start-up guard logs it and drops that cache) and must not leave a half-applied state behind.
   const hydrated=hydrateCatalog(nextCat,nextXtSession);
+  xtSession=nextXtSession;
+  if(hydrated.skipped)logApp('WARN','Some saved catalog entries were unusable and skipped',Core.Catalog.damageText(hydrated.skipped));
   catalog={live:hydrated.live,vod:hydrated.vod,series:hydrated.series};
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
   seriesEpisodeCache.clear();
@@ -1089,7 +1103,7 @@ function play(c,opts={}){
   isStreamLoading=true;
   playFailures=[];
   setStageStatus('loading',resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…');
-  store.set('last',item.id||item.url);render();
+  render();
   Events.emit('player:open',item);
   const plan=buildPlayPlan(item);
   logApp('INFO',`Playing "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
@@ -1572,7 +1586,6 @@ async function loadPlaylist(){
       }else{
         nextCat=parseM3UCatalog(res.text);
       }
-      store.set('src',{tab:'url',u:redactClient(u)});
     }
     throwIfAborted(signal);
     const total=(nextCat?.live?.length||0)+(nextCat?.vod?.length||0)+(nextCat?.series?.length||0);
@@ -1616,7 +1629,7 @@ $('#sections').onclick=e=>{
   const nextSec=b.dataset.sec;
   heroRandomState={key:'',picks:[]};
   if(sec==='series'&&nextSec==='series'&&activeSeries){activeSeries=null;render();return}
-  sec=nextSec;store.set('lastSec',sec);render();$('#list').scrollTop=0;
+  sec=nextSec;render();$('#list').scrollTop=0;
 };
 $('#seriesNav').onclick=e=>{
   if(e.target.closest('#backSeries')){
@@ -1666,7 +1679,7 @@ $('#groups').onclick=e=>{
 }
 $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
-  if(jump){sec=jump.dataset.jump;store.set('lastSec',sec);activeSeries=null;render();$('#list').scrollTop=0;return}
+  if(jump){sec=jump.dataset.jump;activeSeries=null;render();$('#list').scrollTop=0;return}
   if(e.target.closest('[data-reset-grp]')){groupBySec[sec]='All';render();return}
   if( e.target.closest('[data-open-xt]')){switchDlgTab('xt');openDialogModal($('#dlg'));return}
   if(e.target.closest('#searchAllSeriesBtn')){activeSeries=null;render();return}
@@ -2471,7 +2484,7 @@ $('#restartBtn').onclick=()=>{
 $('#openSeriesCurBtn').onclick=()=>{
   if(cur?.kind!=='episode')return;
   const parent=catalog.series.find(s=>s.id===cur.seriesKey||(cur.seriesId&&String(s.seriesId)===String(cur.seriesId))||s.name===cur.seriesName);
-  if(parent){sec='series';store.set('lastSec','series');openSeries(parent)}
+  if(parent){sec='series';openSeries(parent)}
 };
 function closePlayer(){
   if(!cur)return;
@@ -3470,7 +3483,6 @@ function cycleSectionTab(){
   const nextSec=order[(order.indexOf(sec)+1)%order.length];
   activeSeries=null;
   sec=nextSec;
-  store.set('lastSec',sec);
   render();
   $('#list').scrollTop=0;
   const secBtn=$(`#sections .sec[data-sec="${sec}"]`);

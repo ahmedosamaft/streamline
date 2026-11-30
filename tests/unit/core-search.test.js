@@ -278,6 +278,26 @@ test('when the index cannot be built a plain substring scan answers instead of f
   const brokenFold = S.createEngine({ folder: { fold() { throw new Error('x'); }, foldInto() { throw new Error('y'); }, codesToString: T.codesToString } });
   assert.equal(brokenFold.search(pool, 'light').total, 1, 'even a broken folder cannot take search down');
 });
+test('onError() hears about every failed index build, so the fallback never happens silently', () => {
+  const folder = { fold: T.fold, foldInto() { throw new RangeError('Array buffer allocation failed'); }, codesToString: T.codesToString };
+  const errors = [];
+  const eng = S.createEngine({ folder, onError: e => errors.push(e.message) });
+  const pool = [mk('Dark Knight'), mk('Light')];
+  assert.equal(eng.search(pool, 'dark').total, 1);
+  assert.deepEqual(errors, ['Array buffer allocation failed']);
+  const later = [];
+  eng.onError(e => later.push(e.name));
+  eng.search(pool, 'light');
+  assert.deepEqual([errors.length, later], [1, ['RangeError']], 'the sink can be replaced');
+  eng.onError(() => { throw new Error('the logger itself failed'); });
+  assert.equal(eng.search(pool, 'dark knight').total, 1, 'a failing sink does not hide the answer');
+  eng.onError(null);
+  assert.equal(eng.search(pool, 'light dark').total, 0);
+  const healthy = [];
+  const ok = S.createEngine({ onError: e => healthy.push(e) });
+  ok.search(pool, 'dark');
+  assert.deepEqual(healthy, [], 'nothing is reported when indexing works');
+});
 test('clearMemo() drops remembered results; NaN/negative limits and offsets are tolerated', () => {
   const eng = S.createEngine();
   const pool = [mk('Alpha'), mk('Alpine'), mk('Beta')];

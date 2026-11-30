@@ -53,15 +53,23 @@ test('hydrate takes the session from the payload and tolerates empty/odd input',
   assert.equal(m.series[0].id, 'm3u-series:0');
 });
 
-test('hydrate survives a damaged cache payload', () => {
-  const h = C.hydrate({ live: { not: 'array' }, vod: [null, 5, 'x', { sId: 3, name: 'ok' }, []], series: [undefined, { seriesId: 4, name: 'S', episodes: [null, { id: 'e' }, 7] }] }, { base: null, user: 'u', pass: 'p' });
+test('hydrate skips damaged entries and reports them; a cache with nothing usable throws', () => {
+  const h = C.hydrate({ live: { not: 'array' }, vod: [null, 5, 'x', { sId: 3, name: 'ok' }, []], series: [undefined, { seriesId: 4, name: 'S', episodes: [null, { id: 'e' }, 7] }] }, SESSION);
   assert.deepEqual(h.live, []);
   assert.equal(h.vod.length, 1);
-  assert.equal(h.vod[0].url, '/movie/u/p/3.mp4');
+  assert.equal(h.vod[0].url, `${SESSION.base}/movie/demo_user/demo_pass/3.mp4`);
   assert.equal(h.vod[0].id, 'vod:3');
   assert.equal(h.series.length, 1);
   assert.deepEqual(h.series[0].episodes.map(e => e.id), ['e']);
-  assert.deepEqual(C.hydrate({ live: 'x', vod: 5, series: true }, null), { live: [], vod: [], series: [], xtSession: null });
+  assert.deepEqual(h.skipped, { live: 0, vod: 4, series: 1, episodes: 2, sections: ['live'] });
+  assert.equal(C.damageText(h.skipped), '4 movies, 1 series, 2 episodes, unreadable list: live');
+  assert.equal('skipped' in C.hydrate({ vod: [{ sId: 1 }] }, SESSION), false, 'nothing skipped, nothing to report');
+  assert.deepEqual(C.hydrate({ live: [], vod: [], series: [] }, null), { live: [], vod: [], series: [], xtSession: null }, 'an empty catalog is not a damaged one');
+  // Nothing usable left: the start-up guard needs the error to drop the cache and load from the provider.
+  assert.throws(() => C.hydrate({ live: 'x', vod: 5, series: true }, null), /damaged.*unreadable lists: live, vod, series/);
+  assert.throws(() => C.hydrate({ vod: [null, 7] }, null), /no usable entries \(2 movies\)/);
+  assert.throws(() => C.hydrate({ vod: [{ sId: 3 }] }, { base: '', user: 'u', pass: 'p' }), /no server address/);
+  assert.throws(() => C.hydrate({ vod: [{ sId: 3 }] }, { user: 'u' }), /no server address/);
 });
 
 test('hydrate keeps M3U episodes and marks them as VOD with the series name', () => {

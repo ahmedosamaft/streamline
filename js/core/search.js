@@ -51,6 +51,8 @@
     const fold = folder.fold;
     const MAXE = Text.MAX_EXPANSION, MAXI = Text.MAX_INPUT;
     const SLICE = o.slice || 4096; // items folded per warm-up task
+    let errorSink = typeof o.onError === 'function' ? o.onError : null;
+    const failed = err => { if (errorSink) { try { errorSink(err); } catch { /* a failing logger must not hide the fallback */ } } };
     const indexes = new WeakMap();
     const memo = new LRU({ max: o.memo || 8, maxCost: 150000, cost: r => r.items.length + 1 });
     let nextId = 1;
@@ -194,7 +196,7 @@
             if (!b.step(SLICE)) { run(step); return; }
             index(pool);
           }
-        } catch { /* indexing is an optimisation; the first query rebuilds it */ }
+        } catch (err) { failed(err); /* indexing is an optimisation; the first query rebuilds it */ }
         k++;
         run(step);
       };
@@ -269,7 +271,7 @@
      * If the index cannot be built (say, the device is out of memory) a plain substring scan answers instead of failing.
      */
     function search(pool, query, opts) {
-      try { return searchIndexed(pool, query, opts); } catch { return searchFallback(pool, query, opts); }
+      try { return searchIndexed(pool, query, opts); } catch (err) { failed(err); return searchFallback(pool, query, opts); }
     }
     function searchFallback(pool, query, opts) {
       if (!Array.isArray(pool)) return { items: [], total: 0 };
@@ -397,13 +399,15 @@
 
     /** Forgets remembered result lists (call when the catalog is replaced so the old items can be collected). */
     function clearMemo() { memo.clear(); }
+    /** fn(error) is called whenever indexing or an indexed search failed and the slower fallback answered. */
+    function onError(fn) { errorSink = typeof fn === 'function' ? fn : null; }
 
-    return { parseQuery, index, refresh, warm, search, rank, clearMemo, fold };
+    return { parseQuery, index, refresh, warm, search, rank, clearMemo, onError, fold };
   }
 
   const engine = createEngine();
   return {
     TIER, createEngine, parseQuery: engine.parseQuery, index: engine.index, refresh: engine.refresh, warm: engine.warm,
-    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo
+    search: engine.search, rank: engine.rank, clearMemo: engine.clearMemo, onError: engine.onError
   };
 });
