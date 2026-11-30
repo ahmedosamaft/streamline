@@ -90,7 +90,7 @@ module.exports = {
         await dev.sleep(1200);
         dev.home();
         await dev.sleep(16000); // long enough for the app to lose its foreground exemptions
-        dev.shell(`am stopservice ${dev.PACKAGE}/.PlaybackService`, { check: false });
+        await page.eval('Capacitor.Plugins.Playback.stop().then(() => true, () => false)'); // the shell cannot stop a non-exported service
         await dev.sleep(1500);
         const stopped = !app.playbackServiceRunning();
         dev.logcatClear();
