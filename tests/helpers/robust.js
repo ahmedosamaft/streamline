@@ -11,7 +11,7 @@ const { sleep } = require('./util');
 const FAILURE_WORDS = /fail|could not|couldn.t|can.t|cannot|error|unavailable|timed out|refus|offline|denied|blocked|invalid|interrupted|too long|not json|unusable/i;
 
 /** Console errors the playback libraries (mpegts.js, hls.js) print themselves when a stream request fails: expected whenever a test breaks streams. */
-const PLAYER_NOISE = [/\[(IOController|TransmuxingController|MSEController|MPEG-TS|FLVDemuxer)\]/i, /Loader error/i, /HttpStatusCode/i, /hls\.js/i, /MediaError|media element error/i];
+const PLAYER_NOISE = [/\[(IOController|TransmuxingController|MSEController|MPEG-TS|FLVDemuxer)\]/i, /Loader error/i, /HttpStatusCode/i, /hls\.js/i, /MediaError|media element error/i, /Unsupported media type|Non MPEG-TS/i];
 
 /** The app's own log: [{ level, message, details }]. */
 const appLogs = (app) => app.evaluate(() => uiLogs.map((e) => ({ level: e.level, message: e.message, details: e.details || '' })));
