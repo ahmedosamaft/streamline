@@ -32,7 +32,7 @@ module.exports = {
     await expectOk('App.getInfo names this app', 'Capacitor.Plugins.App.getInfo()', (info) => info.id === 'com.streamline.iptv' && /^\d+\.\d+/.test(info.version));
     await expectOk('Shell.setBackdrop', "Capacitor.Plugins.Shell.setBackdrop({ color: '#0B0C14', remember: false })");
     await expectOk('Shell.ready', 'Capacitor.Plugins.Shell.ready()');
-    await expectOk('Shell.addListener(memory) returns a handle', "Capacitor.Plugins.Shell.addListener('memory', () => {}).then((handle) => typeof handle.remove)", (type) => type === 'function');
+    await expectOk('Shell.addListener(memory) returns a handle', "Promise.resolve(Capacitor.Plugins.Shell.addListener('memory', () => {})).then((handle) => typeof handle.remove)", (type) => type === 'function');
     await expectOk('Playback.isPipSupported', 'Capacitor.Plugins.Playback.isPipSupported()', (value) => typeof value.supported === 'boolean');
     await expectOk('StatusBar.setStyle', "Capacitor.Plugins.StatusBar.setStyle({ style: 'DARK' })");
     await expectOk('StatusBar.setBackgroundColor', "Capacitor.Plugins.StatusBar.setBackgroundColor({ color: '#0B0C14' })");

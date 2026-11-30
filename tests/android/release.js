@@ -5,8 +5,10 @@
  *
  *   node tests/android/release.js [--install] [--inspectable] [--out=dir]
  *
- * --inspectable builds the same shrunk code with android:debuggable so the scenarios can drive the WebView over CDP
- * (a real release build keeps the WebView closed); the plain build is what ships.
+ * --inspectable builds the very same release (R8 optimisation and renaming included) with web-contents debugging switched
+ * on in the generated Capacitor config, so the scenarios can drive the WebView over CDP; a real release keeps it closed.
+ * (A debuggable build would not do: R8 skips optimisation and renaming for those.) The generated config is put back after
+ * the build. The plain build is what ships.
  * Needs JAVA_HOME (JDK 21) and ANDROID_HOME (build-tools with zipalign and apksigner), like the Gradle build itself.
  * The output is <out>/streamline-release-debugkey.apk, or -inspectable.apk (default %TEMP%\sl-android). */
 const { spawnSync } = require('child_process');
@@ -36,7 +38,17 @@ console.log('staging the web app and syncing Capacitor');
 run('node', ['build-android.js'], { cwd: ROOT });
 
 console.log('\nbuilding the release APK');
-run(path.join(ROOT, 'android', exe.gradle), ['assembleRelease', '--console=plain', ...(args.inspectable ? ['-PreleaseDebuggable=true'] : [])], { cwd: path.join(ROOT, 'android') });
+const generatedConfig = path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'capacitor.config.json'); // written by cap sync, not tracked
+const syncedConfig = fs.readFileSync(generatedConfig, 'utf8');
+if (args.inspectable) {
+  const config = JSON.parse(syncedConfig);
+  fs.writeFileSync(generatedConfig, JSON.stringify({ ...config, android: { ...config.android, webContentsDebuggingEnabled: true } }, null, 2));
+}
+try {
+  run(path.join(ROOT, 'android', exe.gradle), ['assembleRelease', '--console=plain'], { cwd: path.join(ROOT, 'android') });
+} finally {
+  fs.writeFileSync(generatedConfig, syncedConfig);
+}
 
 const unsigned = path.join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release-unsigned.apk');
 const aligned = path.join(outDir, 'streamline-release-aligned.apk');
