@@ -22,12 +22,12 @@ A living page: where the project stands, how that is verified, what is still ope
 | Suite | Evidence | Gap |
 |---|---|---|
 | unit (`npm.cmd test`, 26 files) | 580 pass and 1 documented todo at `c69e59a` (`native-bridge.test.js`: `App.exitApp` and `addListener` rejections are not wrapped yet) | none |
-| e2e (`npm.cmd run test:e2e`, 26 files, three profiles) | the last complete run on record: 399 pass, 0 fail, 5 documented todo, at an earlier tree state; since then `design`, `player-tvdialogs`, `player-settings-guard`, `player-companion` and fixes were added and run per file (for example `tv-navigation` 16, `player-tvnav` 9, `browse` 33, `favorites` 28, `search` 56, `smoke` 9 pass after the skip-identical change). A full run on the merged master was in progress at handoff | **record one full run** (`node tests\e2e\run.js --json`) and put the count here |
+| e2e (`npm.cmd run test:e2e`, 26 files, three profiles) | **full run on the merged master `c69e59a`: 546 pass, 0 fail, 0 todo (766 s)**; every known-bug todo has been fixed | none |
 | robust (`npm.cmd run test:robust`, 15 files) | the last full run on record (earlier tree state): 318 pass, 13 fail, 27 documented todo; `catalog` and `player-electron` were re-run green afterwards | one `leaks` case failed in that run and has no re-run on record; **record a full run** |
 | perf (`npm.cmd run test:perf`) and forensics | TV 6x and mobile 4x series of the merged tree against the baseline, and the effect of each shipped fix ([PERFORMANCE.md](PERFORMANCE.md#results)) | not re-measured on a quiet host since the last fixes; no standard-cell series of the final master |
 | Android (`node tests\android\run.js <scenario>`) | 14 scenarios on the emulator, run per scenario during the sprint | `crash` sections G and K are known flaky under host load; memory numbers need a quiet-host re-baseline; no physical-phone run is on record |
 | CI | `.github/workflows/ci.yml` exists and its commands were run locally | **never run on GitHub** (see below) |
-| real LG TV (webOS 25) | the `.ipk` builds and its content is checked by `package-tv` | **never installed since the sprint** (see below) |
+| real LG TV (webOS 25) | the `.ipk` builds and its content is checked by `package-tv`; the merged-master build (372,562 B, `ares-package`, minified) was **installed on the TV on 2026-11-30 (`ares-install -d tv`, Success) but not launched or tested yet** | first launch and a remote-control pass on the real TV (see below) |
 
 For the current list of known-bug tests (marked `{ todo }`, they must fail until the bug is fixed and then report FIXED): `node tests\e2e\run.js --todo` and `node tests\robust\run.js --todo`.
 
@@ -42,9 +42,9 @@ Four TV gates are behind the pre-sprint baseline and the mobile ones were last m
 3. Verify and finish `wip/perf-css` (`1411566`, an UNVERIFIED prototype: content-visibility on cards, posters without an `opacity:0` start, a batched image handler). It needs e2e and robust runs, D-pad checks with the padded cards, screenshots for visual parity and a joint measurement with step 2.
 4. Search: adaptive debounce and cheaper results (-1.2 to -1.8 s per burst), then the movie-start in-place update and one forced-layout read per D-pad move.
 
-### 2. The real LG TV has never run this build
+### 2. The merged build is installed on the LG TV but has not been run yet
 
-Everything TV-specific was verified in desktop Chrome with the `tv` profile (a `Web0S` user agent, 1920x1080) and a CPU throttle that approximates the processor but not the GPU, memory bandwidth or storage. webOS 25 ships Chromium 120. Features the stylesheets and scripts rely on, and the version that introduced them: `:has()` (105, used in a few selectors), `Element.checkVisibility()` (105, with a fallback), `content-visibility` (85, phones only today, planned for TV cards in `wip/perf-css`), `scrollbar-width` (121, with a `::-webkit-scrollbar` fallback), and custom properties on `::backdrop` (not inherited before 122, handled by declaring them on `::backdrop`). On the TV check: boot time on the real panel, D-pad feel with the static ring, the dialogs' scrim (it was transparent before the fix), Back and exit, the on-screen keyboard, memory (`ares-device`), and a movie file with a real provider (one stream at a time: the account usually allows only one). The device is registered in `ares` as `tv`; the dev-mode session expires and must be renewed ([BUILD-RELEASE.md](BUILD-RELEASE.md)).
+The merged-master `.ipk` was installed on the TV on 2026-11-30 and has not been launched. Everything TV-specific was verified in desktop Chrome with the `tv` profile (a `Web0S` user agent, 1920x1080) and a CPU throttle that approximates the processor but not the GPU, memory bandwidth or storage. webOS 25 ships Chromium 120. Features the stylesheets and scripts rely on, and the version that introduced them: `:has()` (105, used in a few selectors), `Element.checkVisibility()` (105, with a fallback), `content-visibility` (85, phones only today, planned for TV cards in `wip/perf-css`), `scrollbar-width` (121, with a `::-webkit-scrollbar` fallback), and custom properties on `::backdrop` (not inherited before 122, handled by declaring them on `::backdrop`). On the TV check: boot time on the real panel, D-pad feel with the static ring, the dialogs' scrim (it was transparent before the fix), Back and exit, the on-screen keyboard, memory (`ares-device`), and a movie file with a real provider (one stream at a time: the account usually allows only one). The device is registered in `ares` as `tv`; the dev-mode session expires and must be renewed ([BUILD-RELEASE.md](BUILD-RELEASE.md)).
 
 ### 3. Before the repository goes public
 
@@ -70,7 +70,7 @@ While a dialog is open the remote's colour, transport and channel keys do nothin
 
 ### 7. Smaller things
 
-- Run and record full e2e and robust runs on the merged master (table above).
+- Record a full robust run on the merged master (the full e2e run is recorded in the table above).
 - `native-bridge.js`: wrap `App.exitApp` and the `addListener` registration in `attempt()` (the unit todo).
 - A standard-cell `tests/perf/run.js --images raster` series of the final master, and the Android device numbers, for the results tables.
 - `README.md` was brought up to date at the end of the sprint; re-check it when a command or a setting changes.
