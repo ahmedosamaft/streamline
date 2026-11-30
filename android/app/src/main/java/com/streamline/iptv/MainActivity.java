@@ -42,7 +42,7 @@ public class MainActivity extends BridgeActivity {
 
         @Override
         public void onReceivedError(WebView view) {
-            onFirstPaint(); // nothing will paint: do not hold the splash
+            releaseSplash("page failed to load: splash goes"); // nothing will paint (MainFrameWebViewClient: the page itself, not a poster)
         }
 
         @Override
@@ -70,6 +70,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         Startup.mark("bridge up (WebView created, plugins loaded)");
         if (getBridge() == null) return; // no WebView on this device: BridgeActivity shows its own message
+        getBridge().setWebViewClient(new MainFrameWebViewClient(getBridge()));
         fontScaleAtStart = getResources().getConfiguration().fontScale;
         launchSplash = new LaunchSplash(this);
         Backdrop.apply(this, getBridge().getWebView(), Backdrop.saved(this));
@@ -90,9 +91,13 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().getSettings().setTextZoom(Math.round(100f * newConfig.fontScale / fontScaleAtStart));
     }
 
-    /** The page painted its first frame (or cannot): the launch splash can go. */
+    /** The page painted its first frame: the launch splash can go. */
     void onFirstPaint() {
-        Startup.mark("page painted: splash goes");
+        releaseSplash("page painted: splash goes");
+    }
+
+    private void releaseSplash(String why) {
+        Startup.mark(why);
         if (launchSplash != null) launchSplash.dismiss();
     }
 
