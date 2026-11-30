@@ -402,9 +402,9 @@ function buildCard(it,idx,showGroup=false){
   const tag=live?'<span class="live-tag">LIVE</span>':(rate?`<span class="card-rate">★ ${rate}</span>`:'');
   const extra=`${tag}${isFav(it)?`<span class="card-fav">${heartIcon(true)}</span>`:''}${UI.badgesHtml(it)}`;
   const title=dispName(it),d=UI.dir(title);
-  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
+  return `<div class="ch card ${live?'wide':''} ${isOn?'on':''}" dir="${d}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
     ${renderThumb(it,badge,prog,extra)}
-    <b dir="${d}">${esc(title)}</b><span class="gr" dir="${d}">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
+    <b>${esc(title)}</b><span class="gr">${lead?lead+(metaText?' · ':''):''}${esc(metaText)}</span></div>`;
 }
 function heroMetaHtml(it){
   const rate=UI.ratingValue(it.rating);
@@ -420,7 +420,7 @@ function heroInner(it,i,n){
   const poster=it.logo?`<img class="hero-poster" src="${esc(it.logo)}" alt="" decoding="async">`:'';
   const dots=Array.from({length:n},(_,k)=>`<span class="hero-seg ${k===i?'cur':''}"><i></i></span>`).join('');
   const favLabel=faved?'Remove from favorites':'Add to favorites';
-  return `<canvas class="hero-bg" width="32" height="48" aria-hidden="true"></canvas>
+  return `<canvas class="hero-bg" width="3" height="2" aria-hidden="true"></canvas>
     <div class="hero-body">
       <div class="hero-kicker">${it.watchedAt?'Continue watching':'Featured'}</div>
       <h2 class="hero-title">${esc(title)}</h2>
@@ -439,9 +439,9 @@ function paintHeroBackdrop(el){
   const cv=el.querySelector('canvas.hero-bg'),img=el.querySelector('.hero-poster');
   if(!cv||!img)return;
   const paint=()=>{
-    // Only the upper part of the poster: its lower edge usually carries credits and logos that would turn into a grey smudge.
-    const w=img.naturalWidth,h=img.naturalHeight;
-    try{const g=cv.getContext('2d');g.filter='saturate(1.35)';g.drawImage(img,0,0,w,h*.7,0,0,cv.width,cv.height)}catch{}
+    // A 3x2 colour field of the poster's upper half: the browser's smoothing turns it into an ambient wash without
+    // recognisable shapes (the lower edge of a poster carries bright titles and logos that would smear across the hero).
+    try{const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.filter='saturate(1.4)';g.drawImage(img,0,0,img.naturalWidth,img.naturalHeight*.5,0,0,cv.width,cv.height)}catch{}
   };
   if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true});
 }
@@ -619,19 +619,20 @@ function render(){
 
   // History tab
   if(sec==='history'){
-    const inProgAll=hydratedHist.filter(h=>{const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5});
+    // While a search is active the chips count that search's matches (empty ones are dimmed, not removed).
+    const inProgAll=histMatches.filter(h=>{const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5});
     $('#seriesNav').hidden=true;
     $('#seriesNav').innerHTML='';
     const hGrp=groupBySec.history||'All';
     const hChips=[
-      ['All',hydratedHist.length],
+      ['All',histMatches.length],
       ['In Progress',inProgAll.length],
-      ['Channels',hydratedHist.filter(h=>h.kind==='live').length],
-      ['Movies',hydratedHist.filter(h=>h.kind==='vod').length],
-      ['Series',hydratedHist.filter(h=>h.kind==='episode').length]
+      ['Channels',histMatches.filter(h=>h.kind==='live').length],
+      ['Movies',histMatches.filter(h=>h.kind==='vod').length],
+      ['Series',histMatches.filter(h=>h.kind==='episode').length]
     ];
     const clearBtn=hydratedHist.length?'<button class="g danger" id="clearHistBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>Clear All</button>':'';
-    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
+    $('#groups').innerHTML=hChips.map(([g,n])=>`<button class="g ${g===hGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('')+clearBtn;
 
     const filteredHist=histMatches.filter(h=>{
       if(hGrp==='In Progress'){const p=getProg(h);return h.isVod&&p&&!p.completed&&p.pos>=5}
@@ -667,7 +668,7 @@ function render(){
       const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
       return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
         ${renderThumb(it,badge,p)}
-        <div class="tx"><b dir="${UI.dir(dispTitle)}">${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
+        <div class="tx" dir="${UI.dir(dispTitle)}"><b>${esc(dispTitle)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc([kindLbl,ago].filter(Boolean).join(' · '))}</span></div>
         ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}
         <button class="del-h" data-del-hist="${esc(it.id)}" title="Remove from history" aria-label="Remove from history">${UI.ico('close')}</button></div>`;
     }).join('');
@@ -705,11 +706,13 @@ function render(){
       return;
     }
     const eps=s.episodes;
-    const sCounts=new Map();
-    eps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
-    const seasonChips=[['All Seasons',eps.length],...sCounts.entries()];
-    if(activeSeason!=='All Seasons'&&!sCounts.has(activeSeason))activeSeason='All Seasons';
-    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
+    const countEps=hasQ?filterAndRankItems(eps,qp,false):eps;
+    const sCounts=new Map(),sAll=new Set();
+    eps.forEach(e=>sAll.add(e.season));
+    countEps.forEach(e=>sCounts.set(e.season,(sCounts.get(e.season)||0)+1));
+    const seasonChips=[['All Seasons',countEps.length],...[...sAll].map(sn=>[sn,sCounts.get(sn)||0])];
+    if(activeSeason!=='All Seasons'&&!sAll.has(activeSeason))activeSeason='All Seasons';
+    $('#groups').innerHTML=seasonChips.map(([sn,n])=>`<button class="g ${sn===activeSeason?'on':''}${hasQ&&!n?' zero':''}" data-sn="${esc(sn)}">${esc(sn)}<span>${n}</span></button>`).join('');
 
     const seasonEps=eps.filter(e=>activeSeason==='All Seasons'||e.season===activeSeason);
     const filteredEps=hasQ?filterAndRankItems(seasonEps,qp,false):seasonEps;
@@ -720,7 +723,7 @@ function render(){
       const meta=[e.season,e.duration,e.ext?e.ext.toUpperCase():''].filter(Boolean).join(' · ');
       return `<div class="ch ep ${cur&&cur.id===e.id?'on':''}" data-idx="${idx}" data-item-id="${esc(e.id)}" role="button" tabindex="0">
         ${renderThumb(e,'EP',epProg,`<span class="ep-no">${esc(e.epNum||idx+1)}</span>`)}
-        <div class="tx"><b dir="${UI.dir(e.name)}">${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
+        <div class="tx" dir="${UI.dir(e.name)}"><b>${esc(e.name)}</b><span class="gr">${pBadge?pBadge+' · ':''}${esc(meta)}</span></div>
         ${favButton(e,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
     }).join('')
       :(hasQ?UI.state({icon:'search',title:`No episodes match “${rawQ.trim()}”`,text:`Nothing in “${dispName(s)}” matches your search.`,actions:[`<button class="pill" type="button" id="searchAllSeriesBtn">Search all Series (${seriesMatches.length})</button>`]})
@@ -750,16 +753,30 @@ function render(){
   ];
   if(activeGrp==='Continue'&&!continueCount)groupBySec[sec]=pinnedGroups[0]?.[0]||'All';
   const effGrp=groupBySec[sec];
-  $('#groups').innerHTML=groupItems.map(([g,n])=>`<button class="g ${g===effGrp?'on':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`).join('');
-
   const secMatched=sec==='live'?liveMatches:(sec==='vod'?vodMatches:seriesMatches);
+  const isContinue=it=>{
+    if(sec==='vod'){const p=getProg(it);return Boolean(p&&!p.completed&&p.pos>=5)}
+    return sec==='series'&&Boolean(seriesLast[it.id]);
+  };
+  // While a search is active the chips count that search's matches (empty ones are dimmed, not removed) instead of the section totals.
+  const qGroups=new Map();
+  let qFav=0,qCont=0;
+  if(hasQ)for(const it of secMatched){
+    const g=it.group||'Other';
+    qGroups.set(g,(qGroups.get(g)||0)+1);
+    if(isFav(it))qFav++;
+    if(isContinue(it))qCont++;
+  }
+  const chipCount=(g,total)=>!hasQ?total:(g==='All'?secMatched.length:(g==='Favorites'?qFav:(g==='Continue'?qCont:(qGroups.get(g)||0))));
+  $('#groups').innerHTML=groupItems.map(([g,total])=>{
+    const n=chipCount(g,total);
+    return `<button class="g ${g===effGrp?'on':''}${hasQ&&!n?' zero':''}" data-g="${esc(g)}">${esc(g)}<span>${n}</span></button>`;
+  }).join('');
+
   const filtered=secMatched.filter(it=>{
     if(effGrp==='All')return true;
     if(effGrp==='Favorites')return isFav(it);
-    if(effGrp==='Continue'){
-      if(sec==='vod'){const p=getProg(it);return Boolean(p&&!p.completed&&p.pos>=5)}
-      if(sec==='series')return Boolean(seriesLast[it.id]);
-    }
+    if(effGrp==='Continue')return isContinue(it);
     return it.group===effGrp;
   });
   shownItems=filtered.slice(0,500);
@@ -820,7 +837,7 @@ function render(){
     const isOn=cur&&(cur.id===it.id||(cur.url&&cur.url===it.url));
     return `<div class="ch ${isPoster?'poster':''} ${isOn?'on':''}" data-idx="${idx}" data-item-id="${esc(it.id)}" role="button" tabindex="0">
       ${renderThumb(it,badgeFallback,prog)}
-      <div class="tx"><b dir="${UI.dir(dispName(it))}">${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
+      <div class="tx" dir="${UI.dir(dispName(it))}"><b>${esc(dispName(it))}</b><span class="gr">${leadTag?leadTag+' · ':''}${esc(metaParts.filter(Boolean).join(' · '))}</span></div>
       ${favButton(it,`data-star-idx="${idx}" aria-label="Toggle favorite"`)}</div>`;
   }).join('');
   const moreHtml=filtered.length>500?`<div class="morenote">Showing first 500 of ${filtered.length.toLocaleString()} items — use search or categories to narrow down.</div>`:'';

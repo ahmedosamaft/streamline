@@ -45,9 +45,10 @@
   function apply(key){
     const k=resolve(key)||DEFAULT;
     const doc=typeof document!=='undefined'?document:null;
-    if(doc){
-      doc.documentElement.dataset.theme=k;
-      const meta=doc.querySelector('meta[name="theme-color"]');
+    const rootEl=doc&&doc.documentElement;
+    if(rootEl){
+      rootEl.dataset.theme=k;
+      const meta=doc.querySelector&&doc.querySelector('meta[name="theme-color"]');
       if(meta)meta.setAttribute('content',byKey(k).bg);
     }
     try{localStorage.setItem(STORAGE_KEY,JSON.stringify(k))}catch{}
