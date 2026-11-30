@@ -56,6 +56,33 @@ describe('TV Companion Proxy (packaged app from file:// -> server.js --allow-cro
     return { base: `http://127.0.0.1:${port}`, banner: out };
   }
 
+  /** What "through the proxy" means once the catalog is on screen: the provider only ever saw the app's own User-Agent, and a movie plays from the proxy. */
+  async function assertThroughProxy(app, proxy) {
+    assert.ok((await app.cardCount()) > 0, 'cards are on screen');
+    const api = stack.stats().log.filter((e) => /player_api/.test(e.p));
+    assert.ok(api.length >= 3, `the provider saw ${api.length} API requests`);
+    assert.ok(api.every((e) => !/Web0S/.test(e.ua)), `a request reached the provider with the browser's own User-Agent: ${[...new Set(api.map((e) => e.ua))]}`);
+    assert.equal(api[0].ua, 'IPTVSmartersPlayer', 'the app asked the proxy for its first User-Agent');
+
+    await app.search('Midnight Harbor');
+    assert.ok((await app.cardTitles()).some((t) => /Midnight Harbor/.test(t)), 'the title is found');
+    await app.tap(app.card('Midnight Harbor'));
+    await app.waitPlaying({ minTime: 1 });
+    const src = await app.evaluate(() => document.querySelector('#v').currentSrc);
+    assert.ok(src.startsWith(`${proxy.base}/proxy?url=`), `the movie plays from the proxy, not from the provider: ${src}`);
+    const movie = stack.stats().log.filter((e) => e.p.startsWith('/movie/'));
+    assert.ok(movie.length > 0, 'the provider served the movie');
+    assert.ok(movie.every((e) => !/Web0S/.test(e.ua)), 'the movie was fetched with the proxy\'s User-Agent');
+    app.assertNoErrors({ allow: ENGINE_NOISE });
+  }
+
+  /** The first-run "+ Playlist" dialog filled in the way a viewer does it, the proxy address typed into its own field. */
+  async function loginWithProxyTyped(app, typed) {
+    await app.page.waitForSelector('#dlg[open]', { timeout: 15000 });
+    await app.evaluate((value) => { document.getElementById('proxyUrl').value = value; }, typed);
+    await app.loginViaUi();
+  }
+
   before(async () => {
     fs.rmSync(WORK, { recursive: true, force: true });
     const built = pkg.buildPackage({ packager: 'builtin', outDir: WORK });
@@ -79,29 +106,28 @@ describe('TV Companion Proxy (packaged app from file:// -> server.js --allow-cro
     try {
       assert.equal(await app.evaluate(() => location.protocol), 'file:');
       assert.equal(app.loginPath, 'seed', 'the catalog loaded');
-      assert.ok((await app.cardCount()) > 0, 'cards are on screen');
-
-      const api = stack.stats().log.filter((e) => /player_api/.test(e.p));
-      assert.ok(api.length >= 3, `the provider saw ${api.length} API requests`);
-      assert.ok(api.every((e) => !/Web0S/.test(e.ua)), `a request reached the provider with the browser's own User-Agent: ${[...new Set(api.map((e) => e.ua))]}`);
-      assert.equal(api[0].ua, 'IPTVSmartersPlayer', 'the app asked the proxy for its first User-Agent');
-
-      await app.search('Midnight Harbor');
-      assert.ok((await app.cardTitles()).some((t) => /Midnight Harbor/.test(t)), 'the title is found');
-      await app.tap(app.card('Midnight Harbor'));
-      await app.waitPlaying({ minTime: 1 });
-      const src = await app.evaluate(() => document.querySelector('#v').currentSrc);
-      assert.ok(src.startsWith(`${proxy.base}/proxy?url=`), `the movie plays from the proxy, not from the provider: ${src}`);
-      const movie = stack.stats().log.filter((e) => e.p.startsWith('/movie/'));
-      assert.ok(movie.length > 0, 'the provider served the movie');
-      assert.ok(movie.every((e) => !/Web0S/.test(e.ua)), 'the movie was fetched with the proxy\'s User-Agent');
-      app.assertNoErrors({ allow: ENGINE_NOISE });
+      await assertThroughProxy(app, proxy);
     } finally {
       await app.close();
     }
   });
 
-  test('without --allow-cross-site the same page is refused: the browser blocks the answer and the provider is never asked', async () => {
+  test('configured the way a viewer does it: the address typed without http:// into the playlist dialog is saved in full and works', async () => {
+    const proxy = await startProxy(['--allow-loopback', '--allow-cross-site']);
+    await stack.resetStats();
+    const app = await h.openApp({ profile: 'tv', stack: fileStack(), browser, login: 'none', ready: 'none' });
+    try {
+      await loginWithProxyTyped(app, proxy.base.replace(/^http:\/\//, ''));
+      await app.waitReady();
+      await app.waitNoDialogs();
+      assert.equal(await app.evaluate(() => localStorage.getItem('proxyUrl')), JSON.stringify(proxy.base), 'saved with the http:// added');
+      await assertThroughProxy(app, proxy);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('without --allow-cross-site the same page is refused: the browser blocks the answer, the provider is never asked and the viewer is told what to do', async () => {
     const proxy = await startProxy(['--allow-loopback']);
     assert.match(proxy.banner, /Cross-site callers:\s+refused \(default\)/);
     await stack.resetStats();
@@ -115,6 +141,12 @@ describe('TV Companion Proxy (packaged app from file:// -> server.js --allow-cro
         }
       }, { base: proxy.base, target: `${stack.mockUrl}/ping` });
       assert.equal(outcome, 'blocked TypeError');
+
+      await loginWithProxyTyped(app, proxy.base);
+      await app.page.waitForFunction(() => !document.getElementById('load').disabled && document.getElementById('err').textContent !== '', null, { timeout: 30000 });
+      const message = await app.evaluate(() => document.getElementById('err').textContent);
+      assert.match(message, new RegExp(`Could not reach the proxy at ${proxy.base.replace(/[.]/g, '\\.')}`));
+      assert.match(message, /--allow-cross-site/);
       assert.equal(stack.stats().log.length, 0, 'the proxy refused before asking the provider');
     } finally {
       await app.close();
