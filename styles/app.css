@@ -367,7 +367,10 @@ body.search-kbd-open aside{grid-column:2!important}
 .vk-rm-bar{display:flex;align-items:center;justify-content:center;gap:var(--sp-5);margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line);font-size:var(--t-body);color:var(--mute);flex-wrap:wrap;pointer-events:none;flex:none}
 
 /* ---------- remote help bar (TV) ---------- */
-#tvRemoteBar{display:none;align-items:center;justify-content:center;gap:var(--sp-4);padding:0 var(--sp-5);background:var(--surf);border-top:1px solid var(--line);font-size:var(--t-cap);color:var(--mute);user-select:none;overflow-x:auto;white-space:nowrap}
+#tvRemoteBar{display:none;flex-wrap:wrap;align-content:flex-start;justify-content:center;gap:0 var(--sp-4);height:var(--hint-h);padding:0 var(--sp-5);background:var(--surf);border-top:1px solid var(--line);font-size:var(--t-cap);color:var(--mute);user-select:none;overflow:hidden;white-space:nowrap}
+/* One line of whole hints: an item is as tall as the bar, so the ones that do not fit wrap into a second line that is clipped away
+   (the last, least needed ones go first) instead of running out of the bar or being cut in half. */
+#tvRemoteBar .rm-item{height:var(--hint-h)}
 .rm-item{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;color:var(--text);font-weight:500;pointer-events:none}
 .rm-dot{width:.9em;height:.9em;border-radius:50%;display:inline-block;flex:none}
 .rm-item .heart{color:var(--heart)}
@@ -394,9 +397,10 @@ body.mobile .sl-host{bottom:calc(var(--sp-3) + 62px + env(safe-area-inset-bottom
 body.mobile .sl-offline{bottom:calc(var(--sp-3) + 62px + env(safe-area-inset-bottom,0px))}
 body.mobile.mini .sl-host,body.mobile.mini .sl-offline{bottom:calc(var(--sp-3) + 62px + var(--mini-h) + env(safe-area-inset-bottom,0px))}
 body.mobile:has(.sl-offline:not([hidden])) .sl-host{margin-bottom:calc(var(--sp-3) + 50px)}
-body.tv-mode .sl-host,body.tv-mode .sl-offline{bottom:calc(64px + var(--sp-4))}
-body.tv-mode.hide-footer .sl-host,body.tv-mode.hide-footer .sl-offline{bottom:var(--sp-5)}
-body.tv-mode:has(.sl-offline:not([hidden])) .sl-host{margin-bottom:calc(var(--sp-3) + 60px)}
+body.tv-mode .sl-host,body.tv-mode .sl-offline{bottom:calc(var(--hint-h) + var(--sp-4))}
+body.tv-mode.hide-footer .sl-host,body.tv-mode.hide-footer .sl-offline{bottom:max(var(--sp-5),5vh)}
+body.tv-mode .sl-offline{max-width:90vw}
+body.tv-mode:has(.sl-offline:not([hidden])) .sl-host{margin-bottom:calc(var(--sp-3) + 100px)}
 body .sl-toast{background:var(--surf-2);color:var(--text);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e2);font:600 var(--t-body)/1.4 var(--font)}
 body .sl-toast.error{border-color:var(--danger)}
 body .sl-toast.warn{border-color:var(--g3)}
@@ -407,23 +411,28 @@ body .sl-fatal button{background:var(--surf-2);color:var(--text);border-radius:v
 body .sl-fatal button:focus{background:var(--grad) border-box;color:var(--acct);border-color:transparent}
 
 /* ---------- TV: 10-foot layout, overscan-safe margins, unmistakable focus ---------- */
-body.tv-mode{grid-template-rows:0 minmax(0,1fr) 64px}
+body.tv-mode{grid-template-rows:0 minmax(0,1fr) var(--hint-h)}
 body.tv-mode.hide-footer{grid-template-rows:0 minmax(0,1fr) 0}
 body.tv-mode>header{display:none}
-body.tv-mode #rail{grid-row:1/-1;padding:var(--safe-y) var(--sp-3) var(--sp-4);gap:var(--sp-3)}
+/* The rail holds its own width: the tiles are as wide as the rail minus the room of the focus ring, and a label is sized to fit one with
+   wider text (a TV draws it wider than a desktop). It keeps the page margin above and below, like the page. */
+body.tv-mode #rail{grid-row:1/-1;padding:var(--safe-y) var(--ring-reach);gap:var(--sp-2)}
 body.tv-mode .rail-logo{display:flex;flex-direction:column;gap:var(--sp-2);width:100%;margin:0 0 var(--sp-2)}
 body.tv-mode .rail-logo .brand-mark{width:52px;height:56px}
-body.tv-mode .rail-logo .wordmark{font-size:23px}
-body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:var(--sp-2) 0 var(--sp-1);gap:var(--sp-1)}
+body.tv-mode .rail-logo .wordmark{font-size:17px}
+body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:var(--sp-2) 0 var(--sp-1);gap:var(--sp-1);font-size:var(--rail-fs)}
 body.tv-mode #rail svg{width:88px;height:56px;padding:12px 29px}
-body.tv-mode #rail .sections{gap:var(--sp-3)}
+body.tv-mode #rail .sections{gap:var(--sp-2)}
 body.tv-mode .wrap{grid-template-columns:minmax(0,1fr) min(660px,42vw);gap:var(--sp-6);padding:var(--safe-y) var(--safe-x) 0 var(--sp-5)}
 body.tv-mode .groups,body.tv-mode .list,body.tv-mode .row-strip{scrollbar-width:none}
+body.tv-mode .list{padding-block:var(--ring-reach);margin-top:calc(var(--ring-reach) * -1)}
+body.tv-mode #list.rows-mode{padding-top:var(--ring-reach)}
 body.tv-mode .groups::-webkit-scrollbar,body.tv-mode .list::-webkit-scrollbar,body.tv-mode .row-strip::-webkit-scrollbar{display:none}
 body.tv-mode .hero-banner{height:clamp(288px,28vh,304px);padding:0 var(--sp-7)}
 body.tv-mode .hero-body{gap:var(--sp-2)}
 body.tv-mode .hero-kicker,body.tv-mode .hero-plot,body.tv-mode .hero-nav{display:none}
-body.tv-mode .hero-title{-webkit-line-clamp:2;line-clamp:2}
+body.tv-mode .hero-title{-webkit-line-clamp:2;line-clamp:2;line-height:1.18}
+body.tv-mode .hero-dots{padding-block:var(--sp-2)}
 body.tv-mode .hero-actions{margin-top:0}
 body.tv-mode .hero-actions .pill.pri{padding:0 var(--sp-6)}
 body.tv-mode #list.rows-mode{gap:var(--sp-5)}
@@ -437,7 +446,13 @@ body.tv-mode .ch.ep .thumb{width:208px}
 body.tv-mode .ch .thumb.nop::before{font-size:2.2em}
 body.tv-mode .snav .stitle{white-space:normal;-webkit-line-clamp:2;line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical}
 body.tv-mode #tvRemoteBar{display:flex}
-body.tv-mode dialog:not(#vkbdDlg):not(#subDlg):not(#logDlg):not(#settingsDlg){width:min(720px,94vw)}
+/* A dialog keeps 5 % of the window free on both sides (90vw); focus scrolls its content in with the room the ring needs. */
+body.tv-mode dialog{scroll-padding:var(--ring-pad)}
+body.tv-mode dialog:not(#vkbdDlg):not(#subDlg):not(#logDlg):not(#settingsDlg){width:min(820px,90vw)}
+body.tv-mode #vkbdDlg:not(.search-dock){width:min(1080px,90vw);height:calc(100vh - max(92px,10vh));max-height:calc(100vh - max(92px,10vh))}
+body.tv-mode .tabs{flex-wrap:wrap}
+body.tv-mode .tabs button{padding:0 var(--sp-3)}
+body.tv-mode .tv-opt-list{padding:var(--ring-reach);scroll-padding:var(--ring-reach)}
 body.tv-mode #settingsDlg{width:min(1240px,90vw);padding:var(--sp-5) var(--sp-6)}
 body.tv-mode .set-head{margin-bottom:var(--sp-3)}
 body.tv-mode .set-grid{gap:var(--sp-3)}
@@ -445,11 +460,21 @@ body.tv-mode .set-row{padding:var(--sp-3) var(--sp-4);gap:var(--sp-3)}
 body.tv-mode .set-row .pill{min-height:calc(var(--ctl-h) - 6px)}
 body.tv-mode .sw{width:60px;height:60px}
 body.tv-mode #themes{gap:var(--sp-3)}
-body.tv-mode .vk-btn{height:64px}
+body.tv-mode .vk-btn{height:min(64px,100%);min-height:40px}
+/* The keyboard holds its box with wider text: the title is cut to its own share, the head buttons are narrower, the legend sits on one line
+   when it can, and the quick keys leave the ring its room (a chip scrolled into view stops that far from the edge). */
+body.tv-mode .vk-title{min-width:0;max-width:55%;overflow:hidden;font-size:var(--t-body);text-overflow:ellipsis;white-space:nowrap}
+body.tv-mode .vk-preview{min-height:var(--ctl-h);padding:var(--sp-2) var(--sp-3);font-size:calc(var(--t-body) * 1.25);line-height:1.2}
+body.tv-mode .vk-head .pill{padding:0 var(--sp-3)}
+body.tv-mode .vk-quick{padding:var(--ring-reach);scroll-padding-inline:var(--ring-reach)}
+body.tv-mode .vk-rm-bar{flex-wrap:wrap;align-content:flex-start;overflow:hidden;gap:0 var(--sp-4);height:calc(var(--t-cap) * 1.6 + var(--sp-2) + 1px);margin-top:var(--sp-2);padding-top:var(--sp-2);font-size:var(--t-cap)}
+body.tv-mode .vk-rm-bar .rm-item{height:calc(var(--t-cap) * 1.6)}
 body.tv-mode .vk-btn.act,body.tv-mode .vk-btn.pri{font-size:24px!important;padding:0 var(--sp-1)}
 body.tv-mode .vk-btn.chip{font-size:22px!important;padding:0 var(--sp-3)}
 body.tv-mode .vk-btn[data-vk-char*="//"]{font-size:22px!important}
-body.tv-mode.hide-footer #vkbdDlg.search-dock{bottom:20px;height:calc(100vh - 40px);max-height:calc(100vh - 40px)}
+body.tv-mode #vkbdDlg.search-dock .vk-btn.act,body.tv-mode #vkbdDlg.search-dock .vk-btn.pri{font-size:20px!important}
+body.tv-mode #vkbdDlg.search-dock{top:5vh;bottom:var(--hint-h);height:calc(100vh - 5vh - var(--hint-h));max-height:calc(100vh - 5vh - var(--hint-h))}
+body.tv-mode.hide-footer #vkbdDlg.search-dock{bottom:5vh;height:90vh;max-height:90vh}
 body.tv-mode .tv-opt{padding:var(--sp-3) var(--sp-4)}
 /* The ring is static: no scale and no transition. A key press then only repaints the focused box; an animated transform costs a
    compositor layer and an extra compositing pass per press (measured at 6x CPU: key to painted 34 -> 24 ms). The accent band is
@@ -468,6 +493,24 @@ body.tv-mode #list .card .thumb{transition:none}
 /* outside TV mode (mouse / keyboard on a desktop) the same marker is a plain, thin ring */
 body:not(.tv-mode) .tv-focus,body:not(.tv-mode) #list .ch.card.tv-focus .thumb{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ring)!important;transform:none!important}
 body:not(.tv-mode) #list .ch.card.tv-focus{box-shadow:none!important}
+
+/* ---------- TV in a small window (the small scale of tokens.css): what the 1080p rules above size in pixels ---------- */
+@media (max-width:1500px),(max-height:800px){
+  body.tv-mode .rail-logo .wordmark,body.tv-mode #rail .sec span,body.tv-mode .rm-more{display:none}
+  body.tv-mode .rail-logo .brand-mark{width:36px;height:39px}
+  body.tv-mode #rail svg{width:64px;height:44px;padding:9px 21px}
+  body.tv-mode .hero-banner{height:clamp(228px,32vh,304px);padding:0 var(--sp-6)}
+  body.tv-mode .hero-title{-webkit-line-clamp:1;line-clamp:1}
+  body.tv-mode .ch .thumb{width:150px}
+  body.tv-mode .ch.poster .thumb{width:72px}
+  body.tv-mode .ch.ep .thumb{width:156px}
+  body.tv-mode .sw{width:44px;height:44px}
+  body.tv-mode .vk-btn{height:100%;min-height:40px}
+  /* the keyboard docked beside the search results has less width: it takes a bit more of it, and its keys a smaller label */
+  body.tv-mode #vkbdDlg.search-dock{width:min(900px,56vw)}
+  body.search-kbd-open .wrap,body.tv-mode.search-kbd-open .wrap,body.no-media.search-kbd-open .wrap{grid-template-columns:min(900px,56vw) minmax(0,1fr)!important}
+  body.tv-mode #vkbdDlg.search-dock .vk-btn.act,body.tv-mode #vkbdDlg.search-dock .vk-btn.pri{font-size:18px!important}
+}
 
 /* ---------- narrow desktop windows ---------- */
 @media(max-width:900px){

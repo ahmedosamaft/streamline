@@ -2161,7 +2161,7 @@ async function searchOnlineSubtitles(){
 }
 
 function renderSubTitleMatches(){
-  $('#subMatches').innerHTML=subState.matches.map(m=>`<button class="g ${m.imdbId===subState.imdbId?'on':''}" data-imdb="${esc(m.imdbId)}">${esc(m.name)}${m.year?`<span>${esc(m.year)}</span>`:''}</button>`).join('');
+  $('#subMatches').innerHTML=subState.matches.map(m=>`<button class="g ${m.imdbId===subState.imdbId?'on':''}" data-imdb="${esc(m.imdbId)}" title="${esc(m.name)}"><bdi class="gn">${esc(m.name)}</bdi>${m.year?`<span>${esc(m.year)}</span>`:''}</button>`).join('');
 }
 
 async function selectSubtitleItem(item,autoClose=false){
@@ -2679,11 +2679,13 @@ function getQuickChipsForInput(el){
 function getLabelForInput(el){
   if(!el)return'Input';
   if(el.id==='q')return'Search Library';
+  // The field's name, without the help in brackets that follows it ("TV Companion Proxy (Optional ...)"): it is the keyboard's title.
+  const name=text=>text.replace(/\s*\(.*$/,'').trim();
   const wrap=el.closest('.input-with-kbd')||el;
   const prev=wrap.previousElementSibling;
-  if(prev&&prev.tagName==='LABEL')return prev.textContent.trim();
+  if(prev&&prev.tagName==='LABEL')return name(prev.textContent);
   const parentLbl=el.closest('div')?.querySelector('label');
-  if(parentLbl)return parentLbl.textContent.trim();
+  if(parentLbl)return name(parentLbl.textContent);
   return el.placeholder||el.getAttribute('aria-label')||'Input';
 }
 const SVG_IC={
@@ -2735,9 +2737,9 @@ function renderVirtualKeyboard(preserveKeyId=''){
       <div class="vk-row">
         <button type="button" class="vk-btn act" data-vk-act="dec">-1</button>
         <button type="button" class="vk-btn act" data-vk-act="inc">+1</button>
-        <button type="button" class="vk-btn act" data-vk-act="bksp">${SVG_IC.bksp}Backspace</button>
+        <button type="button" class="vk-btn act" data-vk-act="bksp">${SVG_IC.bksp}Delete</button>
         <button type="button" class="vk-btn act" data-vk-act="clear">${SVG_IC.clear}Clear</button>
-        <button type="button" class="vk-btn pri wide" data-vk-act="done">✓ Done</button>
+        <button type="button" class="vk-btn pri wide" data-vk-act="done">${UI.ico('check')}Done</button>
       </div>`;
   }else{
     const chips=getQuickChipsForInput(el);
@@ -2754,7 +2756,7 @@ function renderVirtualKeyboard(preserveKeyId=''){
       <button type="button" class="vk-btn act" data-vk-act="lang">${langLbl}</button>
       <button type="button" class="vk-btn act" data-vk-char=" ">${SVG_IC.space}Space</button>
       <button type="button" class="vk-btn act" data-vk-act="bksp">${SVG_IC.bksp}Delete</button>
-      <button type="button" class="vk-btn pri" data-vk-act="done">✓ Done</button>
+      <button type="button" class="vk-btn pri" data-vk-act="done">${UI.ico('check')}Done</button>
     </div>`;
     $('#vkGrid').innerHTML=rowsHtml+bottomRow;
   }
@@ -2879,7 +2881,7 @@ function openTvSelectPicker(sel){
   const lbl=getLabelForInput(sel)||sel.getAttribute('aria-label')||'Select Option';
   $('#tvSelectTitle').textContent=lbl;
   const opts=[...sel.options];
-  $('#tvSelectList').innerHTML=opts.map((o,i)=>`<button type="button" class="tv-opt ${o.value===sel.value?'on':''}" data-tv-opt-idx="${i}"><span>${esc(o.textContent)}</span>${o.value===sel.value?'<span>✓</span>':''}</button>`).join('');
+  $('#tvSelectList').innerHTML=opts.map((o,i)=>`<button type="button" class="tv-opt ${o.value===sel.value?'on':''}" data-tv-opt-idx="${i}"><span>${esc(o.textContent)}</span>${o.value===sel.value?UI.ico('check'):''}</button>`).join('');
   const activeBtn=$('#tvSelectList .tv-opt.on')||$('#tvSelectList .tv-opt')||$('#tvSelectClose');
   openDialogModal($('#tvSelectDlg'),activeBtn);
 }

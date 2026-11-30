@@ -110,6 +110,21 @@ body.tv-mode{
      (--ring-base on Daylight, the middle gradient stop elsewhere): restating it here once gave Daylight a 2.1:1 ring. */
   --ring-pad:24px;
 }
+/* The bar of colour-key hints at the foot of the TV page: its row height (the toasts and the offline banner sit above it). */
+body.tv-mode{--hint-h:64px;--rail-fs:20px;--ring-reach:12px}
+/* TV in a small window: a 1280x720 page, or a desktop window in TV mode. The 1080p scale above is made for a 1920x1080 page: at 1280x720
+   the navigation rail alone needs 1050 px of 720 and the hint bar 1380 px of 1130. The spacing and radii go back to the base scale and
+   the type and controls shrink to what a 720p screen shows at the same distance, with text kept at 20 px or more. At 1500 px wide and 800
+   px high or more nothing changes: the 1080p scale is untouched. */
+@media (max-width:1500px),(max-height:800px){
+  body.tv-mode{
+    --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--sp-7:48px;--sp-8:64px;
+    --r-xs:6px;--r-sm:10px;--r-md:14px;--r-lg:18px;--r-xl:24px;
+    --t-cap:20px;--t-body:22px;--t-label:22px;--t-title:22px;--t-row:26px;--t-h3:30px;--t-h2:34px;--t-hero:40px;
+    --ctl-h:48px;--ctl-px:24px;--ic:26px;
+    --rail-w:136px;--rail-fs:18px;--safe-x:40px;--safe-y:28px;--ring-pad:16px;--hint-h:52px;
+  }
+}
 
 /* ---------- mobile (phone/tablet WebView) ---------- */
 body.mobile{
