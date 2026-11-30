@@ -28,30 +28,34 @@
   --g1:#FF4F6D;--g2:#FF8A4C;--g3:#FFC247;
   /* status colours shared by the dark themes (white text on --live and --acct on every gradient stop are >= 4.5:1) */
   --star:#FFC247;--live:#D91E45;--ok:#43D17A;--danger:#FF5C6C;
-  --heart:#FF4F6D;--ink-rgb:11,12,20;
+  --heart:#FF4F6D;
 }
+/* ::backdrop does not inherit custom properties from :root before Chromium 122 (webOS 25 ships 120): a rule that used var() on it
+   there is invalid and the scrim is transparent. The variables the ::backdrop rules use are declared on it as well: --ink-rgb here,
+   --bg in every theme block below (the unit tests keep both lists complete). */
+:root,::backdrop{--ink-rgb:11,12,20}
 
 /* ---------- themes ---------- */
-:root,[data-theme="ember"]{
+:root,[data-theme="ember"],::backdrop{
   --bg:#0B0C14;--surf:#14162A;--surf-2:#1E2040;--hover:#282B55;--line:rgba(172,180,255,.13);
   --text:#F4F3F9;--mute:#A9ACC8;--faint:#6F7397;
   --acc:#FF6B5C;--acc-rgb:255,107,92;--acc-text:#FF8A6E;--acct:#15080D;
   --shadow-rgb:0,0,0;--glass-rgb:20,22,42;color-scheme:dark;
 }
-[data-theme="daylight"]{
+[data-theme="daylight"],[data-theme="daylight"] ::backdrop{
   --bg:#F2F3F9;--surf:#FFFFFF;--surf-2:#E9EBF5;--hover:#DDE0F0;--line:rgba(20,22,42,.11);
   --text:#14162A;--mute:#565A79;--faint:#7D819D;
   --acc:#E8433F;--acc-rgb:232,67,63;--acc-text:#C42843;--acct:#15080D;--ring-base:var(--acc);
   --ok:#167A41;--danger:#C8213F;
   --shadow-rgb:36,40,90;--glass-rgb:255,255,255;--sh-1:.08;--sh-2:.12;--sh-3:.2;color-scheme:light;
 }
-[data-theme="noir"]{
+[data-theme="noir"],[data-theme="noir"] ::backdrop{
   --bg:#000;--surf:#0E0E13;--surf-2:#18181F;--hover:#25252F;--line:rgba(255,255,255,.12);
   --text:#F5F5F8;--mute:#A2A2B0;--faint:#6B6B7A;
   --acc:#FF6B5C;--acc-rgb:255,107,92;--acc-text:#FF8A6E;--acct:#15080D;
   --shadow-rgb:0,0,0;--glass-rgb:14,14,19;color-scheme:dark;
 }
-[data-theme="orchid"]{
+[data-theme="orchid"],[data-theme="orchid"] ::backdrop{
   --bg:#0D0A1A;--surf:#171229;--surf-2:#221B3D;--hover:#2E2552;--line:rgba(190,170,255,.14);
   --g1:#7C5CFF;--g2:#B45CFF;--g3:#FF7AC8;
   --text:#F5F2FB;--mute:#ABA4C9;--faint:#746E96;
@@ -59,7 +63,7 @@
   --live:#D61A66;--danger:#FF5C8A;
   --shadow-rgb:0,0,0;--glass-rgb:23,18,41;color-scheme:dark;
 }
-[data-theme="jade"]{
+[data-theme="jade"],[data-theme="jade"] ::backdrop{
   --bg:#071310;--surf:#0E201B;--surf-2:#152F28;--hover:#1D4036;--line:rgba(160,255,220,.13);
   --g1:#10B981;--g2:#4ADE80;--g3:#BEF264;
   --text:#F0F8F4;--mute:#9DBBAF;--faint:#668277;
@@ -67,7 +71,7 @@
   --ok:#4ADE80;
   --shadow-rgb:0,0,0;--glass-rgb:14,32,27;color-scheme:dark;
 }
-[data-theme="tide"]{
+[data-theme="tide"],[data-theme="tide"] ::backdrop{
   --bg:#071320;--surf:#0E2133;--surf-2:#16304A;--hover:#1E4061;--line:rgba(150,210,255,.14);
   --g1:#22D3EE;--g2:#38A9FF;--g3:#8B8CFF;
   --text:#EEF6FD;--mute:#9AB5CC;--faint:#63809A;
@@ -97,9 +101,9 @@ body.tv-mode{
   --lh-title:1.3;
   --ctl-h:64px;--ctl-px:34px;--ic:32px;
   --rail-w:152px;--card-w:clamp(184px,10.6vw,212px);--card-gap:var(--sp-4);--safe-x:56px;--safe-y:36px;
-  /* room kept around every focusable item for the focus ring (12 px shell) plus the poster's 5% scale */
+  /* room kept around every focusable item for the focus ring (a 12 px shell, with room to spare). The ring colour is the theme's own
+     (--ring-base on Daylight, the middle gradient stop elsewhere): restating it here once gave Daylight a 2.1:1 ring. */
   --ring-pad:24px;
-  --ring:var(--g2);
 }
 
 /* ---------- mobile (phone/tablet WebView) ---------- */

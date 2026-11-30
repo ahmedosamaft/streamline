@@ -20,6 +20,9 @@ button{background:none;border:0;cursor:pointer;padding:0}
 .ic{width:1.15em;height:1.15em;vertical-align:-.18em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block}
 .ic.heart.on{fill:currentColor}
 .list,.groups,.tv-opt-list,.logbox,.sublist,.submatches,dialog{scrollbar-width:thin;scrollbar-color:var(--hover) transparent}
+/* Chromium before 121 (webOS 25) ignores scrollbar-width / scrollbar-color; from 121 on it ignores these webkit rules instead. */
+.list::-webkit-scrollbar,.groups::-webkit-scrollbar,.tv-opt-list::-webkit-scrollbar,.logbox::-webkit-scrollbar,.sublist::-webkit-scrollbar,.submatches::-webkit-scrollbar,dialog::-webkit-scrollbar{width:8px;height:8px}
+.list::-webkit-scrollbar-thumb,.groups::-webkit-scrollbar-thumb,.tv-opt-list::-webkit-scrollbar-thumb,.logbox::-webkit-scrollbar-thumb,.sublist::-webkit-scrollbar-thumb,.submatches::-webkit-scrollbar-thumb,dialog::-webkit-scrollbar-thumb{border-radius:8px;background:var(--hover)}
 
 /* ---------- brand ---------- */
 .brand{display:inline-flex;align-items:center;gap:var(--sp-3);color:var(--text);user-select:none;min-width:0}
@@ -447,17 +450,19 @@ body.tv-mode .vk-btn.chip{font-size:22px!important;padding:0 var(--sp-3)}
 body.tv-mode .vk-btn[data-vk-char*="//"]{font-size:22px!important}
 body.tv-mode.hide-footer #vkbdDlg.search-dock{bottom:20px;height:calc(100vh - 40px);max-height:calc(100vh - 40px)}
 body.tv-mode .tv-opt{padding:var(--sp-3) var(--sp-4)}
-.tv-focus{outline:none!important;position:relative;z-index:3;box-shadow:0 0 0 3px var(--bg),0 0 0 7px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.26),var(--glow)!important;transition:transform var(--dur-2) var(--ease)}
-.tv-focus:is(.pill,.g,.sec,.rail-btn,.back,.star,.del-h,.tv-opt,.vk-btn,.sw){transform:scale(1.05)}
+/* The ring is static: no scale and no transition. A key press then only repaints the focused box; an animated transform costs a
+   compositor layer and an extra compositing pass per press (measured at 6x CPU: key to painted 34 -> 24 ms). The accent band is
+   thicker instead, so it stays unmistakable from the sofa. */
+.tv-focus{outline:none!important;position:relative;z-index:3;box-shadow:0 0 0 3px var(--bg),0 0 0 8px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.3),var(--glow)!important;transition:none}
 .ch.tv-focus,.subitem.tv-focus,.tv-opt.tv-focus{background:var(--hover)!important}
 .stage.tv-focus{box-shadow:none!important;outline:3px solid var(--ring)!important;outline-offset:-3px!important;transform:none}
-/* On a card the ring and the scale belong to the poster, and so does the stacking: raising the whole card (z-index) costs an
-   extra layout per key press, and animating a box-shadow repaints on the main thread, so only the transform is transitioned. */
+/* On a card the ring belongs to the poster, and so does the stacking: raising the whole card (z-index) costs an extra layout per
+   key press. Nothing on a card transitions on TV (a transitioned box-shadow would repaint on the main thread every frame). */
 #list .ch.card.tv-focus{z-index:auto;background:none!important;box-shadow:none!important}
-#list .ch.card.tv-focus .thumb{z-index:3;transform:scale(1.05);box-shadow:0 0 0 3px var(--bg),0 0 0 7px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.26),var(--glow)}
-body.tv-mode #list .card .thumb{transition:transform var(--dur-2) var(--ease)}
-.hero-dots.tv-focus{box-shadow:none!important;transform:none}
-.hero-banner.hero-active{box-shadow:0 0 0 3px var(--bg),0 0 0 7px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.26)}
+#list .ch.card.tv-focus .thumb{z-index:3;box-shadow:0 0 0 3px var(--bg),0 0 0 8px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.3),var(--glow)}
+body.tv-mode #list .card .thumb{transition:none}
+.hero-dots.tv-focus{box-shadow:none!important}
+.hero-banner.hero-active{box-shadow:0 0 0 3px var(--bg),0 0 0 8px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.3)}
 .vk-btn.tv-focus{background:var(--hover)}
 /* outside TV mode (mouse / keyboard on a desktop) the same marker is a plain, thin ring */
 body:not(.tv-mode) .tv-focus,body:not(.tv-mode) #list .ch.card.tv-focus .thumb{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ring)!important;transform:none!important}

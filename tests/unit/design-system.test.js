@@ -125,6 +125,25 @@ describe('UI kit text helpers', () => {
     for (const empty of ['', '   ', '...', null, undefined]) assert.equal(UI.initials(empty), '?', JSON.stringify(empty));
   });
 
+  test('initials: provider country tags and leading flags/emoji are not part of the monogram, Arabic stays whole', () => {
+    const cases = [
+      ['AR| قناة الجزيرة', 'قج'], ['|AR| MBC 1', 'MBC'], ['EG | مسلسلات مصرية', 'مم'], ['UK: BBC One', 'BBC'], ['US - CNN International', 'CNN'],
+      ['AR|الجزيرة', 'ج'], ['★ AR| ★ الجزيرة', 'ج'],           // a tag without a space, a tag behind a symbol; a single Arabic word without its article
+      ['🇪🇬 Nile TV', 'NT'], ['Nile 📺 TV', 'NT'], ['📺 Sports 1', 'S1'], ['⚽ beIN Sports', 'BS'], // flags and emoji never become letters
+      ['الْجَزِيرَة', 'ج'],                                      // diacritics after the article do not leave a floating mark
+      ['MBC-1', 'MBC'], ['HBO-2', 'HBO'], ['24/7 Cinema', '24'], // a hyphen inside a name is not a tag
+      ['AR|', '?'], ['🇪🇬', '?'], ['|||', '?'],
+      ['The Last Horizon', 'LH'], ['ظل القمر', 'ظق']             // unchanged
+    ];
+    for (const [name, want] of cases) {
+      const got = UI.initials(name);
+      assert.equal(got, want, JSON.stringify(name));
+      assert.ok(!/[\u{1F1E6}-\u{1F1FF}]|\p{Extended_Pictographic}|\p{M}/u.test(got[0] || '') && !/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]/u.test(got), `${JSON.stringify(name)} -> ${got}: no symbol glyph and no mark first`);
+    }
+    // two channels of one country get different monograms (the tag used to turn both into "AR")
+    assert.notEqual(UI.initials('AR| قناة الجزيرة'), UI.initials('AR| MBC 1'));
+  });
+
   test('esc neutralises markup and tolerates null', () => {
     assert.equal(UI.esc('<img src=x onerror="a()">&\''), '&lt;img src=x onerror=&quot;a()&quot;&gt;&amp;&#39;');
     assert.equal(UI.esc(null), '');
@@ -361,7 +380,7 @@ describe('Platform.fx (visual effects profile)', () => {
 
 describe('Theme contrast (WCAG)', () => {
   const css = read('styles/tokens.css');
-  const hex = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)); };
+  const hex = (h) => { const s = h.replace('#', ''); const full = s.length === 3 ? s.replace(/./g, (c) => c + c) : s; return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)); };
   const lin = (c) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [hi, lo] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
@@ -369,7 +388,7 @@ describe('Theme contrast (WCAG)', () => {
   // Theme variables: the shared :root block first, then each [data-theme] block on top of it.
   const grab = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):(#[0-9A-Fa-f]{3,6})/g)].map((m) => [m[1], m[2]]));
   const base = grab(css.match(/:root\{([\s\S]*?)\n\}/)[1]);
-  const themes = Object.fromEntries([...css.matchAll(/(?::root,)?\[data-theme="([a-z]+)"\]\{([\s\S]*?)\n\}/g)].map((m) => {
+  const themes = Object.fromEntries([...css.matchAll(/(?::root,)?\[data-theme="([a-z]+)"\](?:,[^{]*)?\{([\s\S]*?)\n\}/g)].map((m) => {
     const vars = { ...base, ...grab(m[2]) };
     vars.ring = /--ring-base:var\(--acc\)/.test(m[2]) ? vars.acc : vars.g2;
     return [m[1], vars];
@@ -391,15 +410,32 @@ describe('Theme contrast (WCAG)', () => {
     assert.deepEqual(Object.keys(themes).sort(), Theme.list.map((t) => t.key).sort());
   });
 
+  // body.tv-mode may restate --ring; the ring has to pass on the TV too (it is the only thing that says where the remote is).
+  const tvBlock = (css.match(/body\.tv-mode\{([\s\S]*?)\n\}/) || [])[1] || '';
+  const tvRingExpr = ((tvBlock.match(/--ring:([^;}\n]+)/) || [])[1] || '').trim();
+  const ringOnTv = (v) => {
+    if (!tvRingExpr) return v.ring; // the TV scale leaves the theme's own ring alone
+    if (tvRingExpr === 'var(--g2)') return v.g2;
+    if (tvRingExpr === 'var(--acc)') return v.acc;
+    if (tvRingExpr === 'var(--ring-base,var(--g2))') return v.ring;
+    throw new Error(`the TV ring "${tvRingExpr}" is not understood by this test`);
+  };
+
   for (const key of Theme.list.map((t) => t.key)) {
     test(`${key}: every text, badge and focus pair meets its WCAG ratio`, () => {
       const v = themes[key];
       const failing = [];
       for (const [label, fg, bg, min, fixedFg] of PAIRS) {
         const r = ratio(fixedFg || v[fg], v[bg]);
-        if (r < min) failing.push(`${label}: ${r.toFixed(2)} < ${min} (${fixedFg || v[fg]} on ${v[bg]})`);
+        if (!(r >= min)) failing.push(`${label}: ${r.toFixed(2)} < ${min} (${fixedFg || v[fg]} on ${v[bg]})`);
       }
       assert.deepEqual(failing, []);
+    });
+    test(`${key}: the TV focus ring meets 3:1 against the page too (the TV scale must not swap it for a weaker colour)`, () => {
+      const v = themes[key];
+      const colour = ringOnTv(v);
+      const r = ratio(colour, v.bg);
+      assert.ok(r >= 3, `TV ring ${colour} on ${v.bg}: ${r.toFixed(2)} < 3`);
     });
   }
 });
@@ -418,6 +454,30 @@ describe('Stylesheets and markup stay consistent', () => {
 
   test('no stylesheet hard-codes a competitor-style red/black palette for text or surfaces', () => {
     assert.equal(/#ff0000|#e50914|#0f0f0f/i.test(all), false);
+  });
+
+  // Before Chromium 122 (webOS 25 ships 120) ::backdrop does not inherit custom properties from :root: a var() in its rule is invalid
+  // there and the scrim is transparent. So every variable a ::backdrop rule uses has to be declared on ::backdrop itself.
+  const rulesOf = (text) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
+  const backdropGaps = (text) => {
+    const rules = rulesOf(text).filter((r) => /::backdrop/.test(r.selector));
+    const declared = new Set(rules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*--([a-z0-9-]+)\s*:/g)].map((m) => m[1])));
+    return [...new Set(rules.flatMap((r) => [...r.body.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1])))].filter((n) => !declared.has(n));
+  };
+
+  test('::backdrop rules only use custom properties that are declared on ::backdrop (it sees no :root variables on webOS 25)', () => {
+    assert.deepEqual(backdropGaps('dialog::backdrop{background:rgba(var(--ink-rgb),.5)}'), ['ink-rgb'], 'the check reports an undeclared variable');
+    assert.deepEqual(backdropGaps('::backdrop{--ink-rgb:1,2,3}dialog::backdrop{background:rgba(var(--ink-rgb),.5)}'), []);
+    assert.deepEqual(backdropGaps(all), [], 'a ::backdrop rule uses a variable that is not declared on ::backdrop');
+    assert.ok(rulesOf(all).filter((r) => /::backdrop/.test(r.selector) && /var\(--/.test(r.body)).length >= 2, 'the dialog scrim and the phone page backdrop are checked');
+  });
+
+  test('every theme declares its page colour on ::backdrop too, so the phone page backdrop and each scrim follow the theme', () => {
+    const rules = rulesOf(read('styles/tokens.css'));
+    for (const t of Theme.list) {
+      const block = rules.find((r) => r.selector.includes(`[data-theme="${t.key}"]`) && /::backdrop/.test(r.selector));
+      assert.ok(block && /(?:^|;)\s*--bg:/.test(block.body), `${t.key}: no --bg declared on ::backdrop`);
+    }
   });
 
   test('stylesheets are linked tokens-first and mobile-last, and the theme/ui scripts load in the head', () => {
