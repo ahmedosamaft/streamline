@@ -2885,10 +2885,17 @@ function isRingShown(el){
   const r=el.getBoundingClientRect();
   return r.width>0&&r.height>0;
 }
-/** The element with the ring was hidden or removed by what just happened (a dialog closed, a title closed, a list was drawn again and
- *  nothing is left in the same place): the ring goes to the layer that is up now, never stays on an element nobody can see. */
+/** The remote must always have a ring it can see. What a key just did may have hidden or removed the element that has it (a dialog or a
+ *  title closed, a list was drawn again and nothing is left in the same place): the ring goes to the layer that is up now. It may also
+ *  have scrolled that element out of the window: it is scrolled back. */
 function settleTvFocus(){
-  if(Platform.isMobile||isRingShown(tvFocusedEl))return;
+  if(Platform.isMobile)return;
+  if(isRingShown(tvFocusedEl)){
+    // rendered, but a list drawn again after the ring was placed may have scrolled its row out of the window: bring it back
+    const r=tvFocusedEl.getBoundingClientRect();
+    if(r.bottom<=0||r.top>=innerHeight||r.right<=0||r.left>=innerWidth)try{tvFocusedEl.scrollIntoView({block:'nearest',inline:'nearest'})}catch{}
+    return;
+  }
   const layer=getActiveModalDialog();
   const next=layer?getDefaultFocusInDialog(layer):(tvMode?defaultTvFocus():null);
   if(next&&setTvFocus(next))return;
