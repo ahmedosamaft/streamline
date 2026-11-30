@@ -1697,22 +1697,24 @@ $('#groups').onclick=e=>{
   else if(g.dataset.g!==undefined)groupBySec[sec]=g.dataset.g;
   render();$('#list').scrollTop=0;
 };
-// Desktop/mobile only: swipe or drag the hero banner to switch picks
+// Desktop/mobile only: swipe or drag the hero banner to switch picks. A gesture may start on one of its buttons: only a drag
+// past the slop counts, and a drag never also presses the button it started on.
 {
-  let sx=null,sy=0;
+  let sx=null,sy=0,swipedAt=0;
   const list=$('#list');
   list.addEventListener('pointerdown',e=>{
-    if(tvMode||!e.target.closest('.hero-banner')||e.target.closest('button'))return;
+    if(tvMode||!e.target.closest('.hero-banner'))return;
     sx=e.clientX;sy=e.clientY;
   });
   const end=e=>{
     if(sx===null)return;
     const dx=e.clientX-sx,dy=e.clientY-sy;
     sx=null;
-    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)heroStep(dx<0?1:-1);
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){swipedAt=e.timeStamp;heroStep(dx<0?1:-1)}
   };
   list.addEventListener('pointerup',end);
   list.addEventListener('pointercancel',()=>{sx=null});
+  list.addEventListener('click',e=>{if(swipedAt&&e.timeStamp-swipedAt<400){e.stopPropagation();e.preventDefault()}},true);
 }
 $('#list').onclick=e=>{
   const jump=e.target.closest('[data-jump]');
