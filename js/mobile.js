@@ -14,6 +14,11 @@
     init(){byId('mSettingsBtn')?.addEventListener('click',()=>byId('settingsBtn')?.click())}
   };
 
+  /** The phone's search field is narrow, so it gets a shorter hint than the desktop one. */
+  const SearchHint={
+    init(){const q=byId('q');if(q)q.placeholder='Search titles & channels'}
+  };
+
   /** YouTube-style top bar: hide on scroll down, show on scroll up (only the feed list scrolls). */
   const HidingTopBar={
     init(){
@@ -92,6 +97,8 @@
       if(color===this.last)return;
       this.last=color;
       NativeBridge.setStatusBarBackdrop(color);
+      // The window and WebView behind the page take the same colour; the black of the watch page must not become the next launch's start colour.
+      NativeBridge.setWindowBackdrop(color,{remember:!(this.titleOpen&&!this.mini)});
     }
   };
 
@@ -176,5 +183,5 @@
     }
   };
 
-  [SettingsEntry,HidingTopBar,SettingsPage,StatusBarTone,PlaybackSession].forEach(feature=>feature.init());
+  [SettingsEntry,SearchHint,HidingTopBar,SettingsPage,StatusBarTone,PlaybackSession].forEach(feature=>feature.init());
 })();

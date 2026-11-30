@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Size of the splash mark on the launch overlay: the same picture as the window background of older Android (drawable/splash.xml). -->
+    <dimen name="splash_mark">168dp</dimen>
+</resources>

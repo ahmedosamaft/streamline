@@ -118,7 +118,7 @@ The app uses Electron and loads [index.html](index.html) through [main.js](main.
 4. Select a Player User-Agent or leave **Auto** enabled.
 5. Click **Load**.
 
-The app first uses `player_api.php`. If the server only provides M3U export, it falls back to `/get.php`.
+The app first uses `player_api.php`. If the server only provides M3U export and nothing is saved yet, it falls back to `/get.php`. Once a catalog is saved, background refreshes use `player_api.php` only and never replace it with a playlist; press **Load** to switch on purpose.
 
 ### M3U/M3U8 URL
 

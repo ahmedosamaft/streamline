@@ -1,0 +1,55 @@
+'use strict';
+/* App-level actions for the scenarios: wait for the catalog, play a title with a real tap, look at the native media
+ * surfaces (notification, foreground service). Built on device.js (adb, CDP) and mock.js (the catalog). */
+const dev = require('./device');
+const mock = require('./mock');
+
+const isPlaying = (page) => page.eval("(() => { const v = document.getElementById('v'); return Boolean(v && v.currentTime > 0.5 && !v.paused && !v.ended); })()");
+
+/** Starts the app (if needed), connects and waits until the catalog is on screen. */
+async function open({ min = 3000 } = {}) {
+  dev.start();
+  const page = await dev.page({ timeoutMs: 30000 });
+  await mock.waitForCatalog(page, { min, timeoutMs: 90000 });
+  await dev.sleep(1200);
+  return page;
+}
+
+/** Real tap on the first card of the grid; resolves once the picture is playing. A tap that lands while the screen is
+ *  still settling (rotation, resize) or on a busy machine can be lost, so it is repeated twice before giving up. */
+async function playFirst(page, { timeoutMs = 14000, attempts = 3 } = {}) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    await page.eval("document.querySelector('#list') && (document.querySelector('#list').scrollTop = 0); true");
+    await dev.sleep(500);
+    last = await dev.tapElement(page, '#list .ch');
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      await dev.sleep(400);
+      if (await isPlaying(page)) return last;
+    }
+    if (await page.eval("!document.body.classList.contains('no-media')")) dev.back(); // a half-opened player: close it and try again
+    await dev.sleep(800);
+  }
+  throw new Error('nothing played after the tap');
+}
+
+/** The media notification of the app (id 1, channel "playback") as the system lists it. */
+const playbackNotification = () => /pkg=com\.streamline\.iptv[^\n]*channel=playback/.test(dev.shell('dumpsys notification --noredact', { check: false }));
+
+/** Whether PlaybackService is a running service of the app. */
+const playbackServiceRunning = () => /ServiceRecord\{[^}]*com\.streamline\.iptv\/\.PlaybackService/.test(dev.shell('dumpsys activity services com.streamline.iptv', { check: false }));
+
+/** Resumed activity of the app, or '' when another one (or none) is on top. */
+const topActivity = () => (dev.shell('dumpsys activity activities', { check: false }).match(/topResumedActivity=ActivityRecord\{[^}]*(com\.streamline\.iptv\/\.\w+)/) || [])[1] || '';
+
+async function waitFor(check, { timeoutMs = 15000, intervalMs = 300 } = {}) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    if (await check()) return true;
+    await dev.sleep(intervalMs);
+  }
+  return false;
+}
+
+module.exports = { isPlaying, open, playFirst, playbackNotification, playbackServiceRunning, topActivity, waitFor };
