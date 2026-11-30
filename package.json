@@ -10,7 +10,11 @@
     "build:lg": "node build-lg-tv.js",
     "android:sync": "node build-android.js",
     "android:open": "npx cap open android",
-    "tv-server": "node server.js"
+    "tv-server": "node server.js",
+    "test": "node --test tests/unit/",
+    "test:e2e": "node tests/e2e/run.js",
+    "test:robust": "node tests/robust/run.js",
+    "test:perf": "node tests/perf/run.js"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",
@@ -24,7 +28,8 @@
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
     "electron": "latest",
-    "electron-builder": "latest"
+    "electron-builder": "latest",
+    "playwright-core": "^1.65.1"
   },
   "build": {
     "appId": "com.streamline.iptv",
