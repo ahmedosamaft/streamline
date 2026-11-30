@@ -3,38 +3,37 @@ applyTo: "styles/**/*.css"
 ---
 # Styling rules (shared, desktop, TV and mobile)
 
-Two files today: `styles/app.css` (shared + desktop + TV) and `styles/mobile.css` (`body.mobile` only, see [mobile.instructions.md](mobile.instructions.md)). Detail: [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md).
+Four stylesheets, linked in this order by `index.html`: `styles/tokens.css` (variables only), `app.css` (shared + desktop + TV), `player.css`, `mobile.css` (`body.mobile` only, see [mobile.instructions.md](mobile.instructions.md)). Full guide: [docs/DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md).
 
 ## Tokens first
 
-- Colours come from the theme variables set per `[data-theme="..."]` at the top of `styles/app.css`: `--bg --surf --hover --line --text --mute --acc --acct --chip --chipon --chipont`. Never hard-code a colour that should follow the theme; `--heart` is the favourite colour.
-- Sizes come from the shape tokens on `:root` (`--r-ctl --r-card --r-panel --r-dlg --r-hero --ctl-h --dlg-pad --gutter --rail-w --card-w --card-gap`). `body.tv-mode` and `body.mobile` re-declare them for their scale. Change a token, not 30 rules.
-- A new theme = one `[data-theme]` block with all 11 colour variables + one entry in the `THEMES` array in `js/app.js` (swatch colours). Check contrast on every theme (light and dark) before committing.
+- Raw colours, sizes, radii and timings live in `styles/tokens.css`; other files consume them (`--bg --surf --surf-2 --hover --line --text --mute --faint --acc --acc-text --acct`, `--sp-1..8`, `--r-*`, `--t-*`, `--ctl-h`, `--dur-1..3`, `--ease`, `--g1..3`/`--grad`, `--ring`). Never hard-code a colour that should follow the theme. Existing exceptions: the 24 poster hue classes and white/black alpha overlays on the video stage.
+- Platform scales are overrides of the same tokens: `body.tv-mode` (10-foot sizes, 28 px body text, overscan margins) and `body.mobile`. Derived tokens (`--r-card`, `--grad`, `--e1..3`...) are declared on `body` so they follow the overrides. Change a token, not 30 rules.
+- A new theme = a registry entry in `js/theme.js` + one `[data-theme="key"]{...}` block in `tokens.css` with the full variable set. Contrast is enforced by `tests/unit/design-system.test.js` (WCAG pairs per theme; exactly one light theme; no borrowed product names; registry and CSS must list the same keys). Recipe: DESIGN-SYSTEM.md "Adding a theme" and the `add-theme` prompt.
+- Every `var(--x)` without a fallback must be defined by a stylesheet (the test knows the few script-set ones: `--h --p --i --a --a2 --b --s --sub-*`).
 
 ## TV rules (`body.tv-mode`)
 
-- Focus is a class, not `:focus`: `setTvFocus()` adds `.tv-focus` (3 px accent outline + ring + shadow, `position:relative;z-index:3`). Anything focusable by D-pad needs a visible `.tv-focus` state with the same weight. Cards scale instead (`#list .ch.card.tv-focus`).
-- **Never clip a focus ring.** `content-visibility:auto` and `overflow:hidden` on a container clip it. Scroll containers use padding with a matching negative margin (`.groups`, `.list`: `padding:8px;margin:-6px -8px`). Keep that trick when you touch them.
-- 10-foot UI: `body.tv-mode` raises font sizes, control height (`--ctl-h:52px`) and spacing. Keep text readable at 1920x1080 from the sofa; keep important UI inside a safe margin.
+- Focus is a class, not `:focus`: `setTvFocus()` adds `.tv-focus` (3 px gap, 4 px `--ring` ring, translucent halo and `--glow`; chips and buttons scale 1.05; cards ring the poster). Anything focusable by D-pad needs a visible `.tv-focus` state with the same weight. Outside TV mode the same class is a thin 2 px ring.
+- **Never clip a focus ring.** `content-visibility:auto` and `overflow:hidden` on a container clip it. Scroll containers use padding `--ring-pad` with the matching negative margin (`aside`, `.list`) and `scroll-padding`. Keep that trick when you touch them.
+- 10-foot UI: keep text readable at 1920x1080 from the sofa, controls 64 px, important UI inside `--safe-x`/`--safe-y`.
 - The global `[hidden]{display:none!important}` exists because author `display:flex` rules defeat the `hidden` attribute. Do not remove it.
-- Do not use emoji or exotic Unicode glyphs for icons: webOS TV fonts lack them. Use inline SVG (`.ic`, `heartIcon()`, `SVG_IC`).
-- The TV runs Chromium 120 (webOS 25). Do not rely on features newer than that (for example `light-dark()`, `field-sizing`, `Set` union methods, iterator helpers) without checking support. `appinfo.json` pins no minimum webOS version; older TVs run older Chromium (LG docs: webOS 6.x = 79, 22 = 87, 23 = 94, 24 = 108), so prefer well-supported CSS in TV rules.
+- No emoji or exotic Unicode glyphs for icons: webOS TV fonts lack them. Use inline SVG (`UI.ico('name')` from the sprite in `index.html`, `.ic`).
+- The TV runs Chromium 120 (webOS 25). Do not rely on features newer than that (for example `light-dark()`, `field-sizing`) without checking support; older LG TVs run older Chromium (webOS 6.x = 79, 22 = 87, 23 = 94, 24 = 108).
 
 ## Performance rules (the TV is the slowest device)
 
-- Effects are expensive on TV GPUs: `backdrop-filter`, large `blur()`, big animated `box-shadow`, `filter`. Today `app.css` uses `backdrop-filter` on `.msg`, `.seekhud`, `.fs-btns .pill`, and `filter:blur(40px) brightness(.55) saturate(1.3)` on the full-width `.hero-bg`. Do not add more, and never animate them, without measuring on the TV or with CPU throttling.
+- Effects are expensive on TV GPUs: `backdrop-filter`, large `blur()`, big animated `box-shadow`, `filter`, looping animations. **Every one needs a flat equivalent under `body.fx-lite`** (the TV profile, small-memory and few-core devices, and the Settings choice "Lite" turn it on; `Platform.fx`), or must read a token that fx-lite flattens (`var(--glass)`, `--e2`, `--glow`, `--dur-*`). Do not add more without measuring ([docs/PERFORMANCE.md](../../docs/PERFORMANCE.md)).
 - Animate only `transform` and `opacity`. Use `will-change` sparingly and only for the duration of a gesture (the mini player sets it on `.stage` only while `.mini-drag`/`.mini-anim`).
-- Respect `prefers-reduced-motion` for new decorative motion.
-- Heavy effects must be skippable. A reduced-effects mode (`fx-lite`) is planned for TVs and low-end devices (not on this branch); when it exists, gate every new blur, backdrop or shadow behind it, and never make an effect the only carrier of meaning.
-- Keep selectors cheap; avoid `:has()` on large lists (it is used in a few `body.mobile` settings rules).
+- Respect `prefers-reduced-motion` for new decorative motion; durations are tokens.
+- Keep thumbnail rules cheap: no per-element custom properties, pseudo-elements only on `.thumb.nop` (a unit test pins this); keep selectors cheap; avoid `:has()` on large lists.
+- Arabic: titles use `unicode-bidi:plaintext` and `dir` from `UI.dir(text)`; do not force `text-align:left` on text that can be Arabic.
 
 ## Specificity traps
 
 - `styles/app.css` sizes some dialogs by id (`#settingsDlg`, `#subDlg`, `#logDlg`, `body.tv-mode #...`). A class rule in `mobile.css` loses to them: match the specificity (`body.mobile #settingsDlg.page`).
-- `mobile.css` loads after `app.css`; equal specificity means mobile wins, which is intended only inside `body.mobile`.
+- `mobile.css` loads last; equal specificity means mobile wins, which is intended only inside `body.mobile`.
 
 ## Verify
 
-Screenshot all three profiles (`?mobile=1` 412x915, `?tv=1` 1920x1080, `?desktop=1` 1366x768 with `localStorage.tvMode='false'`) in at least one light and one dark theme. Use the [design-review](../prompts/design-review.prompt.md) prompt.
-
-> **Planned / in-flight:** a design-token file `styles/tokens.css`, renamed themes and a reduced-effects mode (`fx-lite`) are being added by the design work. They are not on this branch; after merging, replace the paragraphs above that describe `app.css` variables and the `THEMES` array, and add the new `<link>` order from `index.html`.
+`npm.cmd test` (tokens, themes, ordering, mobile scoping, thumbnails), then screenshot all three profiles (`?mobile=1` 412x915, `?tv=1` 1920x1080, `?desktop=1` 1366x768 with `localStorage.tvMode='false'`) in a light and a dark theme, full and lite (`&lite=1`), with the harness `app.screenshot(...)`. Use the [design-review](../prompts/design-review.prompt.md) prompt.
