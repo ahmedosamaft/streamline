@@ -86,24 +86,24 @@
         <div class="fs-time" id="fsTime">Live</div>
       </div>
       <div class="fs-prog" id="fsProgWrap" tabindex="0" role="slider" aria-label="Timeline Seek Bar"><div class="fs-prog-bar" id="fsProgBar"><span class="fs-prog-thumb"></span></div></div>
-      <div class="fs-hint" id="fsTimelineHint">◀ Left / Right to Seek on Timeline · Down for Control Buttons · OK Play/Pause · BACK Minimize ▶</div>
+      <div class="fs-hint" id="fsTimelineHint"><span>Left / Right: seek</span><span>Down: buttons</span><span>OK: play / pause</span><span>Back: minimize</span></div>
       <div class="fs-btns">
-        <button type="button" class="pill pri" id="fsPlayBtn">II Pause</button>
-        <button type="button" class="pill" id="fsBackBtn">◀◀ 10s</button>
-        <button type="button" class="pill" id="fsFwdBtn">10s ▶▶</button>
-        <button type="button" class="pill" id="fsSubBtn">CC Subtitles</button>
-        <button type="button" class="pill" id="fsRestartBtn" hidden>Start Over</button>
-        <button type="button" class="pill" id="fsExitBtn" style="margin-left:auto">← Minimize (BACK)</button>
+        <button type="button" class="pill pri" id="fsPlayBtn">Pause</button>
+        <button type="button" class="pill" id="fsBackBtn">-10s</button>
+        <button type="button" class="pill" id="fsFwdBtn">+10s</button>
+        <button type="button" class="pill" id="fsSubBtn"><span class="lbl" id="fsSubLbl">Subtitles</span></button>
+        <button type="button" class="pill" id="fsRestartBtn" hidden>Start over</button>
+        <button type="button" class="pill" id="fsExitBtn">Minimize</button>
       </div>
     </div>
     <div class="subov" id="subOv"></div>
     <div class="seekhud" id="seekHud"></div>
-    <div class="stage-hint" id="stageHint">Press OK / Enter for Fullscreen · Space to Play/Pause</div>
+    <div class="stage-hint" id="stageHint">OK: fullscreen · Space: play / pause</div>
     <div class="msg" id="msg">Add a playlist to start watching.</div>
   </div>
   <div class="info"><div><div class="np-kicker">Now Playing</div><h2 id="title">Nothing selected</h2><p id="sub">Left/Right ±10s · Up/Down volume · C subtitles · / search · F fullscreen</p></div>
     <div class="acts">
-      <div class="act-grp transport"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">10s</button></div>
+      <div class="act-grp transport"><button class="pill" id="playPauseBtn" hidden title="Play or Pause (OK / Space)">Pause</button><button class="pill" id="seekBackBtn" hidden title="Rewind 10 seconds (Left Arrow)">-10s</button><button class="pill" id="seekFwdBtn" hidden title="Forward 10 seconds (Right Arrow)">+10s</button></div>
       <div class="act-grp"><button class="pill" id="subBtn" hidden title="Subtitles — search online in any language (C / Yellow)">CC Subtitles</button><button class="pill" id="restartBtn" hidden title="Start over">Start Over</button><button class="pill" id="openSeriesCurBtn" hidden title="Episodes">Episodes</button></div>
       <div class="act-grp end"><button class="pill" id="favCur" title="Favorite (Red)">Favorite</button><button class="pill" id="fs" title="Fullscreen">Fullscreen</button><button class="pill" id="closePlayerBtn" hidden title="Close video player and return to full-screen catalog">Close</button></div>
     </div></div>

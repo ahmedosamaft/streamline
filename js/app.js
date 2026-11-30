@@ -988,7 +988,7 @@ function seekBy(delta,accelerate=false){
   updateFsCtrlUI();
   const sign=seekBurstDelta>=0?'+':'';
   const durTxt=Number.isFinite(v.duration)&&v.duration>0?` / ${fmtTime(v.duration)}`:'';
-  showSeekHud(`${seekBurstDelta>=0?'▶▶':'◀◀'} ${sign}${seekBurstDelta}s · ${fmtTime(nextPos)}${durTxt}`);
+  showSeekHud(`${sign}${seekBurstDelta}s · ${fmtTime(nextPos)}${durTxt}`);
 }
 /** Jumps to an absolute position (touch scrubbing); marks the resume position as handled so it cannot override the user. */
 function seekTo(seconds){
@@ -2353,8 +2353,8 @@ $('#subFileInput').onchange=async e=>{
 $('#playPauseBtn').onclick=()=>{
   if(!cur)return;
   const v=$('#v');
-  if(v.paused){v.play().catch(()=>setPlayPauseLabel(v.paused));showSeekHud('▶ Playing')}
-  else{v.pause();showSeekHud('II Paused')}
+  if(v.paused){v.play().catch(()=>setPlayPauseLabel(v.paused));showSeekHud('Playing')}
+  else{v.pause();showSeekHud('Paused')}
   setPlayPauseLabel(v.paused); // the media events confirm it, but the button must not trail the click by a task
 };
 $('#seekBackBtn').onclick=()=>seekBy(-10);
@@ -2412,9 +2412,11 @@ function updateFsCtrlUI(){
   const v=$('#v');
   setFsText('fsTitle',cur?itemTitle(cur):'Nothing selected');
   const paused=Boolean(v?.paused);
-  setFsText('fsPlayBtn',paused?'▶ Play':'II Pause');
+  setFsText('fsPlayBtn',paused?'Play':'Pause');
+  const playBtn=$('#fsPlayBtn'),playState=paused?'paused':'playing';
+  if(playBtn.dataset.state!==playState)playBtn.dataset.state=playState; // the icon follows the state (CSS), the label is plain text
   $('#fsRestartBtn').hidden=!cur?.isVod;
-  setFsText('fsSubBtn',subState.enabled&&(subState.cues.length||subState.activeId?.startsWith('hls:'))?`CC · ${subState.label||'ON'}`:'CC Subtitles');
+  setFsText('fsSubLbl',subState.enabled&&(subState.cues.length||subState.activeId?.startsWith('hls:'))?(subState.label||'On'):'Subtitles');
   const pos=seekBurstTarget!==null&&(Date.now()-lastSeekAt)<750?seekBurstTarget:(Number(v?.currentTime)||0);
   const dur=Number(v?.duration)||0;
   let width,time;
@@ -2463,10 +2465,10 @@ function toggleFsPlayAndBar(){
   const v=$('#v');
   if(v.paused){
     v.play().catch(()=>{});
-    showSeekHud('▶ Playing');
+    showSeekHud('Playing');
   }else{
     v.pause();
-    showSeekHud('II Paused');
+    showSeekHud('Paused');
   }
   showFsCtrlBar('play');
 }
@@ -2502,7 +2504,7 @@ function exitFullscreenMode(){
   else if(document.webkitFullscreenElement&&document.webkitExitFullscreen){try{document.webkitExitFullscreen()}catch{}}
   $('#fs').textContent='Fullscreen';
   if(tvMode)setTvFocus($('#stage'));
-  showSeekHud('← Minimized');
+  showSeekHud('Minimized');
   renderSubOverlayNow();
 }
 /** Applies an explicit fullscreen state at once. Only user toggles are debounced: an intent sent by another module
@@ -3632,8 +3634,8 @@ window.addEventListener('keydown',e=>{
   if(kc===404||key==='ColorF1Green'){e.preventDefault();setTvFocus($('#q'));openVirtualKeyboard($('#q'));return}
   if(kc===405||key==='ColorF2Yellow'){e.preventDefault();openSubDialog();return}
   if(kc===406||key==='ColorF3Blue'){e.preventDefault();cycleSectionTab();return}
-  if(kc===415||key==='MediaPlay'){e.preventDefault();$('#v').play().catch(()=>{});showSeekHud('▶ Playing');return}
-  if(kc===19||key==='MediaPause'){e.preventDefault();$('#v').pause();showSeekHud('II Paused');return}
+  if(kc===415||key==='MediaPlay'){e.preventDefault();$('#v').play().catch(()=>{});showSeekHud('Playing');return}
+  if(kc===19||key==='MediaPause'){e.preventDefault();$('#v').pause();showSeekHud('Paused');return}
   if(key==='MediaPlayPause'){e.preventDefault();const v=$('#v');v.paused?v.play().catch(()=>{}):v.pause();return}
   if(kc===413||key==='MediaStop'){e.preventDefault();closePlayer();showSeekHud('Stopped');return}
   if(kc===412||key==='MediaRewind'){e.preventDefault();seekBy(-10,true);if(isFullscreen())showFsCtrlBar('timeline');return}

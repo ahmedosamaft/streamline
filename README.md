@@ -176,7 +176,7 @@ When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggl
 |---|---|
 | `D-Pad Up / Down / Left / Right` | Navigate 5-way focus across the left rail, hero banner, category chips, poster carousels/grid, player frame, dialogs, and virtual keyboard (`Left` from the first poster returns to the rail) |
 | `Left / Right` (in Fullscreen) | Continuously scrub backward / forward along the **Fullscreen Timeline Bar** (with burst acceleration: `10s` → `20s` → `30s` → `60s`) without jumping onto the control buttons |
-| `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play/Pause`, `10s`, `CC Subtitles`, `Start Over`, `Minimize`) |
+| `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play` / `Pause`, `-10s`, `+10s`, `Subtitles`, `Start over`, `Minimize`) |
 | `OK / Enter (Wheel Click)` | Activate focused item, open **On-Screen Virtual Keyboard** on inputs, open **TV Option Picker** on dropdowns, enter Fullscreen on the video frame, or pause/resume & show the **Fullscreen Control Bar** in Fullscreen |
 | `BACK` (`Keycode 461` / `Escape`) | Close Virtual Keyboard / Option Picker / Dialogs, exit Fullscreen, return from Series episode view, close the active player to return to the full-screen catalog, or prompt to exit to webOS Home |
 | `🔴 Red Button` (`403`) | Add / remove the focused or currently playing item to **♥ Favorites** (or **Delete** when inside the Virtual Keyboard) |

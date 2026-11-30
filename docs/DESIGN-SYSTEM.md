@@ -33,6 +33,7 @@ Declared on `:root` (base scale), overridden per theme on `<html data-theme="...
 | radii | `--r-xs/sm/md/lg/xl` = 6, 10, 14, 18, 24, `--r-pill` 999; derived `--r-ctl`, `--r-card`, `--r-panel`, `--r-dlg`, `--r-hero` |
 | type | `--font` (system stack with Noto Sans Arabic fallbacks), `--font-brand`; sizes `--t-cap` 12.5, `--t-body` 14, `--t-label` 14, `--t-title` 14.5, `--t-row` 19, `--t-h3` 20, `--t-h2` 24, `--t-hero` clamp(30px, 3.2vw, 54px); line heights `--lh-body/-title/-tight`. TV: 24, 28, 28, 28, 34, 40, 44, 50 (the only place that sets the 28 px body size) |
 | controls | `--ctl-h` 40, `--ctl-px` 18, `--ic` 20 (TV 64, 34, 32; mobile 40, 16, 22) |
+| player bars | `--bar-h` 48, `--bar-fs` 19, `--bar-px` 24, `--bar-ic` 22, `--bar-gap` 12, `--bar-title` 30, `--bar-time` 19, `--bar-hint` 14.5: the pills, icons and text of the fullscreen bar (and, on the TV only, of the now-playing actions). The TV values are `clamp()`s of the window width (`--bar-h` 48 to 54, `--bar-fs` 22 to 26, `--bar-px` 14 to 20, `--bar-ic` 24 to 28, `--bar-gap` 8 to 12, `--bar-title` 30 to 40, `--bar-time` 22 to 28, `--bar-hint` 22 to 24), so a 1280x720 and a 1920x1080 page both fit them and text never drops below 22 px |
 | layout | `--rail-w` 88 (TV 152, mobile 0), `--card-w`, `--card-gap`, `--safe-x`, `--safe-y` (TV overscan 56 and 36), `--ring-pad` (TV 24: room for the focus ring), mobile `--m-pad` 16 and `--mini-h` 60 |
 | motion | `--dur-1/2/3` = 120, 180, 240 ms; `--ease` `cubic-bezier(.2,.7,.2,1)`, `--ease-io` |
 | effects | `--glass` (`blur(18px) saturate(1.5)`), `--glass-a`, `--sh-1/2/3`; derived `--glass-bg`, `--e1/e2/e3` (elevations), `--glow`, `--btn-glow` |
@@ -106,7 +107,8 @@ The helpers are pure string builders (unit-tested in `tests/unit/design-system.t
 | state | `UI.state(...)` | empty, error and first-run screens |
 | skeleton | `UI.skeleton(...)` | one shimmer sweeps the whole block |
 | dialog | `<dialog>`; on phones `dialog.page` with `.page-bar` | opened only through `DialogManager` |
-| stage message | `.msg` (+ `data-state`), `.seekhud` | status line and seek HUD over the video |
+| stage message | `.msg` (+ `data-state`), `.seekhud` | status line and seek HUD over the video; the HUD is as wide as its text up to the stage and then wraps, and holds no glyphs (`Playing`, `Paused`, `+10s · 0:21 / 0:50`) |
+| player bars | fullscreen: `.fs-ctrl` > `.fs-top` (`#fsTitle`, `#fsTime`), `.fs-prog`, `.fs-hint` (one `span` per phrase), `.fs-btns` pills; inline: `main>.info .acts` > `.act-grp` | icons are CSS masks of inline SVG (`--glyph` per button id, shared by the inline and the fullscreen button), labels are short plain text (`Pause`, `-10s`, `+10s`, `Subtitles`, `Start over`, `Minimize`); sizes are the `--bar-*` tokens; a row that does not fit wraps (`flex-wrap`, `min-width:0`) and the key hint hides whole phrases instead of running out of the bar |
 | toast, banners | `.sl-host > .sl-toast.{info,warn,error}`, `.sl-offline`, `.sl-fatal` | built by `js/safety-net.js` with minimal inline styles, skinned in `app.css` |
 | focus | `.tv-focus` | the TV ring (below) |
 
@@ -136,7 +138,8 @@ Focus is a class: `setTvFocus(el)` adds `.tv-focus`. **The ring is static: no sc
 - The ring must never be lost: after a key, a closed dialog or a redraw, `settleTvFocus()` moves it to something visible or scrolls it back ([ARCHITECTURE.md](ARCHITECTURE.md#8-tv-navigation-and-the-on-screen-keyboard)). A new dialog needs an entry in `getDefaultFocusInDialog`; while any dialog is open the remote's colour, transport and channel keys do nothing to the page behind it.
 - Focus rings use `--ring`, never a hard-coded colour and never a TV-only override of `--ring`; check it on every theme (the contrast test covers ring against page for the base scale and again for the TV block).
 - Do not use `:hover` for meaning on TV; do not rely on browser focus (inputs are blurred on TV so the system keyboard does not pop up).
-- Sizes come from the TV scale: 28 px body text, 64 px controls; do not shrink touch/mouse sizes onto the TV.
+- Sizes come from the TV scale: 28 px body text, 64 px controls; do not shrink touch/mouse sizes onto the TV. The one exception is the player's control bars (`--bar-*`): they are compact (48 to 54 px, text 22 to 26 px) and sized from the window, because a bar that is 64 px high with 28 px labels left its box on the real TV.
+- **Control bars hold their box.** The real LG panel draws text wider than desktop Chrome (webOS system fonts, Arabic and Latin fallbacks), so a bar that fits in desktop Chrome can overflow on the TV. A bar of buttons wraps (`flex-wrap:wrap`, `min-width:0`, `max-width:100%`) instead of running out of its container; it keeps 5 % of the window free on every side it touches; labels are short plain text and icons are inline SVG (masks), never `◀ ▶ ← II` characters (they are emoji squares in Chrome on Windows and tofu on webOS); a label that comes from data (the subtitle name) is cut with an ellipsis in a span. `tests/e2e/design-fit.test.js` measures this under a wide-font stress at 1920x1080 and 1280x720.
 - Chromium before 121 ignores `scrollbar-width` / `scrollbar-color`: `app.css` carries a cheap `::-webkit-scrollbar` fallback.
 
 ## Arabic and bidirectional text
@@ -210,7 +213,8 @@ Review checklist (look at the images, do not just trust the run):
 | Dark and light theme, plus one coloured theme | contrast of text, chips, badges, focus ring |
 | Full and lite | nothing blurred or looping in lite; layout identical |
 | States | loading skeleton, empty search, error card, offline banner, placeholder posters, long Arabic and 5000-character titles |
-| TV focus | ring visible and unclipped on the first card, a chip, the rail, a dialog button, the on-screen keyboard |
+| TV focus | ring visible and unclipped on the first card, a chip, the rail, a dialog button, the on-screen keyboard, every button of the fullscreen bar and of the inline actions |
+| Wider text (TV) | the real panel draws text wider than desktop Chrome: run `tests/e2e/design-fit.test.js` (it injects `stress(app, { factor })` from `tests/helpers/fit.js`: a wide font stack, tracking and a text-size factor of 1, 1.15 and 1.3), and use the same helper in a scratch script when you change a bar, a row or a dialog, at 1920x1080 and 1280x720 |
 | Touch targets on mobile | at least 40 px, bottom navigation not covered by the mini player |
 | Motion | nothing jumps on first paint; reduced-motion run (`reducedMotion: 'reduce'` option) shows no entrance animation |
 

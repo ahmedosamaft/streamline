@@ -16,6 +16,8 @@
   --lh-body:1.5;--lh-title:1.4;--lh-tight:1.28;
   /* controls */
   --ctl-h:40px;--ctl-px:18px;--ic:20px;
+  /* the player's control bars (fullscreen bar; on the TV also the now-playing actions) */
+  --bar-h:48px;--bar-fs:19px;--bar-px:24px;--bar-ic:22px;--bar-gap:12px;--bar-title:30px;--bar-time:19px;--bar-hint:14.5px;
   /* layout */
   --rail-w:88px;--card-w:clamp(148px,10.4vw,210px);--card-gap:16px;--safe-x:0px;--safe-y:0px;--ring-pad:12px;
   /* motion */
@@ -100,6 +102,9 @@ body.tv-mode{
   --t-cap:24px;--t-body:28px;--t-label:28px;--t-title:28px;--t-row:34px;--t-h3:40px;--t-h2:44px;--t-hero:50px;
   --lh-title:1.3;
   --ctl-h:64px;--ctl-px:34px;--ic:32px;
+  /* the control bars are sized from the window, so a 1280x720 and a 1920x1080 page both fit them (text never below 22 px) */
+  --bar-h:clamp(48px,2.9vw,54px);--bar-fs:clamp(22px,1.35vw,26px);--bar-px:clamp(14px,1vw,20px);--bar-ic:clamp(24px,1.45vw,28px);--bar-gap:clamp(8px,.6vw,12px);
+  --bar-title:clamp(30px,2.1vw,40px);--bar-time:clamp(22px,1.4vw,28px);--bar-hint:clamp(22px,1.25vw,24px);
   --rail-w:152px;--card-w:clamp(184px,10.6vw,212px);--card-gap:var(--sp-4);--safe-x:56px;--safe-y:36px;
   /* room kept around every focusable item for the focus ring (a 12 px shell, with room to spare). The ring colour is the theme's own
      (--ring-base on Daylight, the middle gradient stop elsewhere): restating it here once gave Daylight a 2.1:1 ring. */
