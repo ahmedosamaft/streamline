@@ -654,3 +654,88 @@ test('typo tolerance fuzz: a fixed query answers exactly like the fixed text, an
   }
   assert.ok(fixed > 100, `only ${fixed} of 500 mistyped queries were fixed`);
 });
+
+// ---- memory pressure -------------------------------------------------------------------------------------------------------
+test('dropIndexes() frees every index, the remembered results and the word lists; the next query rebuilds and answers the same', () => {
+  const eng = S.createEngine();
+  const pools = [[mk('Midnight Harbor'), mk('Blade Runner')], [mk('Dark Knight')]];
+  pools.forEach(p => eng.index(p));
+  const before = eng.search(pools[0], 'midnight');
+  assert.equal(eng.search(pools[0], 'midnigt').corrected, 'midnight');
+  let st = eng.stats();
+  assert.deepEqual([st.indexes, st.builds, st.drops, st.vocabularies], [2, 2, 0, 1]);
+  assert.ok(st.memo >= 2);
+  const freed = eng.dropIndexes();
+  assert.equal(freed.indexes, 2);
+  assert.ok(freed.bytes > 0);
+  st = eng.stats();
+  assert.deepEqual([st.indexes, st.memo, st.vocabularies, st.drops], [0, 0, 0, 1]);
+  const after = eng.search(pools[0], 'midnight');
+  assert.deepEqual(after.items, before.items);
+  assert.notEqual(after, before, 'the remembered answer is gone, this one was computed again');
+  assert.equal(eng.stats().builds, 3, 'one index built again, lazily, by the first query');
+  assert.equal(eng.search(pools[0], 'midnigt').corrected, 'midnight', 'typo fixing works after a drop');
+  assert.deepEqual(eng.dropIndexes().indexes, 1);
+  assert.deepEqual(eng.dropIndexes(), { indexes: 0, bytes: 0 }, 'nothing left to drop');
+});
+
+test('dropVocabulary() frees only the typo word lists, clearMemo() only the remembered answers', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Midnight Harbor'), mk('Harbor Lights')];
+  assert.equal(eng.search(pool, 'midnigt').corrected, 'midnight');
+  assert.equal(eng.stats().vocabularies, 1);
+  const lists = eng.dropVocabulary();
+  assert.equal(lists.lists, 1);
+  assert.ok(lists.words >= 2);
+  assert.equal(eng.index(pool).vocab, null);
+  assert.deepEqual([eng.stats().vocabularies, eng.stats().indexes], [0, 1], 'the index stays');
+  assert.deepEqual(eng.dropVocabulary(), { lists: 0, words: 0 });
+  assert.equal(eng.search(pool, 'harbpr').corrected, 'harbor', 'the list is rebuilt when the next fix needs it');
+  assert.equal(eng.stats().vocabularies, 1);
+  const remembered = eng.stats().memo;
+  assert.ok(remembered >= 2);
+  assert.equal(eng.clearMemo(), remembered, 'clearMemo says how many answers it forgot');
+  assert.deepEqual([eng.stats().memo, eng.stats().vocabularies, eng.stats().indexes], [0, 1, 1]);
+});
+
+test('a warm-up that was running when the indexes were dropped stops instead of rebuilding them', () => {
+  const eng = S.createEngine({ slice: 10 });
+  const pool = Array.from({ length: 100 }, (_, i) => mk('Title ' + i));
+  const queue = [];
+  eng.warm(() => [pool], cb => queue.push(cb));
+  queue.shift()(); // the first slice of ten
+  eng.dropIndexes();
+  while (queue.length) queue.shift()();
+  assert.deepEqual([eng.stats().builds, eng.stats().indexes], [0, 0], 'nothing was rebuilt in the background');
+  eng.warm(() => [pool], cb => queue.push(cb));
+  while (queue.length) queue.shift()();
+  assert.deepEqual([eng.stats().builds, eng.stats().indexes], [1, 1], 'a warm-up asked for after the drop works as usual');
+  assert.equal(eng.search(pool, 'title 77').total, 1);
+});
+
+test('typo fixing and episode refreshes survive a drop (a refresh with no index is a no-op that the rebuild picks up)', () => {
+  const eng = S.createEngine();
+  const pool = [mk('Show', { kind: 'series' }), mk('Zebrafish Stories')];
+  assert.equal(eng.search(pool, 'zebrafish').total, 1);
+  eng.dropIndexes();
+  pool[0].episodes = [{ name: 'Zebrafish Run' }];
+  assert.equal(eng.refresh(pool, pool[0]), false, 'no index: nothing to refresh');
+  assert.equal(eng.search(pool, 'zebrafish').total, 2, 'the rebuilt index reads the episodes straight from the items');
+});
+
+test('the first query after a drop rebuilds the 60k index within budget and returns exactly the same answer', () => {
+  const pool = C.hydrate(fx.makeXtreamRaw({ vod: 60000, series: 0, live: 0, seed: 31 }), fx.XT_SESSION).vod;
+  const eng = S.createEngine();
+  eng.index(pool);
+  const queries = ['dark', 'the dark', 'knight', 'mp4'];
+  const before = queries.map(q => eng.search(pool, q).items.map(i => i.id));
+  const freed = eng.dropIndexes();
+  assert.equal(freed.indexes, 1);
+  assert.ok(freed.bytes > 1e6, `an index of 60k titles is several MB (${freed.bytes})`);
+  const t0 = performance.now();
+  const first = eng.search(pool, queries[0]);
+  const firstMs = performance.now() - t0;
+  assert.deepEqual(first.items.map(i => i.id), before[0]);
+  queries.slice(1).forEach((q, i) => assert.deepEqual(eng.search(pool, q).items.map(x => x.id), before[i + 1], q));
+  assert.ok(firstMs < 400, `index build + query after a drop took ${firstMs.toFixed(0)} ms (build budget 150 ms)`);
+});

@@ -273,6 +273,15 @@ function trackSeriesEpisodes(sItem){
   Core.Search.refresh(catalog.series,sItem);
   if(sItem.seriesId)seriesEpisodeCache.set(sItem.id,sItem);
 }
+// Memory pressure: Android's onTrimMemory reaches the page as Events 'memory:low' {level:'moderate'|'low'|'critical', background, trim}
+// (js/native-bridge.js). The data layer gives back what it can rebuild, cheapest first (moderate: typo word lists, remembered
+// search results, half of the episode lists; low: + the search index and the in-memory copies of IndexedDB entries; critical: + the
+// remaining episode lists and the list lookups) and logs one line per drop. Contract, in js/core/memory.js: only rebuildable caches
+// are ever dropped - never the catalog behind the visible list, favourites, history, watch progress, the playing item or the series
+// on screen (the episode LRU pins those). Whatever is needed again is rebuilt lazily by its next use.
+const memoryGovernor=Core.Memory.create({log:(msg,details)=>logApp('INFO',msg,details)});
+Core.Memory.registerDataLayer(memoryGovernor,{search:Core.Search,library:Core.Library,kv:idbCache,episodes:seriesEpisodeCache,fmtSize:Core.Text.fmtSize});
+Events.on('memory:low',info=>memoryGovernor.handle(info));
 function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   const hadSeries=catalog.series.length>0;
   // Hydrate first: a damaged payload throws here (the start-up guard logs it and drops that cache) and must not leave a half-applied state behind.
@@ -283,7 +292,8 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   catalogGroupIndex=buildCatalogGroupIndex(catalog);
   seriesEpisodeCache.clear();
   Core.Search.clearMemo();
-  Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live]);
+  Core.Search.dropVocabulary();
+  if(!memoryGovernor.underPressure())Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live]); // not while the OS wants memory back: the first query builds what it needs
   Events.emit('catalog:change',{server:xtSession?.base||'',live:catalog.live.length,vod:catalog.vod.length,series:catalog.series.length});
   if(catalog.live.length||catalog.vod.length||catalog.series.length){
     hideAppLoader();

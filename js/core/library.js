@@ -149,7 +149,8 @@
 
   // ---- Per-section lookups -------------------------------------------------------------------------------------------
   const EMPTY = Object.freeze([]);
-  const views = new WeakMap();
+  let views = new WeakMap();
+  const liveViews = typeof WeakRef === 'function' ? new Set() : null; // WeakRef of every view since the last drop (counting only)
   const addIndex = (map, key, i) => {
     const cur = map.get(key);
     if (cur === undefined) map.set(key, i);
@@ -221,12 +222,26 @@
   function sectionView(pool) {
     if (!Array.isArray(pool)) return buildView([]);
     let v = views.get(pool);
-    if (!v || v.size !== pool.length) { v = buildView(pool); views.set(pool, v); }
+    if (!v || v.size !== pool.length) {
+      v = buildView(pool);
+      views.set(pool, v);
+      if (liveViews) {
+        if (liveViews.size > 64) for (const ref of liveViews) if (!ref.deref()) liveViews.delete(ref);
+        liveViews.add(new WeakRef(v));
+      }
+    }
     return v;
+  }
+  /** Forgets every cached view (the next sectionView() call rebuilds its maps); returns how many were alive (null where WeakRef is missing: not known). */
+  function dropViews() {
+    let n = 0;
+    if (liveViews) { for (const ref of liveViews) if (ref.deref()) n++; liveViews.clear(); }
+    views = new WeakMap();
+    return liveViews ? n : null;
   }
 
   return {
     HISTORY_LIMIT, favKey, isFav, toggleFav, getProg, makeHistoryEntry, pushHistory, createSeriesLookup, hydrateHistoryItem,
-    sanitizeHistory, sanitizeFavorites, sanitizeProgressMap, loadWatchState, sectionView
+    sanitizeHistory, sanitizeFavorites, sanitizeProgressMap, loadWatchState, sectionView, dropViews
   };
 });

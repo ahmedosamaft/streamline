@@ -278,6 +278,23 @@ test('sectionView is cached per array, follows its length, and tolerates holes a
   assert.equal(holes.continueCount('vod', { a: { pos: 8 } }, {}), 1);
 });
 
+test('dropViews() forgets the cached lookups; the next call rebuilds them with the same answers', () => {
+  const pool = [{ id: 'a', group: 'g' }, { id: 'b', group: 'g' }, { id: 'c', group: 'h' }];
+  L.dropViews();
+  const first = L.sectionView(pool);
+  assert.equal(L.sectionView(pool), first);
+  assert.equal(first.byGroup('g').length, 2);
+  const other = [{ id: 'z', group: 'g' }];
+  L.sectionView(other);
+  assert.equal(L.dropViews(), 2, 'both live views are counted');
+  const again = L.sectionView(pool);
+  assert.notEqual(again, first, 'rebuilt, not served from the old cache');
+  assert.deepEqual(again.byGroup('g').map(x => x.id), ['a', 'b']);
+  assert.equal(again.favoriteCount(new Set(['c'])), 1);
+  assert.equal(L.dropViews(), 1, 'only the rebuilt one is alive');
+  assert.equal(L.dropViews(), 0, 'nothing left to drop');
+});
+
 test('sectionView stays fast on a large catalog (and beats the scans it replaces)', () => {
   const r = rng(5), n = 60000;
   const pool = randomPool(r, n, 'vod'), { fav, watchProg, seriesLast } = randomWatchData(r, pool, 0.005); // ~300 favourites and progress entries

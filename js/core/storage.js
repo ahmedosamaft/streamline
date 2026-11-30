@@ -267,6 +267,8 @@
 
     return {
       mem,
+      /** Forgets the in-memory copies (IndexedDB still has every entry); returns how many there were. */
+      dropMemory() { const n = mem.size; mem.clear(); return n; },
       async get(key) {
         if (mem.has(key)) return mem.get(key);
         const value = await read(key);

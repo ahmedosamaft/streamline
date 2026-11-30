@@ -55,6 +55,23 @@
       return this.map.delete(key);
     }
     clear() { this.map.clear(); this.totalCost = 0; }
+    /**
+     * Evicts the least recently used entries (pinned ones are skipped, so more than n may remain) until at most n are left;
+     * onEvict runs for each, like a capacity eviction. Returns how many entries went.
+     */
+    trimTo(n) {
+      const keep = Math.max(0, Math.floor(n) || 0);
+      let dropped = 0;
+      for (const [k, e] of this.map) {
+        if (this.map.size <= keep) break;
+        if (this.canEvict && !this.canEvict(k, e.v)) continue;
+        this.map.delete(k);
+        this.totalCost -= e.c;
+        dropped++;
+        if (this.onEvict) { try { this.onEvict(k, e.v); } catch { /* a failing hook must not stop the trim */ } }
+      }
+      return dropped;
+    }
     /** Keys from the least to the most recently used. */
     keys() { return this.map.keys(); }
     *values() { for (const e of this.map.values()) yield e.v; }
