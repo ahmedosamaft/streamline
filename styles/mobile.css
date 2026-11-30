@@ -54,6 +54,10 @@ body.mobile .hero-dots{margin:0;padding:6px 0}
 
 /* ---------- feed: rows and a two-column grid ---------- */
 body.mobile .row-sec{padding-top:10px;border-top:8px solid var(--surf)}
+/* Rows below the first two are not styled, laid out or painted until they near the screen: the weakest CPUs (phones) save most of
+   a view's cost this way. Phones only: no ring or hover effect overflows a row, and nothing here is driven by a D-pad or a script
+   that clicks coordinates. Until a row has been seen once, 1.5 poster heights plus the head and title lines is its estimate. */
+body.mobile #list .row-sec:nth-of-type(n+3){content-visibility:auto;contain-intrinsic-size:auto calc(var(--card-w) * 1.5 + 130px)}
 body.mobile .hero-banner+.row-sec{border-top:0;padding-top:14px}
 body.mobile .row-head{padding:0 var(--m-pad)}
 body.mobile .row-title{font-size:var(--t-row)}

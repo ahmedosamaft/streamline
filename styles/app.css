@@ -438,10 +438,12 @@ body.tv-mode .set-head{margin-bottom:var(--sp-3)}
 body.tv-mode .set-grid{gap:var(--sp-3)}
 body.tv-mode .set-row{padding:var(--sp-3) var(--sp-4);gap:var(--sp-3)}
 body.tv-mode .set-row .pill{min-height:calc(var(--ctl-h) - 6px)}
-body.tv-mode .sw{width:52px;height:52px}
+body.tv-mode .sw{width:60px;height:60px}
 body.tv-mode #themes{gap:var(--sp-3)}
-body.tv-mode .vk-btn{height:64px;font-size:23px}
-body.tv-mode .vk-btn.chip{font-size:18px;padding:0 16px}
+body.tv-mode .vk-btn{height:64px}
+body.tv-mode .vk-btn.act,body.tv-mode .vk-btn.pri{font-size:24px!important;padding:0 var(--sp-1)}
+body.tv-mode .vk-btn.chip{font-size:22px!important;padding:0 var(--sp-3)}
+body.tv-mode .vk-btn[data-vk-char*="//"]{font-size:22px!important}
 body.tv-mode.hide-footer #vkbdDlg.search-dock{bottom:20px;height:calc(100vh - 40px);max-height:calc(100vh - 40px)}
 body.tv-mode .tv-opt{padding:var(--sp-3) var(--sp-4)}
 .tv-focus{outline:none!important;position:relative;z-index:3;box-shadow:0 0 0 3px var(--bg),0 0 0 7px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.26),var(--glow)!important;transition:transform var(--dur-2) var(--ease)}
