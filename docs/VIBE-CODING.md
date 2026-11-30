@@ -94,7 +94,7 @@ Finish with the 3 riskiest places to change and the tests I would need.
 **Review my diff**
 
 ```text
-Review `git diff master...HEAD` against AGENTS.md rules 1 to 18 and the review checklist in docs/VIBE-CODING.md.
+Review `git diff master...HEAD` against AGENTS.md rules 1 to 20 and the review checklist in docs/VIBE-CODING.md.
 List only real problems (bugs, platform regressions, secrets, unredacted logs, missing tests), each with file, line and a fix.
 ```
 
@@ -353,13 +353,14 @@ await app.close();
 
 ## Review checklist
 
-- [ ] Rules 1 to 18 of AGENTS.md hold; mobile code only in `js/mobile*.js` / `styles/mobile.css` under `body.mobile`.
+- [ ] Rules 1 to 20 of AGENTS.md hold; mobile code only in `js/mobile*.js` / `styles/mobile.css` under `body.mobile`.
 - [ ] The diff is small, in the right region, and follows the file's terse style; no commented-out code.
 - [ ] Platform differences use `Platform.profile` flags; no new `navigator.userAgent` checks.
 - [ ] Cross-module signalling uses `Events` (documented in ARCHITECTURE); new closable layers register with `BackNavigator`; native goes through `NativeBridge`.
 - [ ] Pure logic is in `js/core/` with a unit test; persisted keys are registered in `Core.Storage.KEYS` and read with a guard; rebuildable caches obey `memory:low`.
 - [ ] Anything logged passes through `logApp` / `Core.Redact`; no raw URL or `xtSession` in `console.log`.
-- [ ] Every new interactive element is reachable by D-pad with a visible, unclipped `.tv-focus`; Back peels layers in order.
+- [ ] Every new interactive element is reachable by D-pad with a visible, unclipped, **static** `.tv-focus` (no transform or transition); Back peels layers in order; a new dialog has its `DialogManager` order entry, `BackNavigator` handler, `getDefaultFocusInDialog` case and a line in `player-tvdialogs.test.js`.
+- [ ] Catalog refresh rules are only changed in `js/core/refresh.js` (with `core-refresh-plan.test.js`): a saved catalog is never swapped by a background refresh.
 - [ ] No hidden player button (`#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#fs`, `#closePlayerBtn`) renamed or removed.
 - [ ] Colours, sizes and timings come from `styles/tokens.css`; a light and a dark theme checked; no new `backdrop-filter`, large blur, animated shadow or loop without a `body.fx-lite` variant; animations use `transform`/`opacity`; lists stay capped.
 - [ ] No emoji icons; no features newer than Chromium 120.
