@@ -106,12 +106,23 @@ const open = (url) =>
     ws.onerror = () => reject(new Error(`cannot open ${url}`));
   });
 
-/** The app's page target (the first "page"; the WebView has one). */
+/** The app's live page target. The WebView keeps targets of pages it has destroyed (after a renderer crash, a reload...)
+ *  in its list, so each candidate has to answer a trivial evaluation before it is used. */
 async function connect(port = 9222) {
-  const pages = await getJson(`http://127.0.0.1:${port}/json`);
-  const page = pages.find((target) => target.type === 'page');
-  if (!page) throw new Error('no WebView page on the DevTools port');
-  return open(page.webSocketDebuggerUrl);
+  const pages = (await getJson(`http://127.0.0.1:${port}/json`)).filter((target) => target.type === 'page');
+  if (!pages.length) throw new Error('no WebView page on the DevTools port');
+  let last;
+  for (const target of pages) {
+    let session;
+    try {
+      session = await open(target.webSocketDebuggerUrl);
+      if ((await session.eval('1', { timeoutMs: 2000, gesture: false })) === 1) return session;
+    } catch (error) {
+      last = error;
+    }
+    if (session) session.close();
+  }
+  throw new Error(`no WebView page answers: ${last ? last.message : 'unknown'}`);
 }
 
 /** The browser target: process-level questions (SystemInfo.getProcessInfo lists the renderer's pid). */

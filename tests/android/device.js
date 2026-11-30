@@ -180,6 +180,26 @@ const swipe = (x1, y1, x2, y2, ms = 300) => shell(`input swipe ${Math.round(x1)}
 const key = (code) => shell(`input keyevent ${code}`);
 const typeText = (text) => shell(`input text ${text.replace(/ /g, '%s')}`);
 
+/** Bounds of the first element matching `selector` in device pixels (the page is edge to edge, so CSS px x density). */
+async function deviceRect(page, selector) {
+  const rect = await page.eval(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) return null;
+    const box = element.getBoundingClientRect();
+    const dpr = window.devicePixelRatio;
+    return { x: box.x * dpr, y: box.y * dpr, width: box.width * dpr, height: box.height * dpr };
+  })()`);
+  return rect && { ...rect, cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2 };
+}
+
+/** A real touch (adb input) on the centre of an element: the only kind of tap that counts as a user gesture for autoplay. */
+async function tapElement(page, selector) {
+  const rect = await deviceRect(page, selector);
+  if (!rect) throw new Error(`nothing matches ${selector}`);
+  tap(rect.cx, rect.cy);
+  return rect;
+}
+
 /* ---- display, fonts, theme, rotation, animations ---- */
 
 function displaySize() {
@@ -420,6 +440,8 @@ module.exports = {
   swipe,
   key,
   typeText,
+  deviceRect,
+  tapElement,
   displaySize,
   displayDensity,
   setSize,

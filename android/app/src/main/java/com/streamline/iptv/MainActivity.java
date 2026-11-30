@@ -88,6 +88,19 @@ public class MainActivity extends BridgeActivity {
         super.onStop();
     }
 
+    @Override
+    public void onDestroy() {
+        if (launchSplash != null) launchSplash.release();
+        WebView web = getBridge() == null ? null : getBridge().getWebView();
+        super.onDestroy();
+        // BridgeActivity destroys the WebView from onDetachedFromWindow, which Android skips for an activity that is
+        // being recreated: a WebView whose renderer died would stay alive (with this activity) and keep getting callbacks.
+        if (web != null) {
+            web.removeAllViews();
+            web.destroy();
+        }
+    }
+
     private void recoverFromRendererLoss(boolean crashed) {
         Log.w(TAG, "WebView renderer " + (crashed ? "crashed" : "was killed") + "; recovering");
         endPlaybackSession();
