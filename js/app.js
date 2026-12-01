@@ -2690,18 +2690,22 @@ function isolated(...steps){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flushProgress()});
 }
 const typingPace=Core.Search.typingPace(SEARCH_DEBOUNCE);
+/** The search for what has been typed so far: the pause after the last key is over, or the on-screen keyboard closes first (closeVirtualKeyboard). */
+function runSearch(){
+  clearTimeout(qTimer);qTimer=null;
+  if($('#q').value.trim()){
+    if(sec==='history')sec='vod';
+    groupBySec[sec]='All';
+  }
+  const t0=performance.now();
+  render();
+  typingPace.rendered(performance.now()-t0);
+  $('#list').scrollTop=0;
+  if(tvMode)settleTvFocus(); // drawn again and scrolled to the top: a ring that was left on a card below the first screen is brought back
+}
 $('#q').oninput=()=>{
   clearTimeout(qTimer);
-  qTimer=setTimeout(()=>{ // latest keystroke wins: the timer restarts on every input and render() reads the current text
-    if($('#q').value.trim()){
-      if(sec==='history')sec='vod';
-      groupBySec[sec]='All';
-    }
-    const t0=performance.now();
-    render();
-    typingPace.rendered(performance.now()-t0);
-    $('#list').scrollTop=0;
-  },typingPace.key(performance.now()));
+  qTimer=setTimeout(runSearch,typingPace.key(performance.now())); // latest keystroke wins: the timer restarts on every input and render() reads the current text
 };
 $('#fs').onclick=toggleFullscreen;
 $('#fsPlayBtn').onclick=e=>{e.stopPropagation();toggleFsPlayAndBar()};
@@ -2905,11 +2909,13 @@ function closeVirtualKeyboard(submit=false){
   const wasSearch=document.body.classList.contains('search-kbd-open');
   document.body.classList.remove('search-kbd-open');
   $('#vkbdDlg').classList.remove('search-dock');
+  // A letter just typed has its search now, while the ring is still in the keyboard: a search that ran after the hand-back would scroll the list from under the ring.
+  if(wasSearch&&!submit&&qTimer!==null)try{runSearch()}catch(err){SafetyNet.report(err,{source:'search'})} // Back must close the keyboard whatever the search does
   closeDialogModal($('#vkbdDlg'));
   if(wasSearch)render();
   if(target&&isElVisible(target))setTvFocus(target);
   if(submit&&target&&target.id==='q'){
-    clearTimeout(qTimer);
+    clearTimeout(qTimer);qTimer=null;
     render();
     $('#list').scrollTop=0;
     const firstMatch=document.querySelector('#list .ch');
