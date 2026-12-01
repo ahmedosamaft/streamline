@@ -29,6 +29,12 @@ const state = (app) => app.evaluate(() => ({
   idx: [...document.querySelectorAll('#list .ch')].map((e) => Number(e.dataset.idx))
 }));
 const biggest = async (app) => (await app.chips()).filter((c) => !['All', 'Favorites', 'Continue'].includes(c.name)).sort((a, b) => b.count - a.count)[0];
+/** Where two markups part, with a little of each around it (a long markup diff is unreadable). */
+const firstDiff = (a, b) => {
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return `at ${i} of ${a.length}/${b.length}: [${a.slice(Math.max(0, i - 100), i + 100)}] against [${b.slice(Math.max(0, i - 100), i + 100)}]`;
+};
 const openCategory = async (app, name) => {
   await app.tap(app.chip(name));
   await app.page.waitForFunction((n) => document.querySelector('#groups .g.on')?.dataset.g === n, name);
@@ -56,6 +62,7 @@ suite('list-chunks', { size: 'default' }, ({ t, profile }) => {
       for (let i = 1; i < done.idx.length; i++) assert.equal(done.idx[i], done.idx[i - 1] + 1, 'cards stay in order');
       const markup = () => app.evaluate(() => document.getElementById('list').innerHTML
         .replace(/<img[^>]*>/g, '').replace(/ nop"/g, '"') // pictures that loaded or failed are marked and removed by the image handlers
+        .replace(/ data-ini="[^"]*"/g, '') // and a poster that failed gets its monogram from them, when its error event comes
         .replace(/ style="transform: scaleX\([^)]*\);"/g, '')); // and the hero's timer fills its progress bar
       const progressive = await markup();
       await app.evaluate(() => {
@@ -65,7 +72,8 @@ suite('list-chunks', { size: 'default' }, ({ t, profile }) => {
         render();
         Object.assign(LIST_HEAD, saved);
       });
-      assert.equal(progressive, await markup(), 'head + chunks make exactly the markup of one write');
+      const written = await markup();
+      assert.ok(progressive === written, `head + chunks make exactly the markup of one write: ${firstDiff(progressive, written)}`);
     });
   }
 
@@ -189,6 +197,37 @@ suite('list-chunks', { size: 'default' }, ({ t, profile }) => {
     assert.notEqual(after.cur, before.on[0]);
     await app.evaluate(() => step(-1));
     assert.deepEqual(await app.evaluate(() => [...document.querySelectorAll('#list .ch.on')].map((e) => e.dataset.itemId)), before.on, 'and back');
+    await app.closePlayerUi();
+  });
+
+  t('zapping past the written part of a long list writes the row it lands on, marks it and follows it', { allow: R.PLAYER_NOISE }, async (app) => {
+    await app.section('live');
+    await app.page.waitForFunction(() => document.querySelector('#sections .sec.on')?.dataset.sec === 'live');
+    await openCategory(app, 'All');
+    await app.listSettled();
+    assert.ok(await app.evaluate(() => shownItems.filter((x) => x.url).length) > 120, 'a long list to zap through');
+    await freeze(app); // no idle slot writes the tail: only the zapping does
+    await app.evaluate(() => { play(shownItems.find((x) => x.url)); });
+    await app.page.waitForFunction(() => document.querySelector('#list .ch.on'));
+    const start = await state(app);
+    assert.ok(start.pending > 0 && start.cards < 60, `the tail is waiting (${start.cards} rows written)`);
+    const steps = await app.evaluate((n) => {
+      const out = [];
+      for (let k = 0; k < n; k++) {
+        step(1);
+        const on = [...document.querySelectorAll('#list .ch.on')];
+        const row = on[0];
+        const box = row && row.getBoundingClientRect();
+        const list = document.getElementById('list').getBoundingClientRect();
+        out.push({ marked: on.length, isCur: Boolean(row) && row.dataset.itemId === cur.id, inView: Boolean(box) && box.bottom > list.top && box.top < list.bottom });
+      }
+      return out;
+    }, 90);
+    const bad = steps.map((s, i) => ({ ...s, step: i + 1 })).filter((s) => s.marked !== 1 || !s.isCur || !s.inView);
+    assert.deepEqual(bad.slice(0, 3), [], `every zap marks exactly the row of the channel that plays and scrolls it into view (${bad.length} of ${steps.length} did not)`);
+    await thaw(app);
+    await app.listSettled();
+    assert.equal(await app.evaluate(() => document.querySelectorAll('#list .ch.on').length), 1, 'still one marked row when the tail is written');
     await app.closePlayerUi();
   });
 

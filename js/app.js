@@ -491,6 +491,8 @@ const listTail=ListChunks.create({budgetMs:12});
 /** Gives the class "on" to the rows of the open title, and takes it from the others, without writing the list again. */
 function markPlaying(rows){
   const list=$('#list');
+  // A zap can land in the part of a long list that is still waiting for an idle slot: write it through that row first, or nothing gets the mark
+  if(rows.length)revealCard('',rows[rows.length-1]);
   for(const el of list.querySelectorAll('.ch.on'))if(!rows.includes(Number(el.dataset.idx)))el.classList.remove('on');
   for(const i of rows)list.querySelector(`.ch[data-idx="${i}"]`)?.classList.add('on');
 }
