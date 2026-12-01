@@ -2,7 +2,8 @@
 /* TV: a dialog that closes always hands the focus to something that can be seen (the same card when it is still there, else the
  * first card or chip), and an open dialog owns the remote: colour, transport and channel keys do nothing to the page behind it.
  * Covers every dialog, a dialog over a dialog (the on-screen keyboard over "+ Playlist"), a render running behind the dialog (the
- * background catalog refresh does exactly that) and a title playing under the dialog. TV profile only. */
+ * background catalog refresh does exactly that), a title playing under the dialog and a search that is still waiting for its
+ * pause when the keyboard closes (the seeded TV monkey found that one). TV profile only. */
 
 const assert = require('node:assert/strict');
 const R = require('../helpers/robust');
@@ -23,6 +24,46 @@ const FOCUS = () => {
   };
 };
 const focus = (app) => app.evaluate(FOCUS);
+
+/** The ring and the list under it: `below` is how far past the first screen the ring's card sits (positive: a list scrolled to the top hides it). */
+const ring = (app) => app.evaluate(() => {
+  const el = document.querySelector('.tv-focus');
+  const list = document.querySelector('#list');
+  const r = el.getBoundingClientRect();
+  return {
+    count: document.querySelectorAll('.tv-focus').length,
+    item: el.dataset.itemId || '',
+    visible: r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth,
+    below: Math.round(r.top - list.getBoundingClientRect().top + list.scrollTop - list.clientHeight),
+    scroll: list.scrollTop
+  };
+});
+
+/** The search box waits for a pause after a key before it draws its results (SEARCH_DEBOUNCE). The pause is held here so that the
+ *  test, not the clock, decides when it ends: releaseSearchPause runs the searches the app has not cancelled meanwhile. */
+const holdSearchPause = (app) => app.evaluate(() => {
+  const PAUSE = 4321;
+  const held = new Map();
+  const realSet = window.setTimeout;
+  const realClear = window.clearTimeout;
+  let n = 0;
+  SEARCH_DEBOUNCE.base = PAUSE;
+  SEARCH_DEBOUNCE.max = PAUSE;
+  window.setTimeout = (fn, ms, ...args) => {
+    if (ms !== PAUSE) return realSet.call(window, fn, ms, ...args);
+    const id = `held-${++n}`;
+    held.set(id, () => fn(...args));
+    return id;
+  };
+  window.clearTimeout = (id) => { if (!held.delete(id)) realClear.call(window, id); };
+  window.releaseSearchPause = () => {
+    const searches = [...held.values()];
+    held.clear();
+    searches.forEach((run) => run());
+    return searches.length;
+  };
+});
+const releaseSearchPause = (app) => app.evaluate(() => window.releaseSearchPause());
 
 /** Everything a key pressed behind a dialog could change. */
 const snapshot = (app) => app.evaluate(() => {
@@ -203,6 +244,39 @@ suite('tv-dialogs', { profiles: ['tv'] }, ({ t }) => {
     await app.press('Stop'); // any key that is not an arrow: the check runs once the key has been handled
     await app.page.waitForFunction(() => { const r = document.querySelector('.tv-focus').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }, null, { timeout: 3000 });
     assert.equal((await focus(app)).item, lost.item, 'the same card, scrolled back');
+  });
+
+  t('the keyboard closes before the search of the letter just typed has run: nothing happens later to the list under the ring', async (app) => {
+    await holdSearchPause(app);
+    await app.press('Green'); // the keyboard for the search box
+    await app.page.waitForFunction(() => document.getElementById('vkbdDlg').open);
+    await app.press('a'); // its search waits for the pause
+    await app.press('Back'); // the keyboard closes before the pause is over
+    await app.page.waitForFunction(() => !document.getElementById('vkbdDlg').open);
+    assert.equal(await app.evaluate(() => document.querySelector('#q').value), 'a');
+    for (let i = 0; i < 4; i++) await app.press('Down'); // down the results, past the first screen
+    const low = await ring(app);
+    assert.deepEqual([low.count, low.visible], [1, true], `the ring is in view: ${JSON.stringify(low)}`);
+    assert.ok(low.below > 0, `the ring is on a card below the first screen of the results (${low.below}): a list scrolled to the top would hide it`);
+    const waiting = await releaseSearchPause(app); // the pause ends: whatever the app still had waiting runs now
+    const after = await ring(app);
+    assert.deepEqual([after.count, after.visible, after.item, after.scroll], [1, true, low.item, low.scroll], `the ring is where it was and the list did not move: ${JSON.stringify(after)}`);
+    assert.equal(waiting, 0, 'the search that was waiting ran when the keyboard closed: none is left to run later');
+  });
+
+  t('a search that runs while the ring is low in the list (typed without the keyboard): the ring is brought back into view', async (app) => {
+    await app.section('series');
+    await app.page.waitForFunction(() => document.querySelectorAll('#list .ch').length > 10, null, { timeout: 15000 });
+    await holdSearchPause(app);
+    for (let i = 0; i < 4; i++) await app.press('Down'); // down the rows of the series page
+    const low = await ring(app);
+    assert.deepEqual([low.count, low.visible], [1, true], `the ring is in view: ${JSON.stringify(low)}`);
+    assert.ok(low.below > 0, `the ring is on a card below the first screen (${low.below})`);
+    // typed without the on-screen keyboard (a hardware keyboard, the TV's own input method), so the ring is not in a dialog
+    await app.evaluate(() => { const q = document.querySelector('#q'); q.value = 'a'; q.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.equal(await releaseSearchPause(app), 1, 'the search was waiting for its pause');
+    const after = await ring(app);
+    assert.deepEqual([after.count, after.visible], [1, true], `the ring is in view after the search: ${JSON.stringify(after)}`);
   });
 
   t('with no dialog open the colour keys act on the page again, and PageUp/PageDown may scroll a dialog', async (app) => {
