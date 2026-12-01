@@ -96,6 +96,7 @@ suite('card-skip', { profiles: ['tv', 'mobile', 'desktop'], size: 'default' }, (
     ]) {
       await prep();
       await app.sleep(700);
+      await app.listSettled(); // the tail of a long list is written in idle slots: measure the whole list
       assertEstimates(await app.evaluate(ROWS), `${profile} ${name}`);
     }
   });
@@ -138,6 +139,7 @@ suite('card-skip', { profiles: ['tv', 'mobile', 'desktop'], size: 'default' }, (
     ]) {
       await prep();
       await app.sleep(700);
+      await app.listSettled();
       const out = await app.evaluate(() => {
         const bad = [];
         for (const card of document.querySelectorAll('#list .ch.card')) {
@@ -161,6 +163,7 @@ suite('card-skip', { profiles: ['tv', 'mobile', 'desktop'], size: 'default' }, (
     ]) {
       await prep();
       await app.sleep(700);
+      await app.listSettled(); // the list grows while its tail is written, not while its cards are drawn
       const { before, after } = await app.evaluate(SCROLL_THROUGH);
       assert.ok(after <= before + 1, `${name}: the list grew from ${before}px to ${after}px as its cards were drawn`);
     }

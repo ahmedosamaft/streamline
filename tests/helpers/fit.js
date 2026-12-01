@@ -155,7 +155,8 @@ const scan = (app, spec = {}) => app.evaluate(({ scope, safe, margins, exempt, d
     return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : cls ? `.${cls}` : ''}${text ? ` "${text.slice(0, 26)}${text.length > 26 ? '...' : ''}"` : ''}`;
   };
   const add = (kind, el, text, px = 0) => found.push({ kind, el: label(el), text, px: Math.round(px) });
-  const shown = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  // what is drawn: a card below the fold that skips its contents (content-visibility:auto) has no layout of its own to measure
+  const shown = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true });
   const axis = (v) => (v === 'visible' ? '' : v === 'hidden' || v === 'clip' ? 'cut' : 'scroll');
   // the ancestors (and the element itself) that clip what is outside their padding box, with that box
   const chainOf = (el) => {
@@ -196,6 +197,14 @@ const scan = (app, spec = {}) => app.evaluate(({ scope, safe, margins, exempt, d
   const intoBand = (t) => Math.max(0, t.dynX ? 0 : Math.max(area.l - t.v.l, t.v.r - area.r), t.dynY ? 0 : Math.max(area.t - t.v.t, t.v.b - area.b));
   const exemptSel = exempt.join(',');
   const rectOf = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+  // A grid card pads its box with the room of its focus ring and takes the room back with a negative margin, so the boxes of two
+  // neighbours overlap by design: what a card takes in the layout (its margin box) is what is compared.
+  const footprintOf = (el) => {
+    const r = el.getBoundingClientRect();
+    const c = cs(el);
+    const m = (side) => Math.min(0, parseFloat(c[`margin${side}`]) || 0);
+    return { l: r.left - m('Left'), r: r.right + m('Right'), t: r.top - m('Top'), b: r.bottom + m('Bottom') };
+  };
   const elements = [root, ...root.querySelectorAll('*')].filter((el) => (!(el instanceof SVGElement) || el.tagName === 'svg') && !['SCRIPT', 'STYLE', 'OPTION', 'BR', 'WBR'].includes(el.tagName) && shown(el) && !el.closest(ignoreSel));
   const rootBox = rectOf(root);
   const canvas = document.createElement('canvas').getContext('2d');
@@ -294,7 +303,7 @@ const scan = (app, spec = {}) => app.evaluate(({ scope, safe, margins, exempt, d
   const controls = elements.filter((el) => el.matches('button,a[href],input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"]),.ch,.subitem,.tv-opt,#logBox') && !el.matches('#stage,#v'));
   const parts = [];
   for (const el of controls) {
-    const r = rectOf(el);
+    const r = footprintOf(el);
     const t = trace(r, chainOf(el.parentElement));
     for (const { a, dx, dy } of t.cuts) if (!isMatch(a.n, cuts)) add('cut', el, `cut off by ${label(a.n)}`, Math.max(dx, dy));
     if (!t.seen) continue;
