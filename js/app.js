@@ -404,18 +404,7 @@ async function openSeries(sItem){
     return;
   }
   try{
-    const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
-    const u=`${xtSession.base}/player_api.php?username=${eu}&password=${ep}&action=get_series_info&series_id=${encodeURIComponent(sItem.seriesId)}`;
-    logApp('INFO',`Loading episodes for series "${sItem.name}"`,u);
-    const res=await fetchWithFallback(u,[xtSession.ua||activeUA]);
-    if(!res?.ok)throw Error(formatHttpError(res));
-    const data=JSON.parse(res.text.replace(/^\uFEFF/,'').trim());
-    const info=Core.Catalog.seriesEpisodes(data,sItem,xtSession);
-    const epList=info.episodes;
-    sItem.episodes=epList;
-    if(info.plot)sItem.plot=info.plot;
-    trackSeriesEpisodes(sItem);
-    await idbCache.set(`seriesEps:${sItem.seriesId}`,{episodes:epList,plot:sItem.plot||'',savedAt:Date.now()});
+    const epList=await fetchSeriesEpisodes(sItem);
     logApp('INFO',`Loaded ${epList.length} episodes for "${sItem.name}"`);
   }catch(err){
     logApp('ERROR',`Failed to load episodes for "${sItem.name}"`,err.message);
@@ -424,6 +413,39 @@ async function openSeries(sItem){
     if(activeSeries===sItem)seriesLoading=false; // another series may have been opened meanwhile: its flag is not ours to clear
     render();
   }
+}
+/** Asks the provider for the episodes of an Xtream series and keeps them on the item and in IndexedDB. Throws when the provider fails. */
+async function fetchSeriesEpisodes(sItem){
+  const eu=encodeURIComponent(xtSession.user),ep=encodeURIComponent(xtSession.pass);
+  const u=`${xtSession.base}/player_api.php?username=${eu}&password=${ep}&action=get_series_info&series_id=${encodeURIComponent(sItem.seriesId)}`;
+  logApp('INFO',`Loading episodes for series "${sItem.name}"`,u);
+  const res=await fetchWithFallback(u,[xtSession.ua||activeUA]);
+  if(!res?.ok)throw Error(formatHttpError(res));
+  const data=JSON.parse(res.text.replace(/^\uFEFF/,'').trim());
+  const info=Core.Catalog.seriesEpisodes(data,sItem,xtSession);
+  const epList=info.episodes;
+  sItem.episodes=epList;
+  if(info.plot)sItem.plot=info.plot;
+  trackSeriesEpisodes(sItem);
+  await idbCache.set(`seriesEps:${sItem.seriesId}`,{episodes:epList,plot:sItem.plot||'',savedAt:Date.now()});
+  return epList;
+}
+// An episode resumed from the history plays without its series page ever having been opened, so the series' episodes are not loaded: nothing could
+// say which one is next. They are loaded quietly (the saved copy first, the provider if there is none), one load per series at a time.
+const episodeLoads=new Set();
+function ensureSeriesEpisodes(sItem){
+  if(!sItem||(Array.isArray(sItem.episodes)&&sItem.episodes.length)||!sItem.seriesId||!xtSession?.base||episodeLoads.has(sItem.id))return;
+  episodeLoads.add(sItem.id);
+  (async()=>{
+    const saved=await idbCache.get(`seriesEps:${sItem.seriesId}`);
+    if(Array.isArray(sItem.episodes)&&sItem.episodes.length)return; // the series page got there first
+    if(saved?.episodes?.length){
+      sItem.episodes=saved.episodes;
+      if(saved.plot)sItem.plot=saved.plot;
+      trackSeriesEpisodes(sItem);
+    }else await fetchSeriesEpisodes(sItem);
+  })().catch(err=>logApp('WARN',`Could not load the episodes of "${sItem.name}" for the next-episode button`,err.message))
+    .finally(()=>{episodeLoads.delete(sItem.id);syncNextEpisodeButtons()});
 }
 
 const THUMB_KIND={TV:'live',MOV:'vod',SER:'series',EP:'ep'};
@@ -774,6 +796,7 @@ function render(){
   updateSubBtnLabel();
   $('#restartBtn').hidden=!cur?.isVod;
   $('#openSeriesCurBtn').hidden=cur?.kind!=='episode';
+  syncNextEpisodeButtons();
   $('#closePlayerBtn').hidden=!cur;
 
   const rawQ=$('#q').value;
@@ -1166,14 +1189,7 @@ function onPlaybackEnded(){
     seriesLast[cur.seriesKey]={epId:cur.id,name:cur.name,season:cur.season||'',...doneEntry};
   }
   persistWatchNow();
-  let nextEpisode=null;
-  if(cur.kind==='episode'){
-    const parent=catalog.series.find(s=>s.id===cur.seriesKey||(cur.seriesId&&String(s.seriesId)===String(cur.seriesId))||s.name===cur.seriesName);
-    if(Array.isArray(parent?.episodes)){
-      const idx=parent.episodes.findIndex(e=>e.id===cur.id);
-      if(idx>=0)nextEpisode=parent.episodes[idx+1]||null;
-    }
-  }
+  const nextEpisode=nextEpisodeOf(cur);
   if(nextEpisode){
     // play() re-renders the list itself, so the "watched" refresh is not done twice.
     logApp('INFO',`Auto-advancing to next episode "${nextEpisode.name}"`);
@@ -1320,6 +1336,7 @@ function play(c,opts={}){
   teardown();
   if(!wasIdle)releaseVideo();
   cur=item;
+  if(item.kind==='episode')ensureSeriesEpisodes(Core.Catalog.seriesOfEpisode(catalog.series,item));
   if(wasIdle)pushTvBackHistory('player');
   if(opts.fromStart&&item.isVod){
     delete watchProg[item.id];
@@ -2471,9 +2488,26 @@ $('#restartBtn').onclick=()=>{
 };
 $('#openSeriesCurBtn').onclick=()=>{
   if(cur?.kind!=='episode')return;
-  const parent=catalog.series.find(s=>s.id===cur.seriesKey||(cur.seriesId&&String(s.seriesId)===String(cur.seriesId))||s.name===cur.seriesName);
+  const parent=Core.Catalog.seriesOfEpisode(catalog.series,cur);
   if(parent){sec='series';openSeries(parent)}
 };
+// The next-episode buttons (the now-playing actions, the fullscreen bar, the phone overlay's mirror of the first) exist while the open title is an
+// episode with one after it. An episode resumed from the history may be playing before its series' episodes are known: ensureSeriesEpisodes loads them.
+function nextEpisodeOf(item){return Core.Catalog.nextEpisode(Core.Catalog.seriesOfEpisode(catalog.series,item),item)}
+function syncNextEpisodeButtons(){
+  const has=Boolean(nextEpisodeOf(cur));
+  $('#nextEpBtn').hidden=!has;
+  $('#fsNextBtn').hidden=!has;
+}
+function playNextEpisode(){
+  const next=nextEpisodeOf(cur);
+  if(!next)return false;
+  logApp('INFO',`Next episode "${next.name}"`);
+  play(next);
+  showSeekHud(`Next episode: ${String(next.name||'').split(' · ')[0].slice(0,24)}`);
+  return true;
+}
+$('#nextEpBtn').onclick=playNextEpisode;
 function closePlayer(){
   if(!cur)return;
   playGen++; // anything still in flight for this title (library load, engine events, supervisor timers) is now stale
@@ -2716,6 +2750,11 @@ $('#fsFwdBtn').onclick=e=>{e.stopPropagation();seekBy(10,false);showFsCtrlBar('k
 $('#fsSubBtn').onclick=e=>{e.stopPropagation();openSubDialog()};
 $('#fsRestartBtn').onclick=e=>{e.stopPropagation();if(cur?.isVod){play(cur,{fromStart:true});showFsCtrlBar('play')}};
 $('#fsExitBtn').onclick=e=>{e.stopPropagation();exitFullscreenMode()};
+$('#fsNextBtn').onclick=e=>{
+  e.stopPropagation();
+  if(!playNextEpisode())return;
+  showFsCtrlBar(nextEpisodeOf(cur)?'keep':'play'); // the button is gone after the last episode: the ring goes to Play
+};
 $('#fsProgWrap').onclick=e=>{
   e.stopPropagation();
   const v=$('#v');
@@ -3656,8 +3695,8 @@ document.addEventListener('keyboardStateChange',e=>{
 });
 
 // The remote's colour, transport and channel keys by keyCode or key name: what acts on the page, so what an open dialog must not pass through.
-const REMOTE_SHORTCUT_CODES=new Set([403,404,405,406,412,413,415,417,19,427,428]);
-const REMOTE_SHORTCUT_KEYS=new Set(['ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue','MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaRewind','MediaFastForward','ChannelUp','ChannelDown','PageUp','PageDown']);
+const REMOTE_SHORTCUT_CODES=new Set([403,404,405,406,412,413,415,417,19,427,428,176]);
+const REMOTE_SHORTCUT_KEYS=new Set(['ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue','MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaRewind','MediaFastForward','MediaTrackNext','ChannelUp','ChannelDown','PageUp','PageDown']);
 window.addEventListener('keydown',e=>{
   const kc=e.keyCode||e.which||0;
   const key=e.key||'';
@@ -3768,6 +3807,7 @@ window.addEventListener('keydown',e=>{
   if(kc===413||key==='MediaStop'){e.preventDefault();closePlayer();showSeekHud('Stopped');return}
   if(kc===412||key==='MediaRewind'){e.preventDefault();seekBy(-10,true);if(isFullscreen())showFsCtrlBar('timeline');return}
   if(kc===417||key==='MediaFastForward'){e.preventDefault();seekBy(10,true);if(isFullscreen())showFsCtrlBar('timeline');return}
+  if(kc===176||key==='MediaTrackNext'){e.preventDefault();playNextEpisode();return}
   if(kc===427||key==='ChannelUp'||key==='PageUp'){e.preventDefault();e.stopPropagation();step(-1);return}
   if(kc===428||key==='ChannelDown'||key==='PageDown'){e.preventDefault();e.stopPropagation();step(1);return}
 
@@ -3856,6 +3896,7 @@ window.addEventListener('keydown',e=>{
   else if(key==='ArrowLeft'&&cur){e.preventDefault();e.stopPropagation();seekBy(-10)}
   else if(key==='ArrowUp'){e.preventDefault();e.stopPropagation();adjustVolume(0.05)}
   else if(key==='ArrowDown'){e.preventDefault();e.stopPropagation();adjustVolume(-0.05)}
+  else if((key==='n'||key==='N')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&nextEpisodeOf(cur)){e.preventDefault();playNextEpisode()}
   else if((key==='c'||key==='C')&&cur){
     e.preventDefault();
     if(!subState.cues.length&&!subState.activeId?.startsWith('hls:'))openSubDialog();

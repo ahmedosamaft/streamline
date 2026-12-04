@@ -346,6 +346,35 @@ test('seriesEpisodes copes with regex characters in the series name', () => {
   assert.equal(out.episodes[0].name, 'S01E01 · Hello');
 });
 
+// ---- the next episode -------------------------------------------------------------------------------------------------
+const EPISODES = [
+  { id: 'ep:1', kind: 'episode', seriesKey: 'series:3', seriesId: 3, seriesName: 'Dark', seasonNum: 1, epNum: 1 },
+  { id: 'ep:2', kind: 'episode', seriesKey: 'series:3', seriesId: 3, seriesName: 'Dark', seasonNum: 1, epNum: 2 },
+  { id: 'ep:3', kind: 'episode', seriesKey: 'series:3', seriesId: 3, seriesName: 'Dark', seasonNum: 2, epNum: 1 }
+];
+const SHOWS = [{ id: 'series:9', seriesId: 9, name: 'Other', episodes: null }, { id: 'series:3', seriesId: 3, name: 'Dark', episodes: EPISODES }];
+test('nextEpisode: the episode after it in the list, across a season, and nothing after the last', () => {
+  assert.equal(C.nextEpisode(SHOWS[1], EPISODES[0]).id, 'ep:2');
+  assert.equal(C.nextEpisode(SHOWS[1], EPISODES[1]).id, 'ep:3', 'the first of season 2 follows the last of season 1');
+  assert.equal(C.nextEpisode(SHOWS[1], EPISODES[2]), null, 'the last episode has none');
+});
+test('nextEpisode: an episode list that is not loaded, an unknown episode or no series give null, never a throw', () => {
+  assert.equal(C.nextEpisode(SHOWS[0], EPISODES[0]), null, 'episodes not loaded yet (null)');
+  assert.equal(C.nextEpisode({ episodes: [] }, EPISODES[0]), null);
+  assert.equal(C.nextEpisode(SHOWS[1], { id: 'ep:99' }), null, 'not in the list');
+  assert.equal(C.nextEpisode(null, EPISODES[0]), null);
+  assert.equal(C.nextEpisode(SHOWS[1], null), null);
+});
+test('seriesOfEpisode: by series key, else provider series id, else name; movies, channels and a name-less guess match nothing', () => {
+  assert.equal(C.seriesOfEpisode(SHOWS, EPISODES[0]).id, 'series:3');
+  assert.equal(C.seriesOfEpisode(SHOWS, { kind: 'episode', seriesKey: 'gone', seriesId: '3' }).id, 'series:3', 'the id of a history entry may be a string');
+  assert.equal(C.seriesOfEpisode(SHOWS, { kind: 'episode', seriesName: 'Dark' }).id, 'series:3');
+  assert.equal(C.seriesOfEpisode(SHOWS, { kind: 'vod', seriesKey: 'series:3' }), null, 'only episodes have a series');
+  assert.equal(C.seriesOfEpisode([{ id: 'x' }], { kind: 'episode' }), null, 'two missing names are not a match');
+  assert.equal(C.seriesOfEpisode(null, EPISODES[0]), null);
+  assert.equal(C.seriesOfEpisode(SHOWS, null), null);
+});
+
 test('hydrate + group index on a 58k-item Xtream catalog stay within budget', () => {
   const raw = fx.makeXtreamRaw({});
   const best = [1, 2, 3].map(() => {

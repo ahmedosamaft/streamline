@@ -51,7 +51,8 @@
     expand:icon('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>','i-expand'),
     shrink:icon('<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M16 21v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>','i-shrink'),
     skipBack:icon('<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>'),
-    skipForward:icon('<path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>')
+    skipForward:icon('<path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>'),
+    skipNext:icon('<path class="f" d="M6 5.5v13l9.5-6.5z"/><path d="M18.5 5.5v13"/>')
   };
 
   const MARKUP=`
@@ -77,6 +78,7 @@
       <div class="mp-row">
         <span class="mp-time"><b class="mp-now">0:00</b><span class="mp-total"></span></span>
         <span class="mp-live">LIVE</span>
+        <button type="button" class="mp-btn" data-act="next" aria-label="Next episode">${ICONS.skipNext}</button>
         <button type="button" class="mp-btn" data-act="fullscreen" aria-label="Fullscreen">${ICONS.expand}${ICONS.shrink}</button>
       </div>
       <div class="mp-seek" role="slider" aria-label="Seek"><div class="mp-track"><div class="mp-fill"></div><div class="mp-knob"></div></div></div>
@@ -94,7 +96,7 @@
   /** The app keeps its own (desktop/TV) action buttons up to date. The overlay mirrors them and presses them,
    *  so "what can this item do" (episodes? start over? favorited?) lives in one place: js/app.js. */
   const AppButtons={
-    ids:{toggle:'playPauseBtn',rewind:'seekBackBtn',forward:'seekFwdBtn',subtitles:'subBtn',favorite:'favCur',restart:'restartBtn',episodes:'openSeriesCurBtn',fullscreen:'fs',close:'closePlayerBtn'},
+    ids:{toggle:'playPauseBtn',rewind:'seekBackBtn',forward:'seekFwdBtn',subtitles:'subBtn',favorite:'favCur',restart:'restartBtn',episodes:'openSeriesCurBtn',next:'nextEpBtn',fullscreen:'fs',close:'closePlayerBtn'},
     el(name){return byId(this.ids[name])},
     press(name){this.el(name)?.click()},
     shown(name){const el=this.el(name);return Boolean(el)&&!el.hidden},
@@ -127,7 +129,7 @@
         title:part('.mp-title'),now:part('.mp-now'),total:part('.mp-total'),seek:part('.mp-seek'),caption:part('.mp-caption'),
         flash:{left:part('.mp-flash-left'),right:part('.mp-flash-right')}
       };
-      AppButtons.observe(['subtitles','favorite','restart','episodes'],()=>this.queueSync());
+      AppButtons.observe(['subtitles','favorite','restart','episodes','next'],()=>this.queueSync());
       NativeBridge.playback.supportsPip().then(supported=>this.set('can-pip',supported));
       const title=byId('title');
       if(title)new MutationObserver(()=>this.queueSync()).observe(title,{childList:true,characterData:true,subtree:true});
@@ -148,6 +150,7 @@
       this.set('cc',AppButtons.on('subtitles'));
       this.set('can-restart',AppButtons.shown('restart'));
       this.set('can-episodes',AppButtons.shown('episodes'));
+      this.set('can-next',AppButtons.shown('next'));
       this.parts.title.textContent=byId('title')?.textContent||'';
       this.parts.caption.textContent=status==='loading'?model.statusText:'';
       this.renderProgress();
@@ -203,6 +206,7 @@
     subtitles:()=>AppButtons.press('subtitles'),
     favorite:()=>AppButtons.press('favorite'),
     restart:()=>AppButtons.press('restart'),
+    next:()=>AppButtons.press('next'),
     pip:()=>Events.emit('player:enter-pip'),
     fullscreen(){
       Orientation.reset();

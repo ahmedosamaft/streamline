@@ -389,7 +389,7 @@ The `<video>` event handlers run through `isolated(...steps)`: each step is guar
 
 ### Status, resume, progress, end
 
-`clearLoadingMsg()` (first data) cancels the start timer and emits `player:status {state:'ready'}`. `applyResumeIfNeeded()` seeks to `resumeTarget` once the duration is known (hls: also on `MANIFEST_PARSED`). `updatePlaybackProgress()` stores position, duration and percent (a title counts as completed when the position is within 20 s of the end or past 96 percent, for durations over 30 s) and `seriesLast` for episodes. `onPlaybackEnded()` marks completion and auto-advances to the next episode. `step(d)` (CH up/down, PageUp/PageDown) plays the previous or next item of the current list. `closePlayer()` bumps the generation, saves progress, leaves fullscreen, stops the supervisor and engines, clears `src`, renders and emits `player:close`.
+`clearLoadingMsg()` (first data) cancels the start timer and emits `player:status {state:'ready'}`. `applyResumeIfNeeded()` seeks to `resumeTarget` once the duration is known (hls: also on `MANIFEST_PARSED`). `updatePlaybackProgress()` stores position, duration and percent (a title counts as completed when the position is within 20 s of the end or past 96 percent, for durations over 30 s) and `seriesLast` for episodes. `onPlaybackEnded()` marks completion and auto-advances to the next episode. **Next episode:** `Core.Catalog.nextEpisode(series, ep)` / `seriesOfEpisode(list, ep)` (pure, unit-tested) find the episode after the open one (the list is in season/episode order, so a season boundary is crossed); `nextEpisodeOf(item)` in `js/app.js` is what both the auto-advance and the buttons use. `syncNextEpisodeButtons()` (called by `render()`) shows `#nextEpBtn` (now-playing actions; the phone overlay mirrors it as `data-act="next"`, class `can-next`) and `#fsNextBtn` (fullscreen bar) only while the open title is an episode with a following one; `playNextEpisode()` is their click, the `N` key and the Next-track media key (`MediaTrackNext`, 176). An episode resumed from the history plays before its series' episodes are known, so `play()` calls `ensureSeriesEpisodes()`, which loads them quietly (the IndexedDB copy, else `get_series_info` through `fetchSeriesEpisodes`, one load per series) and then shows the button. `step(d)` (CH up/down, PageUp/PageDown) plays the previous or next item of the current list. `closePlayer()` bumps the generation, saves progress, leaves fullscreen, stops the supervisor and engines, clears `src`, renders and emits `player:close`.
 
 ### Safety net (`js/safety-net.js`)
 
@@ -401,7 +401,7 @@ A thin view over the existing player: it reads state from the `<video>`, the app
 
 | Module | Job |
 |---|---|
-| `AppButtons` | maps names to `#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#fs`, `#closePlayerBtn`; `press`, `shown`, `on`, `observe` |
+| `AppButtons` | maps names to `#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#nextEpBtn`, `#fs`, `#closePlayerBtn`; `press`, `shown`, `on`, `observe` |
 | `Overlay` | builds `.mp` inside `#stage` (before `#subOv`) and mirrors state as classes: `paused live loading err fav cc can-restart can-episodes can-pip show scrub` |
 | `Controls` | show / auto-hide after 3.5 s (`AUTO_HIDE_MS`); pinned while paused, loading, failed or scrubbing |
 | `COMMANDS` | what each button does (press an app button or emit `player:set-fullscreen` / `player:enter-pip`) |

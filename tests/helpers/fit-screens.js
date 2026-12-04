@@ -84,7 +84,7 @@ async function settlePlayer(app, { fullscreen }) {
     subState.enabled = true;
     subState.label = 'Arabic (Saudi Arabia) - forced captions';
     updateSubBtnLabel();
-    for (const id of ['restartBtn', 'openSeriesCurBtn', 'subBtn', 'playPauseBtn', 'seekBackBtn', 'seekFwdBtn', 'closePlayerBtn']) document.getElementById(id).hidden = false;
+    for (const id of ['restartBtn', 'openSeriesCurBtn', 'nextEpBtn', 'subBtn', 'playPauseBtn', 'seekBackBtn', 'seekFwdBtn', 'closePlayerBtn', 'fsNextBtn']) document.getElementById(id).hidden = false;
     render();
     if (fs && !isFullscreen()) setFullscreen(true);
     if (!fs && isFullscreen()) exitFullscreenMode();

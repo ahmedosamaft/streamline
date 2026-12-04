@@ -201,6 +201,100 @@ suite('series', {}, ({ t, profile }) => {
     assert.match(await app.evaluate(() => document.querySelector('#title').textContent), /S01E02/);
   });
 
+  // ---- the Next episode button ----
+  const waitEpisode = (app, code) => app.page.waitForFunction((c) => document.querySelector('#title').textContent.includes(c), code, { timeout: 20000 });
+  /** Where a Next button is on offer right now: the now-playing actions, the fullscreen bar, the phone's overlay. */
+  const nextOffers = (app) => app.evaluate(() => ({ now: !document.querySelector('#nextEpBtn').hidden, bar: !document.querySelector('#fsNextBtn').hidden, phone: Boolean(document.querySelector('.mp')) && document.querySelector('.mp').classList.contains('can-next') }));
+  const openRow = (app, id) => app.evaluate((x) => document.querySelector(`#list .ch[data-item-id="${x}"]`).click(), id);
+  /** The phone's controls come up with a tap on the picture, which also hides them again: tap only when they are not shown. */
+  async function showPhoneControls(app) {
+    if (await app.evaluate(() => document.querySelector('.mp').classList.contains('show'))) return;
+    await app.tap('#stage');
+    await app.page.waitForFunction(() => document.querySelector('.mp').classList.contains('show'), null, { timeout: 4000 });
+  }
+  /** Presses Next the way a person on this profile does: a tap on the phone's overlay, the remote's arrows and OK on the TV's fullscreen bar, a click on the actions. */
+  async function pressNext(app) {
+    if (profile === 'mobile') {
+      await showPhoneControls(app);
+      await app.tap('.mp [data-act="next"]');
+    } else if (profile === 'tv') {
+      await app.evaluate(() => showFsCtrlBar('play'));
+      for (let i = 0; i < 8 && (await app.evaluate(() => tvFocusedEl && tvFocusedEl.id)) !== 'fsNextBtn'; i++) await app.press('Right');
+      assert.equal(await app.evaluate(() => tvFocusedEl && tvFocusedEl.id), 'fsNextBtn', 'the arrows of the remote reach Next episode on the fullscreen bar');
+      await app.press('Enter');
+    } else {
+      await app.tap('#nextEpBtn');
+    }
+  }
+
+  t('Next episode plays the following episode, goes on over the end of a season, and is not offered after the last one', async (app) => {
+    await openSeries(app, 'Nile Detectives');
+    const rows = await episodeRows(app);
+    await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[0].id}"]`));
+    await app.waitPlaying({ minTime: 1 });
+    await app.page.waitForFunction(() => !document.querySelector('#nextEpBtn').hidden, null, { timeout: 5000 });
+    const offered = await nextOffers(app);
+    assert.equal(offered.now && offered.bar, true, 'both the now-playing actions and the fullscreen bar offer it');
+    if (profile === 'mobile') {
+      await app.page.waitForFunction(() => document.querySelector('.mp').classList.contains('can-next'), null, { timeout: 4000 });
+      await showPhoneControls(app);
+      const g = await app.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const next = r('.mp [data-act="next"]'), full = r('.mp [data-act="fullscreen"]'), time = r('.mp-time');
+        return { nextL: next.left, nextR: next.right, w: next.width, h: next.height, fullL: full.left, fullR: full.right, timeR: time.right, vw: innerWidth };
+      });
+      assert.ok(g.w >= 40 && g.h >= 40, `a thumb-sized target (${g.w}x${g.h})`);
+      assert.ok(g.nextL >= g.timeR && g.nextR <= g.fullL + 0.5 && g.fullR <= g.vw, `Next sits between the time and the fullscreen button inside the screen: ${JSON.stringify(g)}`);
+    }
+    await pressNext(app);
+    await waitEpisode(app, 'S01E02');
+    await app.waitPlaying({ minTime: 0.5 });
+    await openRow(app, rows[7].id); // the last of season 1
+    await waitEpisode(app, 'S01E08');
+    await pressNext(app);
+    await waitEpisode(app, 'S02E01');
+    await openRow(app, rows[23].id); // the last of the series
+    await waitEpisode(app, 'S03E08');
+    await app.page.waitForFunction(() => document.querySelector('#nextEpBtn').hidden && document.querySelector('#fsNextBtn').hidden && !document.querySelector('.mp')?.classList.contains('can-next'), null, { timeout: 5000 });
+  });
+
+  t('a movie and a channel have no Next episode button', async (app) => {
+    await app.search('Midnight Harbor');
+    await app.tap(app.card('Midnight Harbor'));
+    await app.waitPlaying({ minTime: 1 });
+    assert.deepEqual(await nextOffers(app), { now: false, bar: false, phone: false });
+  });
+
+  t('N and the media key Next track play the following episode', { profiles: ['desktop', 'tv'] }, async (app) => {
+    await openSeries(app, 'Nile Detectives');
+    const rows = await episodeRows(app);
+    await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[0].id}"]`));
+    await app.waitPlaying({ minTime: 1 });
+    await app.press('n');
+    await waitEpisode(app, 'S01E02');
+    await app.waitPlaying({ minTime: 0.5 });
+    await app.press('NextTrack');
+    await waitEpisode(app, 'S01E03');
+  });
+
+  t('an episode resumed from the history gets its Next button once the episodes of its series are known', async (app) => {
+    await openSeries(app, 'Nile Detectives');
+    const rows = await episodeRows(app);
+    await app.tap(app.page.locator(`#list .ch[data-item-id="${rows[0].id}"]`));
+    await app.waitPlaying({ minTime: 1.5 });
+    await app.closePlayerUi();
+    await app.page.waitForFunction(() => document.body.classList.contains('no-media'), null, { timeout: 10000 });
+    await app.reload(); // a new start: no series has its episodes in memory
+    await app.section('history');
+    await app.page.waitForFunction(() => document.querySelectorAll('#list .ch').length > 0, null, { timeout: 10000 });
+    assert.equal(await app.evaluate(() => catalog.series.some((s) => Array.isArray(s.episodes) && s.episodes.length)), false, 'nothing was loaded by the restart');
+    await app.tap(app.page.locator('#list .ch').first());
+    await app.waitPlaying({ minTime: 0.5 });
+    await app.page.waitForFunction(() => !document.querySelector('#nextEpBtn').hidden, null, { timeout: 10000 });
+    await pressNext(app);
+    await waitEpisode(app, 'S01E02');
+  });
+
   t('a series with no episodes says so instead of showing an empty page', async (app) => {
     await openSeries(app, 'Empty Series', 'Empty Series', 'empty');
     assert.match(await app.evaluate(() => document.querySelector('#list').textContent), /no episodes/i);

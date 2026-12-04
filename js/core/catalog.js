@@ -525,9 +525,34 @@
     return { episodes, plot: (data && data.info && data.info.plot) || '' };
   }
 
+  /**
+   * The series item an episode belongs to: by series key, then by the provider's series id, then by name.
+   * @param {object[]} seriesList catalog.series
+   * @param {{kind?:string,seriesKey?:string,seriesId?:any,seriesName?:string}} ep an episode (also one rebuilt from the history)
+   * @returns {object|null}
+   */
+  function seriesOfEpisode(seriesList, ep) {
+    if (!ep || ep.kind !== 'episode' || !Array.isArray(seriesList)) return null;
+    return seriesList.find(s => (ep.seriesKey && s.id === ep.seriesKey) || (ep.seriesId && String(s.seriesId) === String(ep.seriesId)) || (ep.seriesName && s.name === ep.seriesName)) || null;
+  }
+
+  /**
+   * The episode that plays after `ep` (a series keeps its episodes in season/episode order, so the first of the next season follows the
+   * last of this one). Null when `ep` is the last one, is not in the list, or the series has no loaded episode list yet.
+   * @param {{episodes?:object[]}|null} series
+   * @param {{id:string}} ep
+   * @returns {object|null}
+   */
+  function nextEpisode(series, ep) {
+    const list = series && series.episodes;
+    if (!ep || !Array.isArray(list)) return null;
+    const i = list.findIndex(e => e.id === ep.id);
+    return i >= 0 ? list[i + 1] || null : null;
+  }
+
   return {
     hydrate, damageText, serialize, persistPayload, partialOf, fastBootSnapshot, findPreferredVodGroup, buildGroupIndex, dedupe,
-    parseEpisodeName, classifyEntry, fromM3U, seriesEpisodes, SERIES_PIN_RES, SERIES_PIN_EXCLUDE,
+    parseEpisodeName, classifyEntry, fromM3U, seriesEpisodes, seriesOfEpisode, nextEpisode, SERIES_PIN_RES, SERIES_PIN_EXCLUDE,
     SECTIONS, SECTION_LABEL, readAnswer, xtreamSection, describeFailure, sameAccount, mergeSections, sectionLabels
   };
 });

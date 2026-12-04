@@ -48,6 +48,7 @@ Streamline is a modern IPTV player for Windows, macOS, Linux, **Android**, and *
 - Add `Start Over` support for restarting a VOD item.
 - Continue the most recently watched series episode.
 - Auto-advance to the next episode after a series episode finishes.
+- A **Next episode** button on the player controls (the now-playing actions, the fullscreen bar and the phone's overlay) while a series episode with a following one is playing, also across seasons; `N` or the keyboard's Next-track key does the same.
 - Remove individual history entries or clear the complete history.
 - Persist favorites, viewing history, and playback progress locally.
 
@@ -176,7 +177,7 @@ When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggl
 |---|---|
 | `D-Pad Up / Down / Left / Right` | Navigate 5-way focus across the left rail, hero banner, category chips, poster carousels/grid, player frame, dialogs, and virtual keyboard (`Left` from the first poster returns to the rail) |
 | `Left / Right` (in Fullscreen) | Continuously scrub backward / forward along the **Fullscreen Timeline Bar** (with burst acceleration: `10s` → `20s` → `30s` → `60s`) without jumping onto the control buttons |
-| `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play` / `Pause`, `-10s`, `+10s`, `Subtitles`, `Start over`, `Minimize`) |
+| `Down / Up` (in Fullscreen) | Move between the **Fullscreen Timeline Bar** and the **Fullscreen Control Buttons** (`Play` / `Pause`, `-10s`, `+10s`, `Next episode` while a series episode with a following one plays, `Subtitles`, `Start over`, `Minimize`) |
 | `OK / Enter (Wheel Click)` | Activate focused item, open **On-Screen Virtual Keyboard** on inputs, open **TV Option Picker** on dropdowns, enter Fullscreen on the video frame, or pause/resume & show the **Fullscreen Control Bar** in Fullscreen |
 | `BACK` (`Keycode 461` / `Escape`) | Close Virtual Keyboard / Option Picker / Dialogs, exit Fullscreen, return from Series episode view, close the active player to return to the full-screen catalog, or prompt to exit to webOS Home |
 | `🔴 Red Button` (`403`) | Add / remove the focused or currently playing item to **♥ Favorites** (or **Delete** when inside the Virtual Keyboard) |
@@ -205,6 +206,7 @@ When **TV Mode** is active (enabled by default on LG webOS / Smart TVs and toggl
 | `Up Arrow` | Increase volume by 5 percent (in Fullscreen or when TV Mode is off) |
 | `Down Arrow` | Decrease volume by 5 percent (in Fullscreen or when TV Mode is off) |
 | `M` | Mute or unmute |
+| `N` | Play the next episode of the series being watched (also the keyboard's Next-track key) |
 | `Space` | Play or pause |
 | `/` | Focus search (opens On-Screen Keyboard when TV Mode is on) |
 | `F` or `F11` | Enter or exit fullscreen |

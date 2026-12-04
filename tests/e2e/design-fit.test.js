@@ -56,7 +56,7 @@ async function play(app, kind) {
 
 /** The worst case for the width of every bar: every button shown, a very long title, a long time. */
 const worstCase = (app) => app.evaluate((title) => {
-  for (const id of ['fsRestartBtn', 'restartBtn', 'openSeriesCurBtn', 'subBtn', 'playPauseBtn', 'seekBackBtn', 'seekFwdBtn', 'closePlayerBtn']) document.getElementById(id).hidden = false;
+  for (const id of ['fsRestartBtn', 'fsNextBtn', 'restartBtn', 'openSeriesCurBtn', 'nextEpBtn', 'subBtn', 'playPauseBtn', 'seekBackBtn', 'seekFwdBtn', 'closePlayerBtn']) document.getElementById(id).hidden = false;
   document.getElementById('title').textContent = title;
   document.getElementById('fsTitle').textContent = title;
   document.getElementById('fsTime').textContent = '02:13:45 / 02:45:00';
@@ -153,11 +153,15 @@ suite('design-fit', {}, ({ t, profile }) => {
     const GLYPHS = /[\u2190-\u21FF\u23E9-\u23FA\u25A0-\u25FF\u2600-\u27BF\uFE0F]|II\b/;
     const barText = await app.evaluate(() => document.getElementById('fsCtrlBar').textContent.replace(/\s+/g, ' '));
     assert.doesNotMatch(barText, GLYPHS, `the bar's text: ${barText}`);
-    const labels = await app.evaluate(() => [...document.querySelectorAll('.fs-btns button')].map((b) => b.textContent.trim()));
-    assert.deepEqual(labels, ['Play', '-10s', '+10s', 'Arabic (Saudi Arabia) - forced captions', 'Start over', 'Minimize']); // paused, with a subtitle on
+    const labels = await app.evaluate(() => [...document.querySelectorAll('.fs-btns button:not([hidden])')].map((b) => b.textContent.trim()));
+    assert.deepEqual(labels, ['Play', '-10s', '+10s', 'Arabic (Saudi Arabia) - forced captions', 'Start over', 'Minimize']); // paused, with a subtitle on; no Next episode for a movie
     // every button carries its icon as a CSS-masked inline SVG
-    const icons = await app.evaluate(() => [...document.querySelectorAll('.fs-btns button')].map((b) => /url\(/.test(getComputedStyle(b, '::before').webkitMaskImage || getComputedStyle(b, '::before').maskImage || '')));
+    const icons = await app.evaluate(() => [...document.querySelectorAll('.fs-btns button:not([hidden])')].map((b) => /url\(/.test(getComputedStyle(b, '::before').webkitMaskImage || getComputedStyle(b, '::before').maskImage || '')));
     assert.deepEqual(icons, [true, true, true, true, true, true]);
+    // so does Next episode, which only an episode with one after it shows
+    const next = await app.evaluate(() => { const b = document.getElementById('fsNextBtn'); b.hidden = false; const m = getComputedStyle(b, '::before'); const out = { icon: /url\(/.test(m.webkitMaskImage || m.maskImage || ''), text: b.textContent.trim() }; b.hidden = true; return out; });
+    assert.deepEqual(next, { icon: true, text: 'Next episode' });
+    assert.doesNotMatch(next.text, GLYPHS);
     const hud = async (key) => {
       await app.press(key);
       return app.evaluate(() => document.getElementById('seekHud').textContent);

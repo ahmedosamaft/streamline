@@ -66,6 +66,7 @@ const KEYS = {
   Stop: { key: 'MediaStop', keyCode: 413 },
   Rewind: { key: 'MediaRewind', keyCode: 412 },
   FastForward: { key: 'MediaFastForward', keyCode: 417 },
+  NextTrack: { key: 'MediaTrackNext', keyCode: 176 },
   ChUp: { key: 'ChannelUp', keyCode: 427 },
   ChDown: { key: 'ChannelDown', keyCode: 428 }
 };

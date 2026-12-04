@@ -361,7 +361,7 @@ await app.close();
 - [ ] Anything logged passes through `logApp` / `Core.Redact`; no raw URL or `xtSession` in `console.log`.
 - [ ] Every new interactive element is reachable by D-pad with a visible, unclipped, **static** `.tv-focus` (no transform or transition); Back peels layers in order; a new dialog has its `DialogManager` order entry, `BackNavigator` handler, `getDefaultFocusInDialog` case and a line in `player-tvdialogs.test.js`.
 - [ ] Catalog refresh rules are only changed in `js/core/refresh.js` (with `core-refresh-plan.test.js`): a saved catalog is never swapped by a background refresh.
-- [ ] No hidden player button (`#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#fs`, `#closePlayerBtn`) renamed or removed.
+- [ ] No hidden player button (`#playPauseBtn`, `#seekBackBtn`, `#seekFwdBtn`, `#subBtn`, `#favCur`, `#restartBtn`, `#openSeriesCurBtn`, `#nextEpBtn`, `#fs`, `#closePlayerBtn`) renamed or removed.
 - [ ] Colours, sizes and timings come from `styles/tokens.css`; a light and a dark theme checked; no new `backdrop-filter`, large blur, animated shadow or loop without a `body.fx-lite` variant; animations use `transform`/`opacity`; lists stay capped.
 - [ ] No emoji icons; no features newer than Chromium 120.
 - [ ] Failures end in `failStep` / `failPlayback`; async play-path work checks `playGen`; movie files never reach hls.js; libraries load through `LibraryLoader`.
