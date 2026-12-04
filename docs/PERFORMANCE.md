@@ -277,6 +277,40 @@ What did **not** pay, and why it was left out:
 - **Lazy initialisation after first interactive** (item 6, except the hero): JavaScript is small on the cold path and now below the baseline (TV 6x, `app.js` evaluation until ready: cold 78 to 42 ms, warm 194 to 150 ms; all scripts 95 to 55 ms cold; mobile 4x: about 200 ms of 897 ms in all). What it does is needed for the first render (`catalog.hydrate`, `Library.addIndex`, `Text.foldInto`) or already runs after ready (the search warm-up); the time is native style, layout and font shaping (a first layout of 245 ms at 4x, the same in the baseline). The hero backdrop does not exist on the TV (fx-lite), so only its mobile and desktop paint was worth moving.
 - **A flat longer search debounce**: see the `debounce` row; it only delays the answer (+366 ms) and does not lower the cost of a burst in which every key is already a separate render.
 
+### After the start-up idle gate and the early requests (`r3/mobile-cold`)
+
+The quiet-host series of 4 December 2026 showed the one open gate: mobile 4x cold catalog ready at +2 % to +9 % over the baseline (935 against 921 ms; 950 against 868 in the first series), where the traces put the extra 50 ms into `FunctionCall` (callbacks from idle slots, 9.8 to 62.9 ms before ready), of which the hero backdrop's decode and `drawImage` was 37 ms. The cause is the shape of a cold start: the catalog arrives in three answers (movies, channels, series), and an idle slot that falls between two of them (the tail of the list, the search index, the backdrop all ask for one as soon as they exist) delays the next answer by the length of its task. Two changes:
+
+- **`ListChunks.gate`** (`js/list-chunks.js`, `bootIdle` in `js/app.js`): idle requests made before the start-up load is over wait, and are handed to the real `requestIdleCallback` when the boot IIFE ends (or `BOOT_IDLE_MAX_MS` = 2.5 s after the script started, whichever comes first). The list tail, the search warm-up and the hero backdrop use it; a query typed before the index exists builds it itself.
+- **Early requests** (`askRest()` in `loadViaXtream`): the channels and the series are asked for as soon as the movie answer has arrived, before it is parsed and drawn (parsing and the first layout take hundreds of ms at 4x and 6x, during which the connection used to sit idle), and read in the same order as before. A cancelled load leaves no unhandled rejection.
+
+Interleaved, `--images raster`, HTTP cache off, medians, the host idle (3 % CPU). "Before" is the tree without these two changes.
+
+Mobile 4x, default catalog, 5 reps:
+
+| Phase | Baseline (ms) | Before (ms) | Now (ms) |
+|---|---|---|---|
+| cold boot: catalog ready | 921 | 935 (+2 %) | 729 (-21 %) |
+| cold boot: first cards painted | 371 | 363 (-2 %) | 371 (+0 %) |
+| warm boot: catalog ready | 446 | 386 (-13 %) | 382 (-14 %) |
+| warm boot: first cards painted | 195 | 203 (+4 %) | 200 (+3 %) |
+
+TV 6x, default catalog, 4 reps:
+
+| Phase | Baseline (ms) | Before (ms) | Now (ms) |
+|---|---|---|---|
+| cold boot: catalog ready | 1594 | 1395 (-12 %) | 1290 (-19 %) |
+| cold boot: first cards painted | 1002 | 918 (-8 %) | 938 (-6 %) |
+| warm boot: catalog ready | 737 | 562 (-24 %) | 561 (-24 %) |
+| warm boot: first cards painted | 342 | 260 (-24 %) | 258 (-25 %) |
+| tab switch p50 | 240 | 119 (-51 %) | 118 (-51 %) |
+| chip switch p50 | 141 | 109 (-23 %) | 104 (-27 %) |
+| D-pad, 20 presses, busy | 2795 | 1368 (-51 %) | 1349 (-52 %) |
+| search burst "harbo", busy | 420 | 743 (+77 %) | 743 (+77 %) |
+| movie start, busy | 2345 | 1511 (-36 %) | 1477 (-37 %) |
+
+The work did not disappear, it moved behind the first screen: the busy time after ready on a TV cold boot went from 226 to 324 ms (the baseline's was 337 ms). The earlier mobile tab, chip, search and movie-start numbers of the same quiet host (4 reps, the tree before the gate): tab p50 120 to 44 ms, chip p50 71 to 43 ms, search burst busy 190 to 326 ms, movie start busy 924 to 575 ms. The huge catalog (32k movies, 3 reps, before the gate): cold ready 4,013 to 3,050 ms, tab p50 513 to 120 ms, search burst busy 1,605 to 871 ms; it was not re-run with the gate.
+
 ### Other measurements worth keeping
 
 - **CSS is not the problem.** Bisect at 1x, 25 rounds, interleaved (`css-bench.js`): the head's 92,764-byte CSS costs 2.60 ms first style and 1.60 ms recalc against 1.90 / 1.00 for the baseline's own shell and CSS; without `mobile.css` 2.40 / 1.60, without `player.css` 2.40 / 1.60, with `var()` baked to literals 2.30 / 1.40; removing `:has()`, `:not()`, pseudo-elements, masks, shadows, transitions, gradients or `calc()` stays within +-0.3 ms each. Static CSS grew from 71.2 to 92.8 KB, 698 to 780 rules, 823 to 942 selectors, `var()` uses 328 to 886. The head's style cost is **more elements and per-card work**: 300 TV cards cost 32.5 ms (parse 3.7, style 6.6, layout 22.2) against 28.1 ms (+16 %, about +26 ms at 6x).
@@ -325,33 +359,36 @@ Android device numbers (`startup`, `trace`, `memory`, `huge` scenarios: device, 
 
 ## Gates
 
-A gate is a rule the remaining performance work is judged by: it passes when the merged tree is not worse than the pre-sprint baseline on the same machine, in the same interleaved series (`forensics/series.js`), with `--images raster`. "Baseline" and "Now" below are medians of one interleaved series per cell, 3 to 10 reps, taken on a shared and busy host on 30 November 2026 ([the numbers](#after-the-js-render-pipeline-work-r2perf-js)); thin margins are named. The quiet-host series that closes the gates is still to be recorded (commands: [STATUS.md](STATUS.md#resume-commands-windows-powershell)).
+A gate is a rule the remaining performance work is judged by: it passes when the merged tree is not worse than the pre-sprint baseline on the same machine, in the same interleaved series (`forensics/series.js`), with `--images raster`. "Baseline" and "Now" below are medians of one interleaved series per cell, taken on a quiet host (3 % CPU, no other browser, build or emulator running) on 4 December 2026 with the merged tree (all of `r2/*` and `r3/mobile-cold`): TV 6x and mobile 4x cold and warm boots 4 and 5 reps, the other phases 4 reps ([the numbers](#after-the-start-up-idle-gate-and-the-early-requests-r3mobile-cold)); thin margins are named. Not measured on the real TV or a real phone: those numbers need the device.
 
 ### TV, default catalog, 6x CPU
 
 | Gate | Baseline (ms) | Now (ms) | Status |
 |---|---|---|---|
-| cold boot: catalog ready at most the baseline | 1706 | 1388 (-19 %, 3/3 reps) | met |
-| cold boot: first cards at most the baseline | 1081 | 1037 (-4 %, 3/3) | met, thin margin |
-| warm boot: catalog ready at most the baseline + 5 % | 906 (limit 951) | 720 (-21 %, 3/3) | met |
-| warm boot: first cards at most the baseline | 443 | 330 (-26 %, 3/3) | met |
-| tab switch p50 at most the baseline | 283 | 155 (-45 %) | met |
-| chip switch p50 at most the baseline | 169 | 147 (-13 %) | met |
-| D-pad, 20 presses, busy at most the baseline | 3260 | 1800 (-44 %, 3/3) | met |
-| search burst (5 keys) busy at most 1,200 ms | 490 | 928; in an earlier session 674 against 1164 | met; the margin was 36 ms in the earlier session |
-| movie start at most the baseline | 2031 | 1311 (-35 %, 3/3) | met |
-| the huge catalog must not regress | 4879 cold ready, 717 tab p50 | 3419 (-30 %), 183 (-74 %) | met (every cell faster, [results](#after-the-js-render-pipeline-work-r2perf-js)) |
+| cold boot: catalog ready at most the baseline | 1594 | 1290 (-19 %) | met |
+| cold boot: first cards at most the baseline | 1002 | 938 (-6 %) | met |
+| warm boot: catalog ready at most the baseline + 5 % | 737 (limit 774) | 561 (-24 %) | met |
+| warm boot: first cards at most the baseline | 342 | 258 (-25 %) | met |
+| tab switch p50 at most the baseline | 240 | 118 (-51 %) | met |
+| chip switch p50 at most the baseline | 141 | 104 (-27 %) | met |
+| D-pad, 20 presses, busy at most the baseline | 2795 | 1349 (-52 %) | met |
+| search burst (5 keys) busy at most 1,200 ms | 420 | 743 | met (+77 % against the baseline, 457 ms under the limit) |
+| movie start (busy) at most the baseline | 2345 | 1477 (-37 %) | met |
+| the huge catalog must not regress | 4013 cold ready, 513 tab p50, 1605 search busy | 3050 (-24 %), 120 (-77 %), 871 (-46 %) | met: every cell faster (measured before the start-up gate, which does not touch lists after boot) |
 
 ### Mobile, default catalog, 4x CPU
 
 | Gate | Baseline (ms) | Now (ms) | Status |
 |---|---|---|---|
-| cold boot: catalog ready at most the baseline + 2 % | 975 (limit 995) | 977 (+0 %; 10 reps, paired median +53 ms, faster in 4/10) | at the limit and inside the noise: **confirm on a quiet host** (a 3-rep series in a quiet window read +23 % before the hero commit) |
-| warm boot: ready and first cards at most the baseline | 456 / 206 | 390 / 204 (-15 % / -1 %) | met |
-| tab and chip switch p50 at most the baseline | 141 / 99 | 61 / 65 | met |
-| search burst busy at most 1,000 ms | 270 | 413; in an earlier session 298 against 640 | met |
+| cold boot: catalog ready at most the baseline + 2 % | 921 (limit 939) | 729 (-21 %) | met |
+| cold boot: first cards at most the baseline | 371 | 371 (+0 %) | met |
+| warm boot: catalog ready at most the baseline | 446 | 382 (-14 %) | met |
+| warm boot: first cards at most the baseline | 195 | 200 (+3 %) | **thin**: +5 ms in this series and +5 ms in the one before it (161 to 166), inside the run-to-run noise of a 4-rep median; nothing was found that would cost it |
+| tab and chip switch p50 at most the baseline | 120 / 71 | 44 / 43 | met (-63 % / -40 %) |
+| search burst busy at most 1,000 ms | 190 | 326 | met |
+| movie start (busy) at most the baseline | 924 | 575 (-38 %) | met |
 
-What is left to close the gates: the quiet-host series (it should not move the TV cells; the mobile cold ready cell is the one that can flip), a combined run with the `perf-css` branch (the two overlap on tab and chip), and a look on the real TV.
+What is left: the real TV and a real phone (the numbers above are Chrome with a CPU throttle: they approximate the processor, not the GPU, memory bandwidth or storage), and the Android device numbers.
 
 ## Roadmap (what is done, what is left)
 
@@ -360,12 +397,13 @@ What is left to close the gates: the quiet-host series (it should not move the T
 | # | Item | Status | Result (TV 6x unless noted) |
 |---|---|---|---|
 | 1 | **Progressive first paint of lists**: write the head (the hero and the first 48 cards, 24 on a phone, 24 search results) and hand the rest to idle chunks | **done**: `dbb4009` (merge of `wip/perf-js`, `js/list-chunks.js`), `33a1474` | tab p50 487 to 218 ms (-266, 8/8), chip -36 ms, click to playing -87 ms; mobile 4x tab 213 to 77 ms; cold ready -84 ms, cold first cards -80 ms, warm ready -25 ms against the tree before it (4 reps); huge catalog tab p50 717 to 183 ms against the baseline |
-| 2 | **content-visibility on grid cards, posters without an `opacity:0` start, a batched image handler.** Cards get the ring's room as padding cancelled by a negative margin (paint containment would clip the 12 px TV ring) and an estimated `contain-intrinsic-size`; only a desktop with full effects fades the first 8 images of a burst in, in one animation frame. Rejected from the prototype: skipping the cards of a strip, and taking `isolation` off the thumbnails ("Known costs") | **done**: `r2/perf-css`, verified by `tests/e2e/card-skip.test.js`, the e2e files of the checklist and parity screenshots | in-page A/B against master (see the rendering row above): TV 6x tab -146 ms, chip -22 ms, painted from nothing -23 ms; phone 4x tab -55 ms, chip -28 ms. Overlaps with item 1 (the tests agent measured -233 ms for both against -216 ms for progressive alone on the tab): the combined series of the merged tree is the next measurement || 3 | **Search: adaptive debounce and cheaper results** | **done**: `2fe61ee` | burst "harbo" busy 1,760 to 1,164 ms (TV, gate 1,200) and 1,289 to 640 ms (mobile, gate 1,000) against the tree before it |
+| 2 | **content-visibility on grid cards, posters without an `opacity:0` start, a batched image handler.** Cards get the ring's room as padding cancelled by a negative margin (paint containment would clip the 12 px TV ring) and an estimated `contain-intrinsic-size`; only a desktop with full effects fades the first 8 images of a burst in, in one animation frame. Rejected from the prototype: skipping the cards of a strip, and taking `isolation` off the thumbnails ("Known costs") | **done**: `r2/perf-css`, verified by `tests/e2e/card-skip.test.js`, the e2e files of the checklist and parity screenshots | in-page A/B against master (see the rendering row above): TV 6x tab -146 ms, chip -22 ms, painted from nothing -23 ms; phone 4x tab -55 ms, chip -28 ms. Overlaps with item 1 (the tests agent measured -233 ms for both against -216 ms for progressive alone on the tab): the combined series of the merged tree (4 December, [below](#after-the-start-up-idle-gate-and-the-early-requests-r3mobile-cold)) reads tab p50 -51 % and chip p50 -27 % against the baseline on the TV |
+| 3 | **Search: adaptive debounce and cheaper results** | **done**: `2fe61ee` | burst "harbo" busy 1,760 to 1,164 ms (TV, gate 1,200) and 1,289 to 640 ms (mobile, gate 1,000) against the tree before it |
 | 4 | **Movie start without rebuilding the list**: the playing row is marked in place | **done**: `714cc90` | zapping step to painted 597 to 87 ms (8/8), busy -3,510 ms; click to playing 2031 to 1311 ms against the baseline |
 | 5 | **Forced-layout reads once per move** | **rejected**: -0.7 ms per D-pad press (8/8), a risk for the golden traces | see [Results](#after-the-js-render-pipeline-work-r2perf-js) |
-| 6 | Smaller boot items: lazy vocabulary and monogram initials, hero backdrop on idle, dialogs and the SVG sprite out of the first parse, one `rAF`-batched pass for image load handlers, fewer re-renders | hero backdrop on idle **done** (`1f60b97`, mobile cold: -74 ms busy until ready, 5/6 reps); the rest **left**: JavaScript is already small on the cold path (about 200 ms of 897 ms on mobile), the vocabulary and the initials are not on it, the image handler is the batched one of `perf-css` | warm ready is already below the baseline (-21 % TV, -15 % mobile) |
+| 6 | Smaller boot items: lazy vocabulary and monogram initials, hero backdrop on idle, dialogs and the SVG sprite out of the first parse, one `rAF`-batched pass for image load handlers, fewer re-renders | hero backdrop on idle **done** (`1f60b97`); idle work held until the first load is over and the channels and series asked for early **done** (`r3/mobile-cold`: mobile cold ready -21 %, TV cold ready -19 % against the baseline); the rest **left**: JavaScript is already small on the cold path (about 200 ms of 897 ms on mobile), the vocabulary and the initials are not on it, the image handler is the batched one of `perf-css` | warm ready is below the baseline (-24 % TV, -14 % mobile) |
 
-Left to do: the quiet-host gate series and the real TV (see [Gates](#gates) and [STATUS.md](STATUS.md)); the combined run with `perf-css`; the tunable knobs of the list pipeline, if the TV asks for it (`LIST_HEAD.cards`, `fill`, `typing`, the 12 ms chunk budget in `listTail`).
+Left to do: the real TV (see [Gates](#gates) and [STATUS.md](STATUS.md)); the tunable knobs of the list pipeline, if the TV asks for it (`LIST_HEAD.cards`, `fill`, `typing`, the 12 ms chunk budget in `listTail`, `BOOT_IDLE_MAX_MS`).
 
 ## Performance checklist for a change
 
