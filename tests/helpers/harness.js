@@ -250,6 +250,10 @@ async function openApp(opts = {}) {
 
     const waitFor = (fn, arg, { timeout = 15000, polling = 'raf' } = {}) => page.waitForFunction(fn, arg, { timeout, polling });
 
+    /** The app asks for a failed stream again (RECONNECT: 5 times, 3 s apart) before it shows the error card. Tests of failures want the card at
+     *  once, so every page the harness loads starts with that policy off; a test that wants it sets RECONNECT.attempts itself (see player-reconnect). */
+    const quietReconnect = () => page.evaluate(() => { if (typeof RECONNECT !== 'undefined') RECONNECT.attempts = 0; }).catch(() => {});
+
     async function waitReady({ timeout = READY_TIMEOUT[stack.size] || 60000 } = {}) {
       await page.waitForFunction((s) => {
         const loader = document.querySelector(s.loader);
@@ -282,6 +286,7 @@ async function openApp(opts = {}) {
 
     async function boot({ query } = {}) {
       await page.goto(urlWith(query), { waitUntil: 'domcontentloaded' });
+      await quietReconnect();
       if (opts.ready === 'none' || login === 'none') return 'none';
       const timeout = opts.readyTimeout || READY_TIMEOUT[stack.size] || 60000;
       if (login === 'ui') {
@@ -373,10 +378,12 @@ async function openApp(opts = {}) {
 
       async reload({ ready = true } = {}) {
         await page.reload({ waitUntil: 'domcontentloaded' });
+        await quietReconnect();
         if (ready) await waitReady();
       },
       async goto(query = '', { ready = true } = {}) {
         await page.goto(urlWith(query), { waitUntil: 'domcontentloaded' });
+        await quietReconnect();
         if (ready) await waitReady();
       },
 

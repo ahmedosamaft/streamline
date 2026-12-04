@@ -23,7 +23,11 @@ let sec=historyList.length?'history':'vod',groupBySec={live:'All',vod:'All',seri
 let resumeTarget=0,resumeApplied=true,lastProgSaveTs=0,isStreamLoading=false;
 // Playback supervisor (see failPlayback): every stream must end up playing or in an error card, never an endless spinner.
 const SUPERVISOR={startMs:45000,stallMs:30000,mediaRecoveries:2};
+// A stream that fails (never starts, stalls, or the media element dies) is asked for again, resuming where it stopped: `attempts` times, `delayMs`
+// apart, before the error card appears. After `healthyMs` of playing it has earned a fresh set of attempts for the next trouble.
+const RECONNECT={attempts:5,delayMs:3000,healthyMs:10000};
 let startTimer=0,stallTimer=0,mediaRecoveries=0,activeStep=-1,activeMode='',failStep=null;
+let reconnects=0,reconnectTimer=0,healthyTimer=0; // attempts used for the open title, the pending attempt, the "has played for a while" timer
 const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
 const DEFAULT_XT_USER='392849864';
 const isSmartTvUA=Platform.isSmartTv;
@@ -1238,9 +1242,30 @@ function releaseVideo(){
   try{v.pause();v.removeAttribute('src');v.load()}catch{}
 }
 function stopSupervisor(){clearTimeout(startTimer);clearTimeout(stallTimer);startTimer=stallTimer=0}
-/** Ends playback with an error card: every step failed, the stream never started, stalled, or the media element died mid-play. */
+/** Where a title that failed was: a movie or an episode carries on from here (not from the start, not from a place saved seconds ago), a channel just reconnects. */
+function stoppedAt(c){
+  if(!c.isVod)return 0;
+  if(!resumeApplied)return resumeTarget; // the saved place was never reached: it is still where to go
+  const t=Number($('#v').currentTime);
+  return Number.isFinite(t)?t:0;
+}
+const reconnectText=attempt=>`Connection lost. Reconnecting (attempt ${attempt} of ${RECONNECT.attempts})…`;
+function cancelReconnect(){clearTimeout(reconnectTimer);clearTimeout(healthyTimer);reconnectTimer=healthyTimer=0}
+/** Asks for the stream again in RECONNECT.delayMs, carrying on at `at`. False when no attempt is left or the device is offline (the card and "net:online" handle that). */
+function scheduleReconnect(c,at){
+  if(reconnects>=RECONNECT.attempts||!navigator.onLine)return false;
+  const attempt=++reconnects,gen=playGen;
+  logApp('WARN',`Stream lost: reconnecting to "${c.name}" in ${RECONNECT.delayMs/1000} s (attempt ${attempt} of ${RECONNECT.attempts})`,playFailures.join(' | '));
+  setStageStatus('loading',reconnectText(attempt),{reconnecting:true,attempt,attempts:RECONNECT.attempts});
+  reconnectTimer=setTimeout(()=>{
+    reconnectTimer=0;
+    if(cur===c&&gen===playGen)play(c,{reconnect:true,resumeAt:at}); // closed or zapped away meanwhile: nothing to ask for
+  },RECONNECT.delayMs);
+  return true;
+}
+/** Ends playback: asks for the stream again (scheduleReconnect), or shows the error card once every step failed, the stream never started, stalled, or the media element died mid-play. */
 function failPlayback(c,reason,gen=playGen){
-  if(cur!==c||gen!==playGen)return;
+  if(cur!==c||gen!==playGen||reconnectTimer)return; // a reconnect is already on its way: late signals of the dead stream are not a new failure
   if(reason){
     playFailures.push(String(reason));
     logApp('WARN',`Playback failed for "${c.name}"`,reason);
@@ -1248,13 +1273,15 @@ function failPlayback(c,reason,gen=playGen){
   stopSupervisor();
   isStreamLoading=false;
   activeStep=-1;failStep=null;
+  const at=stoppedAt(c); // read before the element is emptied
   updatePlaybackProgress(true);
   teardown();
-  releaseVideo(); // a dead stream must not keep a connection or decoder open behind the error card
+  releaseVideo(); // a dead stream must not keep a connection or decoder open behind the error card or while it waits to reconnect
   const failure=playFailure(c);
   lastFailureRetryable=failure.retryable;
+  if(failure.retryable&&failure.auto!==false&&scheduleReconnect(c,at))return;
   logApp('ERROR',`Could not play "${c.name}"`,playFailures.join(' | '));
-  setStageStatus('error',failure.text,{retryable:failure.retryable});
+  setStageStatus('error',reconnects?`Tried ${reconnects} time${reconnects>1?'s':''} to reconnect. ${failure.text}`:failure.text,{retryable:failure.retryable});
 }
 /** hls.js can usually carry on after a decoder hiccup: give it a couple of tries before the step is abandoned. */
 function recoverMedia(){
@@ -1273,15 +1300,16 @@ function unsupportedContainer(url){
   const mime=CONTAINER_MIME[ext];
   return mime&&!$('#v').canPlayType(mime)?ext.toUpperCase():'';
 }
-/** Final "could not play" status: a missing container is final (no retry); otherwise explain the HTTP error a loader saw, or the lack of a connection. */
+/** Final "could not play" status: a missing container is final (no retry); otherwise explain the HTTP error a loader saw, or the lack of a connection.
+ *  `auto:false` marks a failure that asking again at once cannot fix (the stream is gone, the server asks for patience): the viewer may retry, the app does not. */
 function playFailure(item){
   const container=unsupportedContainer(item.url);
   if(container)return{retryable:false,text:`This device can't play ${container} files, so this title can't be played here. Try it on another device.`};
   if(!navigator.onLine)return{retryable:true,text:"You're offline. Playback will resume as soon as the connection is back."};
   const http=playFailures.map(r=>Number(/HTTP (\d{3})/.exec(r)?.[1])).find(code=>code>=400);
   if(http===401||http===403)return{retryable:true,text:`The server refused this stream (HTTP ${http}). The account may be blocked or expired, or its connection limit is reached because another device is streaming.`};
-  if(http===404)return{retryable:true,text:'The server no longer has this stream (HTTP 404). It may have been removed or renamed; refresh the playlist.'};
-  if(http===429)return{retryable:true,text:'The server is limiting requests (HTTP 429). Wait a minute, then try again.'};
+  if(http===404)return{retryable:true,auto:false,text:'The server no longer has this stream (HTTP 404). It may have been removed or renamed; refresh the playlist.'};
+  if(http===429)return{retryable:true,auto:false,text:'The server is limiting requests (HTTP 429). Wait a minute, then try again.'};
   if(http>=500)return{retryable:true,text:`The streaming server had a problem (HTTP ${http}). Try again in a moment.`};
   if(!http&&playFailures.some(r=>/timed out|stalled/i.test(r)))return{retryable:true,text:"The stream stopped responding. It may be offline, or your account's connection limit was reached. Try again in a moment."};
   return{retryable:true,text:`Could not play this stream${http?` (server replied ${http})`:''}. It may be offline, max connections reached, or format unsupported. Check Logs for details.`};
@@ -1336,6 +1364,7 @@ function play(c,opts={}){
   const item=c?.url?c:hydrateHistoryItem(c);
   if(!item?.url)return;
   const gen=++playGen;
+  if(!opts.reconnect){cancelReconnect();reconnects=0} // somebody asked for this title: its attempts start over
   const wasIdle=!cur;
   const isSameItem=cur&&cur.id===item.id;
   if(cur&&!isSameItem){updatePlaybackProgress(true);clearSubtitles(true)}
@@ -1352,7 +1381,8 @@ function play(c,opts={}){
     }
   }
   const saved=item.isVod&&!opts.fromStart?getProg(item):null;
-  resumeTarget=saved&&!saved.completed&&saved.pos>=5?saved.pos:0;
+  const carryOn=item.isVod&&opts.reconnect&&Number(opts.resumeAt)>=2?Number(opts.resumeAt):0; // a reconnect resumes exactly where the stream stopped
+  resumeTarget=carryOn||(saved&&!saved.completed&&saved.pos>=5?saved.pos:0);
   resumeApplied=resumeTarget<=0;
   seekBurstDelta=0;seekBurstTarget=null;
   recordHistory(item);
@@ -1361,11 +1391,12 @@ function play(c,opts={}){
   $('#sub').textContent=(resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)} · `:'')+(item.group||'');
   isStreamLoading=true;
   playFailures=[];
-  setStageStatus('loading',resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…');
+  if(opts.reconnect)setStageStatus('loading',reconnectText(reconnects),{reconnecting:true,attempt:reconnects,attempts:RECONNECT.attempts});
+  else setStageStatus('loading',resumeTarget>0?`Resuming from ${fmtTime(resumeTarget)}…`:'Loading…');
   render();
-  Events.emit('player:open',item);
+  if(!opts.reconnect)Events.emit('player:open',item); // a reconnect is the same open title: a docked player must not pop open, the overlay keeps its state
   const plan=buildPlayPlan(item);
-  logApp('INFO',`Playing "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
+  logApp('INFO',`${opts.reconnect?'Reconnecting to':'Playing'} "${item.name}"${resumeTarget>0?' (resume @ '+fmtTime(resumeTarget)+')':''}`,plan[0]?`mode=${plan[0].m}, url=${plan[0].url}`:'');
   stopSupervisor();
   mediaRecoveries=0;
   startTimer=setTimeout(()=>{if(gen===playGen&&isStreamLoading)failPlayback(item,'Timed out waiting for the stream to start',gen)},SUPERVISOR.startMs);
@@ -2535,6 +2566,7 @@ function closePlayer(){
   if(isFullscreen())exitFullscreenMode();
   const prevId=cur.id;
   stopSupervisor();
+  cancelReconnect();reconnects=0; // a reconnect that is waiting must not bring the title back
   teardown();
   releaseVideo();
   clearSubtitles(true);
@@ -2729,6 +2761,9 @@ function isolated(...steps){
     stallTimer=setTimeout(()=>{if(gen===playGen&&cur&&!v.paused&&v.readyState<3)failPlayback(cur,`Playback stalled for ${SUPERVISOR.stallMs/1000} s`,gen)},SUPERVISOR.stallMs);
   });
   ['playing','canplay','seeked','pause','ended','emptied'].forEach(type=>v.addEventListener(type,()=>clearTimeout(stallTimer)));
+  // A stream that plays on for RECONNECT.healthyMs has earned a fresh set of attempts; any buffering, emptying or error starts the count again.
+  v.addEventListener('playing',()=>{clearTimeout(healthyTimer);healthyTimer=reconnects?setTimeout(()=>{healthyTimer=0;reconnects=0},RECONNECT.healthyMs):0});
+  ['waiting','emptied','error'].forEach(type=>v.addEventListener(type,()=>{clearTimeout(healthyTimer);healthyTimer=0}));
   document.addEventListener('fullscreenchange',()=>{
     // Esc or a system gesture removes the class; an exit the app started itself is not the viewer leaving (a newer wish may stand)
     if(!document.fullscreenElement&&!tvMode&&!fsSelfExit)document.body.classList.remove('stage-fs');

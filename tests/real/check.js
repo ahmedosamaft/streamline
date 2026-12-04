@@ -6,9 +6,10 @@
  *   $env:SL_REAL_PW = '<password>'                       # required; typed into the form, never printed, never written to disk
  *   $env:SL_REAL_SERVER = 'http://host:port'             # optional: otherwise the form's own prefilled server is used
  *   $env:SL_REAL_USER = '<user>'                         # optional: otherwise the form's prefilled user is used
- *   node tests/real/check.js [--profile tv|mobile|desktop] [--cpu 6] [--play 0|1] [--next 0|1] [--label NAME] [--root DIR] [--ipk FILE]
+ *   node tests/real/check.js [--profile tv|mobile|desktop] [--cpu 6] [--play 0|1] [--next 0|1] [--reconnect 0|1] [--label NAME] [--root DIR] [--ipk FILE]
  *
  * --next 1 also plays two episodes of a real series one after the other, the second through the Next episode button.
+ * --reconnect 1 plays a real movie, breaks the stream (the media element's error event) and checks that the app asks for it again and carries on where it stopped.
  *
  * --ipk runs the packaged LG bundle from file:// (the way the TV loads it): the .ipk is extracted with pure Node and opened with
  * a Web0S user agent and the flags that mimic the webOS web view. Without it the app is served by server.js on a free port.
@@ -30,12 +31,12 @@ if (!PW) {
 }
 
 function parseArgs(argv) {
-  const out = { profile: 'tv', cpu: 1, play: 1, next: 0, label: 'real', root: REPO, ipk: '' };
+  const out = { profile: 'tv', cpu: 1, play: 1, next: 0, reconnect: 0, label: 'real', root: REPO, ipk: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) continue;
     const key = a.slice(2);
-    out[key] = ['cpu', 'play', 'next'].includes(key) ? Number(argv[++i]) : argv[++i];
+    out[key] = ['cpu', 'play', 'next', 'reconnect'].includes(key) ? Number(argv[++i]) : argv[++i];
   }
   return out;
 }
@@ -248,6 +249,35 @@ async function main() {
         out.nextEpisode.streamClosed = await page.evaluate(() => { const v = document.querySelector('#v'); return !v || v.paused; });
         await click('#backSeries').catch(() => {});
       }
+    }
+
+    // ---- a stream that breaks while it plays is asked for again and carries on where it stopped (the connection drop is the media element's error event) ----
+    if (args.reconnect) {
+      if (args.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await timeSwitch('vod');
+      const movie = await page.evaluate(() => (document.querySelector('#list .ch b')?.textContent || '').trim());
+      await click('#list .row-strip .ch, #list .ch');
+      const started = await page.waitForFunction(() => { const v = document.querySelector('#v'); return v && v.currentTime > 4 && !v.paused; }, null, { timeout: 60000, polling: 200 }).then(() => true).catch(() => false);
+      const stoppedAt = await page.evaluate(() => document.querySelector('#v').currentTime);
+      await page.evaluate(() => {
+        window.__plays = [];
+        const real = play;
+        play = function (c, o) { window.__plays.push({ reconnect: Boolean(o && o.reconnect), resumeAt: o && o.resumeAt ? Math.round(o.resumeAt * 10) / 10 : null }); return real.apply(this, arguments); };
+        document.querySelector('#v').dispatchEvent(new Event('error'));
+      });
+      const t1 = Date.now();
+      const said = await page.waitForFunction(() => /Reconnecting/.test(document.querySelector('#msg').textContent), null, { timeout: 5000, polling: 25 }).then(() => true).catch(() => false);
+      await shot('12-reconnecting');
+      const resumed = await page.waitForFunction((s) => { const v = document.querySelector('#v'); return v && !v.paused && v.currentTime >= s - 1 && document.querySelector('#msg').dataset.state === 'ready'; }, stoppedAt, { timeout: 90000, polling: 200 }).then(() => true).catch(() => false);
+      out.reconnect = {
+        movie: movie.slice(0, 40), started, stoppedAt: +stoppedAt.toFixed(1), said, resumed, backAfterMs: Date.now() - t1,
+        plays: await page.evaluate(() => window.__plays),
+        video: await page.evaluate(() => { const v = document.querySelector('#v'); return v ? { t: +v.currentTime.toFixed(1), w: v.videoWidth, h: v.videoHeight, err: v.error ? v.error.code : 0 } : null; })
+      };
+      await shot('13-reconnected');
+      await click('#closePlayerBtn');
+      await sleep(1200);
+      out.reconnect.streamClosed = await page.evaluate(() => { const v = document.querySelector('#v'); return !v || v.paused; });
     }
 
     out.pageErrors = errors.map(mask);
