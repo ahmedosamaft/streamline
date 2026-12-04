@@ -150,4 +150,53 @@ describe('startup refresh', () => {
       await app.close();
     }
   });
+
+  test('the channels and the series are asked for as soon as the movies have arrived, before the first screen is built, and are read in the same order', async () => {
+    stack.resetFaults();
+    const app = await h.openApp({ profile: 'desktop', stack, browser, login: 'none', ready: 'none' });
+    try {
+      await app.waitFor(() => typeof loadViaXtream === 'function' && document.getElementById('xs') !== null, null, { timeout: 10000 });
+      const log = await app.evaluate(async ({ url, user, pass }) => {
+        const asked = [];
+        const realFetch = fetchWithFallback;
+        const realSet = setCatalog;
+        fetchWithFallback = (u, ...rest) => { asked.push((String(u).match(/action=(\w+)/) || [, 'auth'])[1]); return realFetch(u, ...rest); };
+        setCatalog = (...args) => { asked.push('setCatalog'); return realSet(...args); };
+        const res = await loadViaXtream(url, user, pass, ['IPTVSmartersPlayer'], () => {}, null, {});
+        return { asked, counts: { vod: res.catalog.vod.length, live: res.catalog.live.length, series: res.catalog.series.length } };
+      }, { url: stack.mockUrl, user: stack.creds.username, pass: stack.creds.password });
+      const first = log.asked.indexOf('setCatalog');
+      assert.ok(first > 0, `the movies were drawn (${log.asked.join(', ')})`);
+      assert.deepEqual(log.asked.slice(0, 3), ['auth', 'get_vod_categories', 'get_vod_streams'], 'the movies are asked for first');
+      assert.deepEqual(log.asked.slice(0, first).sort(), ['auth', 'get_live_categories', 'get_live_streams', 'get_series', 'get_series_categories', 'get_vod_categories', 'get_vod_streams'], 'everything was asked for before the movies were drawn');
+      assert.deepEqual(log.counts, { vod: stack.counts.vod, live: stack.counts.live, series: stack.counts.series }, 'and every list arrived whole');
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('a load cancelled while the movies are parsed leaves no unhandled rejection from the lists asked for early', async () => {
+    stack.resetFaults();
+    const app = await h.openApp({ profile: 'desktop', stack, browser, login: 'none', ready: 'none' });
+    try {
+      await app.waitFor(() => typeof loadViaXtream === 'function' && document.getElementById('xs') !== null, null, { timeout: 10000 });
+      stack.setFaults([{ target: ['get_live_streams', 'get_series'], kind: 'latency', ms: 600 }]);
+      const outcome = await app.evaluate(async ({ url, user, pass }) => {
+        const ctl = new AbortController();
+        const realSet = setCatalog;
+        setCatalog = (...args) => { ctl.abort(); return realSet(...args); }; // cancelled right after the movies were drawn, the other lists are in flight
+        try {
+          await loadViaXtream(url, user, pass, ['IPTVSmartersPlayer'], () => {}, ctl.signal, {});
+          return 'finished';
+        } catch (err) {
+          return isAbort(err) ? 'aborted' : `failed: ${err && err.message}`;
+        }
+      }, { url: stack.mockUrl, user: stack.creds.username, pass: stack.creds.password });
+      assert.equal(outcome, 'aborted');
+      await app.sleep(1500); // the abandoned requests settle (the mock holds them for 600 ms)
+      assert.deepEqual(await app.evaluate(() => window.__sl.rejections), [], 'nothing was left unhandled');
+    } finally {
+      await app.close();
+    }
+  });
 });

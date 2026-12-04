@@ -249,6 +249,75 @@ test('without requestIdleCallback it falls back to timers, and it loads as a pla
   });
 });
 
+test('a gate holds idle requests until it opens, then asks for them in order with their own timeouts', () => {
+  const idle = { asked: [], request(cb, timeout) { idle.asked.push({ cb, timeout }); return idle.asked.length; }, cancel() {} };
+  const g = ListChunks.gate({ idle });
+  const ran = [];
+  g.request(() => ran.push('a'), 250);
+  g.request(() => ran.push('b'), 2000);
+  assert.equal(g.opened, false);
+  assert.equal(idle.asked.length, 0, 'nothing is asked of the browser while the gate is closed');
+  g.open();
+  assert.equal(g.opened, true);
+  assert.deepEqual(idle.asked.map(a => a.timeout), [250, 2000]);
+  idle.asked.forEach(a => a.cb());
+  assert.deepEqual(ran, ['a', 'b']);
+  const handle = g.request(() => ran.push('c'), 100);
+  assert.equal(idle.asked.length, 3, 'an open gate passes requests straight on');
+  assert.equal(handle, 3, 'and returns the handle of the underlying request');
+  g.open();
+  assert.equal(idle.asked.length, 3, 'opening twice asks for nothing again');
+});
+
+test('a request cancelled before the gate opens is never asked for; one cancelled after goes to the underlying cancel', () => {
+  const cancelled = [];
+  const idle = { asked: [], request(cb, timeout) { idle.asked.push(timeout); return idle.asked.length; }, cancel(h) { cancelled.push(h); } };
+  const g = ListChunks.gate({ idle });
+  const early = g.request(() => {}, 1);
+  const kept = g.request(() => {}, 2);
+  g.cancel(early);
+  g.open();
+  assert.deepEqual(idle.asked, [2], 'only the request that was kept reaches the browser');
+  assert.deepEqual(cancelled, [], 'nothing was scheduled for the cancelled one, so nothing is cancelled');
+  g.cancel(kept);
+  assert.deepEqual(cancelled, [1], 'a request that already holds a slot is cancelled in the browser');
+  const direct = g.request(() => {}, 3);
+  g.cancel(direct);
+  assert.deepEqual(cancelled, [1, 2], 'after opening the handle is the browser handle itself');
+});
+
+test('a gate opens by itself after maxWaitMs, and open() clears that timer', () => {
+  const timer = { set(cb, ms) { timer.cbs.push({ cb, ms }); return timer.cbs.length; }, clear(h) { timer.cleared.push(h); }, cbs: [], cleared: [] };
+  const idle = { asked: 0, request() { idle.asked++; return idle.asked; }, cancel() {} };
+  const late = ListChunks.gate({ idle, timer, maxWaitMs: 2500 });
+  late.request(() => {}, 1);
+  assert.deepEqual(timer.cbs.map(c => c.ms), [2500]);
+  assert.equal(idle.asked, 0);
+  timer.cbs[0].cb(); // a provider that never answers must not keep the preparation away for good
+  assert.equal(late.opened, true);
+  assert.equal(idle.asked, 1);
+
+  const early = ListChunks.gate({ idle, timer, maxWaitMs: 2500 });
+  early.open();
+  assert.ok(timer.cleared.includes(2), 'the time limit is not left running');
+  assert.equal(ListChunks.gate({ idle, timer }).opened, false);
+  assert.equal(timer.cbs.length, 2, 'without maxWaitMs no timer is set');
+});
+
+test('a gate works as the idle scheduler of a tail: nothing is written before it opens', () => {
+  const idle = fakeIdle(), host = fakeHost();
+  const g = ListChunks.gate({ idle: { request: (cb) => idle.request(cb), cancel: (h) => idle.cancel(h) } });
+  const t = ListChunks.create({ idle: { request: cb => g.request(cb, 250), cancel: g.cancel }, now: () => 0, chunk: 10 });
+  t.start(host, parts(25));
+  assert.equal(idle.q.length, 0, 'the tail waits for the gate');
+  t.cancel(); // a newer list replaces it before the gate opens
+  g.open();
+  assert.equal(idle.q.length, 0, 'a cancelled tail asks for no slot');
+  t.start(host, parts(25));
+  idle.drain();
+  assert.equal(all(host), parts(25).join(''), 'an open gate behaves like the plain idle scheduler');
+});
+
 test('index.html loads it as a classic script after the core modules and before app.js, which uses it', () => {
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');

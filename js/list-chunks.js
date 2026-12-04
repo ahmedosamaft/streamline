@@ -8,7 +8,7 @@
   'use strict';
 
   const browserIdle={
-    request:cb=>typeof requestIdleCallback==='function'?requestIdleCallback(cb,{timeout:250}):setTimeout(cb,16),
+    request:(cb,timeout=250)=>typeof requestIdleCallback==='function'?requestIdleCallback(cb,{timeout}):setTimeout(cb,16),
     cancel:h=>typeof cancelIdleCallback==='function'?cancelIdleCallback(h):clearTimeout(h)
   };
   const clock=()=>typeof performance!=='undefined'?performance.now():Date.now();
@@ -125,5 +125,42 @@
     };
   }
 
-  return{create};
+  /**
+   * Idle slots that are not asked for until open() (or `maxWaitMs` after creation, whichever comes first): while the first screen is still
+   * being completed, work that nobody waits for (the tail of a list, an index, a decoration) keeps out of the way, because an idle slot that
+   * falls between two answers of the provider delays the next answer by the length of its task. request(cb, timeout) and cancel(handle) have
+   * the shape create() wants as `idle`; a handle can be cancelled before and after the gate opens.
+   *   idle   { request(cb, timeout) -> handle, cancel(handle) }  (default requestIdleCallback)
+   *   timer  { set(cb, ms) -> handle, clear(handle) }            (default setTimeout)
+   */
+  function gate(options){
+    const o=options||{};
+    const idle=o.idle||browserIdle;
+    const timer=o.timer||{set:(cb,ms)=>setTimeout(cb,ms),clear:h=>clearTimeout(h)};
+    const waiting=[];
+    let opened=false,failsafe=null;
+    function open(){
+      if(opened)return;
+      opened=true;
+      if(failsafe!==null){timer.clear(failsafe);failsafe=null}
+      for(const start of waiting.splice(0))start();
+    }
+    if(o.maxWaitMs>0)failsafe=timer.set(open,o.maxWaitMs);
+    return{
+      open,
+      get opened(){return opened},
+      request(cb,timeout){
+        if(opened)return idle.request(cb,timeout);
+        const job={inner:null,cancelled:false};
+        waiting.push(()=>{if(!job.cancelled)job.inner=idle.request(cb,timeout)});
+        return job;
+      },
+      cancel(handle){
+        if(handle&&typeof handle==='object'){handle.cancelled=true;if(handle.inner!==null)idle.cancel(handle.inner)}
+        else idle.cancel(handle);
+      }
+    };
+  }
+
+  return{create,gate};
 });

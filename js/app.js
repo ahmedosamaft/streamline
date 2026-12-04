@@ -304,7 +304,7 @@ function setCatalog(nextCat,nextXtSession=null,preserveState=false){
   seriesEpisodeCache.clear();
   Core.Search.clearMemo();
   Core.Search.dropVocabulary();
-  if(!memoryGovernor.underPressure())Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live]); // not while the OS wants memory back: the first query builds what it needs
+  if(!memoryGovernor.underPressure())Core.Search.warm(()=>[catalog.vod,catalog.series,catalog.live],cb=>bootIdle.request(cb,2000)); // not while the OS wants memory back: the first query builds what it needs
   Events.emit('catalog:change',{server:xtSession?.base||'',live:catalog.live.length,vod:catalog.vod.length,series:catalog.series.length});
   if(catalog.live.length||catalog.vod.length||catalog.series.length){
     hideAppLoader();
@@ -482,12 +482,18 @@ function paintChips(chips){
   chipsOnScreen.html=html;chipsOnScreen.sig=sig;
   return true;
 }
+// Start-up: the catalog arrives in three answers (movies first) and the first screen is complete when the last one is drawn. Preparation that nobody
+// waits for (the rest of a long list, the search index, the hero's backdrop) keeps out of the way until the start-up load is over (the end of the boot
+// block at the bottom), or for BOOT_IDLE_MAX_MS at most: an idle slot that falls between two answers of the provider delays the next answer by the
+// length of its task.
+const BOOT_IDLE_MAX_MS=2500;
+const bootIdle=ListChunks.gate({maxWaitMs:BOOT_IDLE_MAX_MS});
 // Progressive list painting (js/list-chunks.js): a long list writes its first cards at once and the rest follows in idle chunks of about 12 ms, up to
 // LIST_HEAD.fill heads and on demand beyond (a scroll, the D-pad, revealCard), so a tab or category switch costs a few screens of DOM, not 500
 // cards. Every card string is still built up front (identical-write check, shownItems indexes): only the DOM is deferred.
 const LIST_HEAD={cards:isMobile?24:48,results:24,rows:24,ahead:40,fill:3,typing:1000};
 const PLAY_IN_PLACE={on:true}; // false: the open title's class is part of the list markup again (a switch for measurements)
-const listTail=ListChunks.create({budgetMs:12});
+const listTail=ListChunks.create({budgetMs:12,idle:{request:cb=>bootIdle.request(cb,250),cancel:bootIdle.cancel}});
 /** Gives the class "on" to the rows of the open title, and takes it from the others, without writing the list again. */
 function markPlaying(rows){
   const list=$('#list');
@@ -607,17 +613,18 @@ function heroInner(it,i,n){
 }
 // The backdrop is the poster squeezed into a 3x2 canvas and stretched by CSS: the browser's own smoothing gives the soft
 // ambient colour wash a blur filter would, for the price of one tiny texture (cheap enough for the TV).
-// It is decoration: decoding the poster for it waits for an idle slot (at most HERO_BG_WAIT_MS) so it never sits in front of the first screen.
+// It is decoration: decoding the poster for it waits for an idle slot after the start-up has settled (at most HERO_BG_WAIT_MS later) so it never sits in front of the first screen.
 const HERO_BG_WAIT_MS=1000;
 function paintHeroBackdrop(el){
   const cv=el.querySelector('canvas.hero-bg'),img=el.querySelector('.hero-poster');
   if(!cv||!img)return;
   const paint=()=>{
+    if(!cv.isConnected)return; // the hero was drawn again (another pick, another list) while this one waited
     // A 3x2 colour field of the poster's upper half: the browser's smoothing turns it into an ambient wash without
     // recognisable shapes (the lower edge of a poster carries bright titles and logos that would smear across the hero).
-    try{const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.filter='saturate(1.4)';g.drawImage(img,0,0,img.naturalWidth,img.naturalHeight*.5,0,0,cv.width,cv.height)}catch{}
+    try{const g=cv.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.filter='saturate(1.4)';g.drawImage(img,0,0,img.naturalWidth,img.naturalHeight*.5,0,0,cv.width,cv.height)}catch{}
   };
-  const idle=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(paint,{timeout:HERO_BG_WAIT_MS});else setTimeout(paint,60)};
+  const idle=()=>{bootIdle.request(paint,HERO_BG_WAIT_MS)};
   if(img.complete&&img.naturalWidth)idle();else img.addEventListener('load',idle,{once:true});
 }
 function drawHero(animate=false){
@@ -1665,12 +1672,23 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
 
     const NOT_ASKED={items:[],failed:'',degraded:'',skipped:0,skippedCats:0};
     let vodSec=NOT_ASKED,liveSec=NOT_ASKED,seriesSec=NOT_ASKED;
+    // The lists after the movies are asked for as soon as the movies have arrived, not after they are parsed and drawn: the provider answers
+    // while the first screen is built (parsing and the first layout take hundreds of ms on a TV), so the channels and the series are in
+    // by the time the main thread is free. The movies still come first on the wire, and everything is read in the same order as before.
+    let liveAsk=null,seriesAsk=null;
+    const askRest=()=>{
+      if(liveAsk||seriesAsk)return;
+      if(want('live'))liveAsk=Promise.all([get('get_live_categories'),get('get_live_streams')]);
+      if(want('series'))seriesAsk=Promise.all([get('get_series_categories'),get('get_series')]);
+      for(const ask of[liveAsk,seriesAsk])ask?.catch(()=>{}); // a load that stops before it reads them (cancelled) must leave no unhandled rejection behind
+    };
 
     // 1. Fetch Movies FIRST so the default Movies screen (2026 Arabic | عربي) renders immediately!
     if(want('vod')){
       onProgress('Loading movies…');
       const [vCatRes,vStrRes]=await Promise.all([get('get_vod_categories'),get('get_vod_streams')]);
       throwIfAborted(signal);
+      askRest();
       vodSec=Core.Catalog.xtreamSection('vod',answerOf(vStrRes),answerOf(vCatRes));
       const vod=vodSec.items;
       if(vod.length&&!catalog.vod.length){
@@ -1681,17 +1699,18 @@ async function loadViaXtream(serverRaw,userRaw,passRaw,uas,onProgress=()=>{},sig
         if(firstCard&&tvMode&&!getActiveModalDialog())setTvFocus(firstCard);
       }
     }
+    askRest();
 
     // 2. Fetch Channels and Series next
-    if(want('live')){
+    if(liveAsk){
       onProgress('Loading channels…');
-      const [lCatRes,lStrRes]=await Promise.all([get('get_live_categories'),get('get_live_streams')]);
+      const [lCatRes,lStrRes]=await liveAsk;
       throwIfAborted(signal);
       liveSec=Core.Catalog.xtreamSection('live',answerOf(lStrRes),answerOf(lCatRes));
     }
-    if(want('series')){
+    if(seriesAsk){
       onProgress('Loading series…');
-      const [sCatRes,sListRes]=await Promise.all([get('get_series_categories'),get('get_series')]);
+      const [sCatRes,sListRes]=await seriesAsk;
       throwIfAborted(signal);
       seriesSec=Core.Catalog.xtreamSection('series',answerOf(sListRes),answerOf(sCatRes));
     }
@@ -4097,9 +4116,11 @@ async function refreshIfDue(trigger){
       openDialogModal($('#dlg'));
     }
   }
+  bootIdle.open(); // the first screen is complete: the search index, the rest of the list and the hero's backdrop may take their idle slots
 })().catch(err=>{
   // Whatever happened, the loading screen must not stay up forever.
   hideAppLoader();
+  bootIdle.open();
   SafetyNet.report(err,{source:'startup'});
 });
 // Reaching this line means the whole app script ran: from here on a crash is a toast, not a failed boot.
