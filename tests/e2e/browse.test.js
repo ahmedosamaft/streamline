@@ -117,6 +117,34 @@ suite('browse', {}, ({ t, profile }) => {
     await app.page.waitForFunction(painted, null, { timeout: 8000 });
   });
 
+  // getContext on the backdrop canvas is where paint() starts: the init script notes when that first happens (asking from the test would create the context itself).
+  const noteBackdropPaint = () => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      if (this.classList.contains('hero-bg') && window.__heroPaintAt === undefined) window.__heroPaintAt = performance.now();
+      return getContext.apply(this, args);
+    };
+  };
+  t('the hero backdrop is not painted while the start-up is still being answered, and is painted once it has settled', {
+    profiles: ['mobile', 'desktop'],
+    faults: [{ target: 'get_series', kind: 'latency', ms: 1200 }],
+    open: { ready: 'none', initScripts: [noteBackdropPaint] }
+  }, async (app) => {
+    // the movies arrive first and the hero is drawn with its poster; the series list is still on its way for another second
+    await app.waitFor(() => {
+      const poster = document.querySelector('#heroBanner .hero-poster');
+      return Boolean(poster && poster.complete && poster.naturalWidth && document.querySelector('#heroBanner canvas.hero-bg'));
+    }, null, { timeout: 15000 });
+    assert.equal(await app.evaluate(() => window.__sl.marks.catalogReady === undefined), true, 'the start-up is still in flight');
+    await app.sleep(400); // an idle slot would have come by now
+    assert.equal(await app.evaluate(() => window.__heroPaintAt), undefined, 'the backdrop waits for the first screen to be complete');
+    await app.waitReady();
+    await app.waitFor(() => window.__heroPaintAt !== undefined, null, { timeout: 8000 });
+    const seen = await app.evaluate(() => ({ at: window.__heroPaintAt, ready: window.__sl.marks.catalogReady, filter: document.querySelector('#heroBanner canvas.hero-bg').getContext('2d').filter }));
+    assert.ok(seen.at >= seen.ready, `painted after the catalog was ready (${Math.round(seen.at)} ms, ready at ${Math.round(seen.ready)} ms)`);
+    assert.equal(seen.filter, 'saturate(1.4)', 'the wash was drawn');
+  });
+
   t('titles hide the release year', async (app) => {
     await app.search('Quiet Mountain');
     const titles = await app.cardTitles();
