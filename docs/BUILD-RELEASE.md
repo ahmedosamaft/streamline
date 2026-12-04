@@ -92,7 +92,7 @@ node build-lg-tv.js; ares-package.cmd --no-minify dist\lg-webos -o dist      # o
 ares-package.cmd --info dist\com.streamline.iptv_1.2.0_all.ipk               # -I for detail
 ```
 
-> **Never verified on the TV:** the 1.2.0 split bundle (`js/*.js`, `styles/*.css`, packaged by `ares-package` with minify) had not been installed on the real TV at the time of writing because the TV was unreachable. The first time it is, if the app starts blank, try `--no-minify` or the built-in packager and check the Web Inspector console.
+> **Verified on the TV (4 December 2026):** the 1.2.0 split bundle (`js/*.js`, `styles/*.css`, packaged by `ares-package` with minify) installs and starts on the real TV (webOS 25, Chromium 120) with no console message. If a later build starts blank, try `--no-minify` or the built-in packager and check the Web Inspector console.
 
 ### Deploy to an LG TV in Developer Mode
 
@@ -120,7 +120,7 @@ ares-launch.cmd  --device tv --close com.streamline.iptv
 ares-install.cmd --device tv --list                                # installed apps; --remove <id> to uninstall
 ```
 
-Handy extras from the LG CLI: `ares-device.cmd -d tv -r -id com.streamline.iptv` shows CPU and memory of the running app (add `-s resource.csv -t 1` to log every second); `ares-launch.cmd --device tv --hosted <dir>` runs the files of a directory straight from the PC with auto-reload on save (it launches a separate app id, `com.sdk.ares.hostedapp`, so it neither replaces nor shares data with the installed app; not used by the maintainers so far).
+Handy extras from the LG CLI: `ares-device.cmd -d tv -r -id com.streamline.iptv` shows CPU and memory of the running app (add `-s resource.csv -t 1` to log every second); `ares-launch.cmd --device tv --running` lists the running apps; `ares-inspect.cmd --device tv --app com.streamline.iptv` without `--open` prints `http://localhost:<port>/devtools/...` and keeps the tunnel open, so a script can read the TV page: `'<JS expression>' | node tests\android\cdp.js <port>` (read-only probes such as `Platform.profile`, `performance.getEntriesByType('paint')`, `uiLogs`; `Page.captureScreenshot` through the same client shows the UI, but the video layer comes out white). Do not drive a TV that someone is watching, and remember the account allows one stream. `ares-launch.cmd --device tv --hosted <dir>` runs the files of a directory straight from the PC with auto-reload on save (it launches a separate app id, `com.sdk.ares.hostedapp`, so it neither replaces nor shares data with the installed app; not used by the maintainers so far).
 
 **Session-expiry caveat.** Developer Mode lasts a **limited time** (the "Remain Session" field of the Developer Mode app). Open the app and press **EXTEND** while the TV is on a network and the session has not run out. If the session runs out and the TV reboots, Developer Mode is switched off and **the apps installed through it are removed**: turn it on again, re-enable Key Server, fetch the key again if SSH authentication fails, and reinstall. Developer Mode is also disabled after ten reboots without a network. A TV in standby, a changed IP address or another network typically show up as `ares-install ERR! Connection timed out`; a Key Server that is off or a stale key as an SSH or authentication error.
 
