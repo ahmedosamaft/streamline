@@ -396,7 +396,8 @@ async function openApp(opts = {}) {
 
       // ---- profile-aware conveniences (selectors live in SEL) ----
       section: (name) => page.evaluate((sel) => document.querySelector(sel).click(), SEL.section(name)),
-      /** Types a query the way the page sees it (value + input event) and waits for the debounced re-render of the list. */
+      /** Types a query the way the page sees it (value + input event) and waits for the debounced search to run (the list changes, or the search ran and
+       *  found the list as it was: an identical write is skipped, so clearing an empty query or a query that normalises to the last one changes nothing). */
       async search(text, { wait = true, timeout = 15000 } = {}) {
         await api.listSettled(); // a chunk of the earlier list that is still being appended must not count as the re-render
         await page.evaluate(({ s, value }) => {
@@ -409,7 +410,8 @@ async function openApp(opts = {}) {
           q.value = value;
           q.dispatchEvent(new Event('input', { bubbles: true }));
         }, { s: PAGE_SEL, value: text });
-        if (wait) await page.waitForFunction(() => window.__slListChanged, null, { timeout, polling: 50 });
+        // qTimer is the app's pending search (null once it has run); an app without one (an old export) is waited for by the list alone
+        if (wait) await page.waitForFunction(() => window.__slListChanged || (typeof qTimer !== 'undefined' && qTimer === null), null, { timeout, polling: 50 });
       },
       clearSearch: () => api.search(''),
       /** Completes the list: the app paints a long list's first cards at once and the rest in idle chunks, up to a few screens, then on demand
