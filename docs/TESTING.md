@@ -308,9 +308,10 @@ $env:SL_REAL_PW = '<password>'                       # typed into the real login
 node tests\real\check.js --profile tv --cpu 6 --label real-tv                       # TV profile (Web0S UA, 1920x1080), CPU throttled 6x
 node tests\real\check.js --profile tv --cpu 6 --ipk dist\com.streamline.iptv_1.2.0_all.ipk --label real-ipk   # the packaged LG bundle from file://
 node tests\real\check.js --profile mobile --cpu 4 --label real-mobile --play 0      # phone profile, no playback
+node tests\real\check.js --profile tv --cpu 6 --play 0 --next 1 --label real-next    # also plays two episodes of a real series, the second through the Next episode button
 ```
 
-It starts `server.js` on a free port (or extracts the `.ipk` with pure Node and opens it from `file://` with the flags that mimic the webOS web view), logs in through the form (server and user come from the form's own prefilled values, or `SL_REAL_SERVER` / `SL_REAL_USER`), then reports the first load, two warm boots under the throttle, tab switches, search timings (including a typo), opening a series, D-pad latency on the TV profile, one movie played for a few seconds (then closed) and the History row alignment. Screenshots land in `tests/reports/real/<label>/`; every printed line is masked. **It plays one stream: an account usually allows a single connection, so do not run it while anyone is watching.**
+It starts `server.js` on a free port (or extracts the `.ipk` with pure Node and opens it from `file://` with the flags that mimic the webOS web view), logs in through the form (server and user come from the form's own prefilled values, or `SL_REAL_SERVER` / `SL_REAL_USER`), then reports the first load, two warm boots under the throttle, tab switches, search timings (including a typo), opening a series, D-pad latency on the TV profile, one movie played for a few seconds (then closed) and the History row alignment (`--next 1` adds the two-episode check, each stream closed before the next starts). Screenshots land in `tests/reports/real/<label>/`; every printed line is masked. **It plays one stream at a time: an account usually allows a single connection, so do not run it while anyone is watching.**
 
 ## Oracles and baselines
 

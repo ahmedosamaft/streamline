@@ -6,7 +6,9 @@
  *   $env:SL_REAL_PW = '<password>'                       # required; typed into the form, never printed, never written to disk
  *   $env:SL_REAL_SERVER = 'http://host:port'             # optional: otherwise the form's own prefilled server is used
  *   $env:SL_REAL_USER = '<user>'                         # optional: otherwise the form's prefilled user is used
- *   node tests/real/check.js [--profile tv|mobile|desktop] [--cpu 6] [--play 0|1] [--label NAME] [--root DIR] [--ipk FILE]
+ *   node tests/real/check.js [--profile tv|mobile|desktop] [--cpu 6] [--play 0|1] [--next 0|1] [--label NAME] [--root DIR] [--ipk FILE]
+ *
+ * --next 1 also plays two episodes of a real series one after the other, the second through the Next episode button.
  *
  * --ipk runs the packaged LG bundle from file:// (the way the TV loads it): the .ipk is extracted with pure Node and opened with
  * a Web0S user agent and the flags that mimic the webOS web view. Without it the app is served by server.js on a free port.
@@ -28,12 +30,12 @@ if (!PW) {
 }
 
 function parseArgs(argv) {
-  const out = { profile: 'tv', cpu: 1, play: 1, label: 'real', root: REPO, ipk: '' };
+  const out = { profile: 'tv', cpu: 1, play: 1, next: 0, label: 'real', root: REPO, ipk: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) continue;
     const key = a.slice(2);
-    out[key] = ['cpu', 'play'].includes(key) ? Number(argv[++i]) : argv[++i];
+    out[key] = ['cpu', 'play', 'next'].includes(key) ? Number(argv[++i]) : argv[++i];
   }
   return out;
 }
@@ -213,6 +215,39 @@ async function main() {
         return { row: c(row), tx: c(row.querySelector('.tx')), star: c(row.querySelector('.star')), del: c(row.querySelector('.del-h')) };
       }));
       await shot('09-history');
+    }
+
+    // ---- the Next episode button on a real series: two episodes, one stream at a time ----
+    if (args.next) {
+      if (args.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); // measure the stream, not the throttle
+      await timeSwitch('series');
+      out.nextEpisode = { opened: false };
+      const playing = (min) => page.waitForFunction((m) => { const v = document.querySelector('#v'); return v && v.currentTime > m && !v.paused; }, min, { timeout: 60000, polling: 200 }).then(() => true).catch(() => false);
+      const title = () => page.evaluate(() => (document.querySelector('#title')?.textContent || '').trim());
+      for (let i = 0; i < 6 && !out.nextEpisode.opened; i++) {
+        const opened = await page.evaluate((n) => { const c = document.querySelectorAll('#list .ch')[n]; if (!c) return false; c.click(); return true; }, i);
+        if (!opened) break;
+        await page.waitForFunction(() => document.querySelectorAll('#list .ch').length > 1 || /Couldn|No episodes|Reconnect/i.test(document.querySelector('#list')?.textContent || ''), null, { timeout: 45000, polling: 100 }).catch(() => {});
+        if (await page.evaluate(() => document.querySelectorAll('#list .ch').length) < 2) { await click('#backSeries'); await sleep(600); continue; }
+        out.nextEpisode.opened = true;
+        t = Date.now();
+        await click('#list .ch');
+        out.nextEpisode.firstPlayed = await playing(2.5);
+        out.nextEpisode.first = (await title()).slice(0, 60);
+        await page.waitForFunction(() => !document.querySelector('#nextEpBtn').hidden, null, { timeout: 15000 }).catch(() => {});
+        out.nextEpisode.offered = await page.evaluate(() => ({ actions: !document.querySelector('#nextEpBtn').hidden, bar: !document.querySelector('#fsNextBtn').hidden }));
+        await shot('10-next-offered');
+        const before = out.nextEpisode.first;
+        await click('#nextEpBtn');
+        await page.waitForFunction((was) => (document.querySelector('#title')?.textContent || '').trim() !== was, before, { timeout: 15000 }).catch(() => {});
+        out.nextEpisode.secondPlayed = await playing(2.5);
+        out.nextEpisode.second = (await title()).slice(0, 60);
+        await shot('11-next-playing');
+        await click('#closePlayerBtn');
+        await sleep(1200);
+        out.nextEpisode.streamClosed = await page.evaluate(() => { const v = document.querySelector('#v'); return !v || v.paused; });
+        await click('#backSeries').catch(() => {});
+      }
     }
 
     out.pageErrors = errors.map(mask);
