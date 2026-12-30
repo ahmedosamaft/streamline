@@ -1,29 +1,76 @@
 {
   "name": "streamline-iptv",
   "productName": "Streamline",
-  "version": "1.0.0",
-  "description": "A simple, modern IPTV player",
+  "version": "1.2.0",
+  "description": "A simple, modern IPTV player for Desktop and LG Smart TV (webOS)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "build:lg": "node build-lg-tv.js",
+    "android:sync": "node build-android.js",
+    "android:open": "npx cap open android",
+    "tv-server": "node server.js",
+    "tv-server:companion": "node server.js --allow-cross-site",
+    "test": "node --test \"tests/unit/**/*.test.js\"",
+    "test:e2e": "node tests/e2e/run.js",
+    "test:robust": "node tests/robust/run.js",
+    "test:perf": "node tests/perf/run.js"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/screen-orientation": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
     "hls.js": "1.5.17",
     "mpegts.js": "1.7.3"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
     "electron": "latest",
-    "electron-builder": "latest"
+    "electron-builder": "latest",
+    "playwright-core": "^1.65.1"
   },
   "build": {
     "appId": "com.streamline.iptv",
     "productName": "Streamline",
     "icon": "icon.ico",
-    "files": ["main.js", "preload.js", "index.html", "icon.ico", "package.json"],
-    "win": { "icon": "icon.ico", "target": ["nsis", "portable"] },
-    "nsis": { "installerIcon": "icon.ico", "uninstallerIcon": "icon.ico", "installerHeaderIcon": "icon.ico" },
-    "mac": { "target": "dmg", "category": "public.app-category.video" },
-    "linux": { "target": ["AppImage", "deb"], "category": "AudioVideo" }
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "styles/**/*",
+      "js/**/*",
+      "icon.ico",
+      "package.json",
+      "!node_modules/!(hls.js|mpegts.js)/**",
+      "!node_modules/{hls.js,mpegts.js}/!(dist|LICENSE|package.json)",
+      "!node_modules/hls.js/dist/!(hls.min.js)",
+      "!node_modules/mpegts.js/dist/!(mpegts.js)"
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "AudioVideo"
+    }
   }
 }

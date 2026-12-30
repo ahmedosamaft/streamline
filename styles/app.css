@@ -1,0 +1,556 @@
+/* Streamline shared styles: base, shell, controls, catalog (rows, cards, hero, states), dialogs, settings, TV.
+   Colours, sizes, radii and timings come from tokens.css. TV rules live under body.tv-mode and .tv-focus, phone rules in
+   mobile.css, the player in player.css. Effects that cost GPU time read tokens that fx-lite flattens (see tokens.css). */
+
+/* ---------- base ---------- */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+html{background:var(--bg)}
+body{font:var(--t-body)/var(--lh-body) var(--font);background:var(--bg);color:var(--text);display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.sprite{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body>header{grid-column:1/-1;grid-row:1}
+body>.wrap{grid-column:2;grid-row:2}
+body>#tvRemoteBar{grid-column:2;grid-row:3}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+::selection{background:rgba(var(--acc-rgb),.35)}
+.ic{width:1.15em;height:1.15em;vertical-align:-.18em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block}
+.ic.heart.on{fill:currentColor}
+.list,.groups,.tv-opt-list,.logbox,.sublist,.submatches,dialog{scrollbar-width:thin;scrollbar-color:var(--hover) transparent}
+/* Chromium before 121 (webOS 25) ignores scrollbar-width / scrollbar-color; from 121 on it ignores these webkit rules instead. */
+.list::-webkit-scrollbar,.groups::-webkit-scrollbar,.tv-opt-list::-webkit-scrollbar,.logbox::-webkit-scrollbar,.sublist::-webkit-scrollbar,.submatches::-webkit-scrollbar,dialog::-webkit-scrollbar{width:8px;height:8px}
+.list::-webkit-scrollbar-thumb,.groups::-webkit-scrollbar-thumb,.tv-opt-list::-webkit-scrollbar-thumb,.logbox::-webkit-scrollbar-thumb,.sublist::-webkit-scrollbar-thumb,.submatches::-webkit-scrollbar-thumb,dialog::-webkit-scrollbar-thumb{border-radius:8px;background:var(--hover)}
+
+/* ---------- brand ---------- */
+.brand{display:inline-flex;align-items:center;gap:var(--sp-3);color:var(--text);user-select:none;min-width:0}
+.brand-mark{width:26px;height:28px;flex:none}
+.wordmark{font:800 20px/1 var(--font-brand);letter-spacing:-.025em;white-space:nowrap}
+.rail-logo{display:none}
+
+/* ---------- header and search ---------- */
+header{display:grid;grid-template-columns:1fr minmax(0,640px) 1fr;align-items:center;gap:var(--sp-4);padding:var(--sp-3) var(--sp-5);min-height:64px}
+header .brand{justify-self:start}
+.search{position:relative;display:flex;align-items:center;gap:var(--sp-2)}
+.search .s-ic{position:absolute;left:16px;top:50%;margin-top:-10px;width:20px;height:20px;color:var(--mute);pointer-events:none;transition:color var(--dur-2)}
+.search input{flex:1;min-width:0;width:100%;height:46px;padding:0 52px 0 46px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surf);color:var(--text);outline:0;text-overflow:ellipsis;transition:border-color var(--dur-2),box-shadow var(--dur-2),background var(--dur-2)}
+.search input::placeholder{color:var(--faint);opacity:1}
+.search input::-webkit-search-cancel-button{-webkit-appearance:none}
+.search input:focus{border-color:var(--g2);background:var(--surf-2);box-shadow:0 0 0 4px rgba(var(--acc-rgb),.16)}
+.search:focus-within .s-ic{color:var(--acc-text)}
+.s-hint{position:absolute;right:14px;top:50%;transform:translateY(-50%);min-width:24px;height:24px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);background:var(--surf-2);color:var(--mute);font:600 12px/1 var(--font);pointer-events:none}
+.search:focus-within .s-hint{opacity:0}
+.s-clear{position:absolute;right:8px;top:50%;margin-top:-16px;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
+.s-clear:hover{background:var(--hover);color:var(--text)}
+.s-clear:not([hidden])~.s-hint{display:none}
+.kbd-btn{flex:none;width:var(--ctl-h);height:var(--ctl-h);display:inline-grid;place-items:center;border-radius:50%;background:var(--surf-2);border:1px solid var(--line);color:var(--mute)}
+.kbd-btn:hover{background:var(--hover);color:var(--text)}
+.kbd-btn .ic{width:1.25em;height:1.25em;margin:0}
+body:not(.tv-mode) #railSearchBtn,body:not(.tv-mode) #qKbdBtn,body.tv-mode .s-hint,body.tv-mode .s-clear{display:none}
+.m-icon-btn{display:none}
+
+/* ---------- navigation rail ---------- */
+#rail{grid-column:1;grid-row:2/-1;display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-2) var(--sp-5);min-height:0;overflow-y:auto;scrollbar-width:none;z-index:5}
+#rail::-webkit-scrollbar{display:none}
+.rail-spacer{flex:1}
+#rail .sections{display:flex;flex-direction:column;gap:var(--sp-2);width:100%}
+#rail .sec,#rail .rail-btn{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:var(--sp-2) 0 var(--sp-1);border-radius:var(--r-lg);color:var(--mute);font-size:var(--t-cap);font-weight:600;line-height:1.1}
+#rail svg{box-sizing:border-box;width:56px;height:34px;padding:6px 17px;border-radius:var(--r-pill);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#rail .sec:hover,#rail .rail-btn:hover,#rail .sec.on{color:var(--text)}
+#rail .sec:hover svg,#rail .rail-btn:hover svg{background:var(--hover)}
+#rail .sec.on svg{background:var(--grad);color:var(--acct);box-shadow:var(--btn-glow)}
+#rail .rl{font-weight:700}
+#rail .sec span{min-width:1.9em;padding:1px 8px;border-radius:var(--r-pill);background:var(--surf);color:var(--mute);font-size:.86em;font-weight:700;font-variant-numeric:tabular-nums;text-align:center}
+#rail .sec.on span{color:var(--text)}
+#rail .rail-btn .badge{position:absolute;top:2px;left:50%;margin:0 0 0 8px}
+.badge{display:inline-block;min-width:18px;padding:1px 6px;margin-left:5px;border-radius:var(--r-pill);background:var(--danger);color:#fff;font-size:11px;font-weight:700;text-align:center}
+
+/* ---------- buttons, chips, tabs, segmented control ---------- */
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:var(--ctl-h);padding:0 var(--ctl-px);border-radius:var(--r-pill);background:var(--surf-2);color:var(--text);font-size:var(--t-label);font-weight:600;white-space:nowrap;transition:background var(--dur-1),transform var(--dur-1) var(--ease),box-shadow var(--dur-2)}
+.pill:hover{background:var(--hover)}
+.pill:active{transform:scale(.97)}
+.pill.pri{background:var(--grad);color:var(--acct);font-weight:700;box-shadow:var(--btn-glow)}
+.pill.pri:hover{background:var(--grad);filter:brightness(1.08)}
+.pill.round{width:var(--ctl-h);padding:0}
+.pill .ic{margin:0}
+.groups{display:flex;gap:var(--sp-2);overflow-x:auto;flex:none;padding:var(--sp-3) var(--ring-pad);margin:calc(var(--sp-2) * -1) calc(var(--ring-pad) * -1) calc(var(--sp-1) * -1);scroll-padding-inline:var(--ring-pad);scrollbar-width:none}
+.groups::-webkit-scrollbar{display:none}
+.g{flex:none;display:inline-flex;align-items:center;gap:var(--sp-2);max-width:min(24em,78vw);min-height:var(--ctl-h);padding:0 var(--sp-4);border-radius:var(--r-pill);background:var(--surf-2);color:var(--text);font-size:var(--t-label);font-weight:600;white-space:nowrap;transition:background var(--dur-1),color var(--dur-1),transform var(--dur-1) var(--ease)}
+.gn{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.g:hover{background:var(--hover)}
+.g.on{background:var(--grad);color:var(--acct);font-weight:700}
+.g span{flex:none;opacity:.6;font-size:.86em;font-weight:700;font-variant-numeric:tabular-nums}
+.g.zero:not(.on){opacity:.45}
+.g.danger{margin-left:auto;background:rgba(255,92,108,.14);color:var(--danger)}
+.g.danger:hover{background:rgba(255,92,108,.26)}
+.g.danger .ic{margin:0 var(--sp-1) 0 0}
+.tabs,.seg{display:flex;gap:var(--sp-1);padding:var(--sp-1);border-radius:var(--r-pill);background:var(--bg);width:max-content;max-width:100%}
+.tabs{margin-top:var(--sp-4)}
+.tabs button,.seg button{min-height:calc(var(--ctl-h) - var(--sp-2));padding:0 var(--sp-4);border-radius:var(--r-pill);color:var(--mute);font-size:var(--t-label);font-weight:600;white-space:nowrap;transition:background var(--dur-1),color var(--dur-1)}
+.tabs button:hover,.seg button:hover{color:var(--text)}
+.tabs button.on,.seg button.on{background:var(--grad);color:var(--acct);font-weight:700}
+.sw{position:relative;width:32px;height:32px;padding:0;border-radius:50%;border:2px solid var(--line);background:linear-gradient(135deg,var(--b) 48%,var(--a) 52%,var(--a2));transition:transform var(--dur-2) var(--ease)}
+.sw:hover{transform:scale(1.1)}
+.sw.on{box-shadow:0 0 0 2px var(--surf),0 0 0 4px var(--text)}
+#themes{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
+
+/* ---------- layout: workspace, side list ---------- */
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:var(--sp-5);padding:var(--sp-2) var(--sp-5) var(--sp-4);min-height:0;min-width:0;max-width:100vw}
+body.no-media main{display:none!important}
+body.no-media .wrap{grid-template-columns:minmax(0,1fr)!important;max-width:100%;width:100%;margin:0}
+aside{display:flex;flex-direction:column;min-height:0;min-width:0;max-width:100%;padding:var(--sp-2);margin:calc(var(--sp-2) * -1);gap:var(--sp-3)}
+/* The scroll box reaches --ring-pad past the column on both sides (padding + the same negative margin), so a focus ring
+   at the column edge is never clipped; scroll-padding makes "scroll into view" stop that far from the box edges too.
+   The bottom edge stays put: it must not run under the TV hint bar. */
+.list{overflow:auto;flex:1;display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-2) var(--ring-pad);margin:calc(var(--sp-2) * -1) calc(var(--ring-pad) * -1) 0;scroll-padding:var(--ring-pad)}
+#list.rows-mode{gap:var(--sp-6);padding:var(--sp-2) var(--ring-pad) var(--sp-8)}
+.morenote{padding:var(--sp-2) var(--sp-3);color:var(--mute);font-size:var(--t-cap);text-align:center}
+/* "Showing results for ..." after a typo fix: a quiet pill above the results */
+.hint{display:flex;align-items:center;gap:var(--sp-2);align-self:flex-start;max-width:100%;margin:var(--sp-1) var(--sp-1) 0;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-pill);background:var(--surf);color:var(--mute);font-size:var(--t-cap);line-height:1.4}
+.hint .ic{margin:0}
+.hint span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hint bdi{color:var(--text);font-weight:700}
+
+/* ---------- series header ---------- */
+.snav{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);flex:none;width:100%;max-width:100%;padding:var(--sp-3);border-radius:var(--r-panel);background:var(--surf);border:1px solid var(--line)}
+.snav .back{display:inline-flex;align-items:center;gap:var(--sp-1);flex:none;min-height:var(--ctl-h);padding:0 var(--sp-4) 0 var(--sp-3);border-radius:var(--r-pill);background:var(--surf-2);font-size:var(--t-label);font-weight:600}
+.snav .back:hover{background:var(--hover)}
+.snav .back.pri{background:var(--grad);color:var(--acct);font-weight:700;box-shadow:var(--btn-glow)}
+.snav .back.pri:hover{filter:brightness(1.08)}
+.snav .thumb{flex:none;width:calc(var(--ctl-h) * 1.1);aspect-ratio:2/3;border-radius:var(--r-xs)}
+.snav .stitle{flex:1 1 120px;min-width:0;padding-block:.1em;margin-block:-.1em;font-size:var(--t-title);font-weight:700;line-height:var(--lh-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snav .smeta{display:block;font-size:var(--t-cap);font-weight:500;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- thumbnails: generated placeholder behind the picture, badges on top ---------- */
+/* Style cost matters here (hundreds of thumbs): no custom property per element, a static url() per kind, and pseudo-elements
+   only on .nop thumbs, so a picture that loaded never resolves ::before/::after. The colour comes from one of 24 hashed hue classes. */
+.thumb{direction:ltr;position:relative;flex:none;overflow:hidden;isolation:isolate;border-radius:var(--r-card);background:linear-gradient(150deg,hsl(225 44% 32%),hsl(263 50% 15%));color:#fff}
+.hu0{background:linear-gradient(150deg,hsl(0 44% 32%),hsl(38 50% 15%))}
+.hu1{background:linear-gradient(150deg,hsl(15 44% 32%),hsl(53 50% 15%))}
+.hu2{background:linear-gradient(150deg,hsl(30 44% 32%),hsl(68 50% 15%))}
+.hu3{background:linear-gradient(150deg,hsl(45 44% 32%),hsl(83 50% 15%))}
+.hu4{background:linear-gradient(150deg,hsl(60 44% 32%),hsl(98 50% 15%))}
+.hu5{background:linear-gradient(150deg,hsl(75 44% 32%),hsl(113 50% 15%))}
+.hu6{background:linear-gradient(150deg,hsl(90 44% 32%),hsl(128 50% 15%))}
+.hu7{background:linear-gradient(150deg,hsl(105 44% 32%),hsl(143 50% 15%))}
+.hu8{background:linear-gradient(150deg,hsl(120 44% 32%),hsl(158 50% 15%))}
+.hu9{background:linear-gradient(150deg,hsl(135 44% 32%),hsl(173 50% 15%))}
+.hu10{background:linear-gradient(150deg,hsl(150 44% 32%),hsl(188 50% 15%))}
+.hu11{background:linear-gradient(150deg,hsl(165 44% 32%),hsl(203 50% 15%))}
+.hu12{background:linear-gradient(150deg,hsl(180 44% 32%),hsl(218 50% 15%))}
+.hu13{background:linear-gradient(150deg,hsl(195 44% 32%),hsl(233 50% 15%))}
+.hu14{background:linear-gradient(150deg,hsl(210 44% 32%),hsl(248 50% 15%))}
+.hu15{background:linear-gradient(150deg,hsl(225 44% 32%),hsl(263 50% 15%))}
+.hu16{background:linear-gradient(150deg,hsl(240 44% 32%),hsl(278 50% 15%))}
+.hu17{background:linear-gradient(150deg,hsl(255 44% 32%),hsl(293 50% 15%))}
+.hu18{background:linear-gradient(150deg,hsl(270 44% 32%),hsl(308 50% 15%))}
+.hu19{background:linear-gradient(150deg,hsl(285 44% 32%),hsl(323 50% 15%))}
+.hu20{background:linear-gradient(150deg,hsl(300 44% 32%),hsl(338 50% 15%))}
+.hu21{background:linear-gradient(150deg,hsl(315 44% 32%),hsl(353 50% 15%))}
+.hu22{background:linear-gradient(150deg,hsl(330 44% 32%),hsl(8 50% 15%))}
+.hu23{background:linear-gradient(150deg,hsl(345 44% 32%),hsl(23 50% 15%))}
+.thumb.nop::before{content:attr(data-ini);position:absolute;inset:0;z-index:-1;display:grid;place-items:center;font-size:2.4em;font-weight:800;letter-spacing:0;line-height:1;opacity:.92;unicode-bidi:plaintext}
+.thumb.nop::after{content:"";position:absolute;right:9%;bottom:8%;z-index:-1;width:26%;aspect-ratio:1;background:currentColor;opacity:.16;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat;-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18'/%3E%3C/svg%3E")}
+.thumb.nop[data-k="live"]::after{-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2'/%3E%3C/svg%3E")}
+.thumb.nop[data-k="series"]::after{-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M17 2l-5 5-5-5'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M17 2l-5 5-5-5'/%3E%3C/svg%3E")}
+.thumb.nop[data-k="ep"]::after{-webkit-mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15l13-7.5z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15l13-7.5z'/%3E%3C/svg%3E")}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* A picture is visible as soon as it has loaded: no opacity:0 start and no transition on every poster (that put one effect node and one
+   transition on each of hundreds of images, and a class toggle on each one when it loaded). Only a desktop with full effects fades the first
+   few of a burst in, from ui-kit.js (class .fi, all of them in one animation frame), as a load-time animation, so switching the effects
+   mode never hides a picture. */
+@keyframes imgIn{from{opacity:0}}
+body:not(.mobile):not(.fx-lite) .thumb img.fi{animation:imgIn var(--dur-3) var(--ease) backwards}
+.pbar{position:absolute;left:var(--sp-2);right:var(--sp-2);bottom:var(--sp-2);height:4px;border-radius:4px;background:rgba(255,255,255,.28);overflow:hidden}
+.pbar>span{display:block;height:100%;border-radius:4px;background:var(--grad)}
+.card-rate,.card-fav,.live-tag,.ep-no,.bdg{position:absolute;z-index:1}
+.card-rate{top:var(--sp-2);left:var(--sp-2);padding:1px 8px;border-radius:var(--r-pill);background:rgba(var(--ink-rgb),.78);color:var(--star);font-size:var(--t-cap);font-weight:700}
+.card-fav{top:var(--sp-2);right:var(--sp-2);display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;background:rgba(var(--ink-rgb),.78);color:var(--heart);font-size:calc(var(--t-cap) * 1.1)}
+.card-fav .ic{margin:0}
+.live-tag{top:var(--sp-2);left:var(--sp-2);display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:6px;background:var(--live);color:#fff;font-size:var(--t-cap);font-weight:800;letter-spacing:.06em}
+.live-tag::before{content:"";width:.5em;height:.5em;border-radius:50%;background:#fff}
+.ep-no{top:var(--sp-1);left:var(--sp-1);min-width:1.7em;padding:0 6px;border-radius:6px;background:rgba(var(--ink-rgb),.78);color:#fff;font-size:var(--t-cap);font-weight:800;text-align:center}
+.bdgs{position:absolute;z-index:1;left:var(--sp-2);bottom:var(--sp-2);display:flex;gap:var(--sp-1)}
+.thumb:has(.pbar) .bdgs{bottom:calc(var(--sp-2) + 10px)}
+.bdg{position:static;padding:1px 7px;border-radius:6px;font-size:calc(var(--t-cap) * .92);font-style:normal;font-weight:800;letter-spacing:.04em}
+.bdg.k4{background:rgba(var(--ink-rgb),.8);color:var(--g3);box-shadow:inset 0 0 0 1px rgba(255,194,71,.55)}
+.bdg.new{background:var(--grad);color:var(--acct)}
+
+/* ---------- list rows ---------- */
+.ch{display:flex;align-items:center;gap:var(--sp-3);flex:none;position:relative;padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2);border-radius:var(--r-card);cursor:pointer;outline:0;transition:background var(--dur-1)}
+.ch:hover,.ch.on{background:var(--surf)}
+.ch.on::before{content:"";position:absolute;left:0;top:20%;bottom:20%;width:3px;border-radius:3px;background:var(--grad)}
+.ch .thumb{width:112px;aspect-ratio:16/10;border-radius:var(--r-sm);font-size:.5em}
+.ch.poster .thumb{width:56px;aspect-ratio:2/3}
+.ch.ep .thumb{width:152px;aspect-ratio:16/9}
+.ch .thumb.nop::before{font-size:2.6em}
+.ch .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ch b,.card b{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:var(--t-title);font-weight:600;line-height:var(--lh-title);padding-block:.1em;margin-block:-.1em}
+.gr{color:var(--mute);font-size:var(--t-cap);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-block:.1em;margin-block:-.1em}
+.gr:empty{display:none}
+.res-tag{color:var(--acc-text);font-weight:700}
+.res-tag .ic{width:.8em;height:.8em;margin-inline-end:.3em;vertical-align:-.05em}
+.done-tag{color:var(--ok);font-weight:700}
+.star,.del-h{display:grid;place-items:center;align-self:center;flex:none;width:var(--ctl-h);height:var(--ctl-h);border-radius:50%;color:var(--mute);transition:background var(--dur-1),color var(--dur-1)}
+.star:hover,.del-h:hover{background:var(--hover);color:var(--text)}
+.star .ic,.del-h .ic{width:calc(var(--ic) * 1.05);height:calc(var(--ic) * 1.05);margin:0}
+.star.on{color:var(--heart)}
+.del-h:hover{color:var(--danger)}
+
+/* ---------- rows of cards and the card grid ---------- */
+.row-sec{flex:none;display:flex;flex-direction:column;min-width:0}
+.row-head{display:flex;align-items:center;gap:var(--sp-3);padding:0 var(--sp-1)}
+.row-head::before{content:"";flex:none;width:var(--sp-5);height:6px;border-radius:3px;background:var(--grad)}
+.row-title{margin:-.1em 0;padding:.1em 0;min-width:0;font-size:var(--t-row);font-weight:800;line-height:1.3;letter-spacing:0;unicode-bidi:plaintext;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-count{flex:none;padding:1px 10px;border-radius:var(--r-pill);background:var(--surf-2);color:var(--mute);font-size:var(--t-cap);font-weight:700}
+.row-strip{display:flex;gap:var(--card-gap);overflow-x:auto;overflow-y:hidden;padding:var(--sp-4) var(--ring-pad) var(--sp-5);margin:0 calc(var(--ring-pad) * -1);scroll-padding-inline:var(--ring-pad);scrollbar-width:none;overscroll-behavior-x:contain}
+.row-strip::-webkit-scrollbar{display:none}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card-w),1fr));gap:var(--sp-5) var(--card-gap);padding:var(--sp-4) 0 var(--sp-5)}
+.card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(calc(var(--card-w) * 1.55),1fr))}
+#list .ch.card{flex-direction:column;align-items:stretch;gap:var(--sp-2);padding:0;border-radius:var(--r-card);background:none;width:var(--card-w);min-width:0}
+#list .ch.card.wide{width:calc(var(--card-w) * 1.55)}
+#list .card-grid .ch.card{width:auto}
+#list .ch.card:hover,#list .ch.card.on{background:none}
+#list .ch.card.on::before{display:none}
+#list .card .thumb{width:100%;aspect-ratio:2/3;border-radius:var(--r-card);font-size:calc(var(--t-body) * 1);transition:transform var(--dur-2) var(--ease),box-shadow var(--dur-2)}
+#list .card.wide .thumb{aspect-ratio:16/10}
+#list .card .thumb.nop::before{font-size:2.6em}
+#list .card.wide .thumb img{object-fit:contain;padding:12%}
+#list .card.wide .thumb:not(.nop){background:var(--surf-2)}
+#list .card.on .thumb{box-shadow:0 0 0 2px var(--g2)}
+#list .card b{font-weight:700;padding:.1em var(--sp-1)}
+#list .card .gr{padding:0 var(--sp-1);margin-top:-2px}
+@media (hover:hover){
+  #list .card:hover .thumb{transform:translateY(-4px);box-shadow:var(--e2)}
+}
+/* A grid card below the fold is not styled, laid out or painted until it nears the window (content-visibility): most of what a list of
+   hundreds of cards costs on the TV's CPU. Only on the TV with lite effects (no glow reaches past a card) at 1080p, the layout the estimates
+   are calibrated for. Paint containment would clip the focus ring (12 px around the poster), so a card keeps --card-cv-pad of padding around
+   it, cancelled by a negative margin (content-box: every width rule keeps its meaning) and a negative scroll-margin (scrolling a card into view
+   stops where it always did). Until it has been drawn once, a skipped card is as tall as the tallest card gets (a two-line title and the meta
+   line, tokens.css): one drawn later can only be shorter, it never grows into the ring or the hint bar, and the cards of a grid row are drawn
+   together, so a row never changes height in view. Rows of cards (.row-strip) are not skipped: a strip is as tall as its tallest card, which a
+   card that is not drawn cannot say, and the focus mover reads every card's box, which would draw a skipped row. Phones do the same in mobile.css. */
+@media (min-width:1900px) and (max-width:1940px){
+  @supports (contain-intrinsic-block-size:auto 1px){
+    body.tv-mode.fx-lite #list .card-grid .ch.card{box-sizing:content-box;padding:var(--card-cv-pad);margin:calc(var(--card-cv-pad) * -1);scroll-margin:calc(var(--card-cv-pad) * -1);content-visibility:auto;contain-intrinsic-block-size:auto calc(var(--card-gw) * 1.5 + var(--card-cap))}
+    body.tv-mode.fx-lite #list .card-grid .ch.card.wide{contain-intrinsic-block-size:auto calc(var(--card-gw) / 1.6 + var(--card-cap-w))}
+  }
+}
+
+/* ---------- hero ---------- */
+.hero-banner{position:relative;isolation:isolate;flex:none;display:flex;align-items:center;gap:var(--sp-6);height:clamp(320px,44vh,460px);border-radius:var(--r-hero);overflow:hidden;color:#fff;padding:0 var(--sp-7);background:linear-gradient(135deg,hsl(var(--h,230) 42% 22%),hsl(calc(var(--h,230) + 40) 48% 9%));touch-action:pan-y;cursor:grab}
+.hero-bg{position:absolute;inset:0;z-index:-3;width:100%;height:100%;object-fit:cover;opacity:.85}
+.hero-bg-prev{z-index:-4}
+.hero-banner::after{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,rgba(var(--ink-rgb),.94) 0%,rgba(var(--ink-rgb),.78) 34%,rgba(var(--ink-rgb),.3) 68%,rgba(var(--ink-rgb),.1) 100%),linear-gradient(0deg,rgba(var(--ink-rgb),.8),transparent 60%)}
+.hero-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:var(--sp-3)}
+.hero-kicker{font-size:var(--t-cap);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+.hero-title{margin:-.12em 0;padding:.12em 0;font-size:var(--t-hero);font-weight:800;line-height:1.24;letter-spacing:0;unicode-bidi:plaintext;text-align:left;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.hero-meta{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.hero-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:2px 12px;border-radius:var(--r-pill);background:rgba(255,255,255,.14);font-size:var(--t-cap);font-weight:600;white-space:nowrap}
+.hero-chip.rate{background:rgba(255,194,71,.2);color:var(--g3)}
+.hero-plot{margin:0;max-width:62ch;color:rgba(255,255,255,.82);display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hero-actions{display:flex;gap:var(--sp-3);margin-top:var(--sp-2)}
+.hero-actions .pill{background:rgba(255,255,255,.16);color:#fff;min-height:calc(var(--ctl-h) + 6px)}
+.hero-actions .pill:hover{background:rgba(255,255,255,.26)}
+.hero-actions .pill.pri{background:var(--grad);color:var(--acct);padding:0 calc(var(--ctl-px) * 1.4)}
+.hero-actions .pill.round{width:calc(var(--ctl-h) + 6px);padding:0}
+.hero-actions .heart.on{color:var(--heart)}
+.hero-dots{display:flex;align-items:center;align-self:flex-start;gap:var(--sp-2);margin-top:var(--sp-1);padding:var(--sp-3) var(--sp-1);border-radius:var(--r-pill)}
+.hero-seg{position:relative;flex:none;width:var(--sp-2);height:var(--sp-2);border-radius:99px;background:rgba(255,255,255,.35);overflow:hidden}
+.hero-seg.cur{width:calc(var(--sp-2) * 5);background:rgba(255,255,255,.28)}
+.hero-seg i{position:absolute;inset:0;border-radius:inherit;background:#fff;transform:scaleX(0);transform-origin:0 50%}
+.hero-poster{flex:none;height:calc(100% - var(--sp-6));aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-lg);box-shadow:var(--e3);background:rgba(255,255,255,.08)}
+.hero-nav{position:absolute;top:50%;z-index:3;display:grid;place-items:center;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:rgba(var(--ink-rgb),.55);color:#fff;opacity:0;transition:opacity var(--dur-2),background var(--dur-2)}
+.hero-nav.prev{left:14px}.hero-nav.next{right:14px}
+.hero-nav .ic{width:24px;height:24px;margin:0;stroke-width:2.4}
+.hero-banner:hover .hero-nav{opacity:1}
+.hero-nav:hover{background:rgba(var(--ink-rgb),.85)}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes bgIn{from{opacity:0}to{opacity:.85}}
+.hero-anim .hero-kicker,.hero-anim .hero-title,.hero-anim .hero-meta,.hero-anim .hero-plot,.hero-anim .hero-actions{animation:rise var(--dur-3) var(--ease) both}
+.hero-anim .hero-poster{animation:rise calc(var(--dur-3) * 1.3) var(--ease) both}
+.hero-anim canvas.hero-bg:not(.hero-bg-prev){animation:bgIn 520ms var(--ease-io) both}
+
+/* ---------- empty, error and first-run states; loading skeletons ---------- */
+.empty{padding:var(--sp-4);color:var(--mute);text-align:center}
+.state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);max-width:34em;margin:auto;padding:var(--sp-8) var(--sp-5)}
+.state-art{display:grid;place-items:center;width:calc(var(--ic) * 4.4);height:calc(var(--ic) * 4.4);border-radius:50%;background:var(--surf-2);color:var(--acc-text)}
+.state-art .ic{width:calc(var(--ic) * 2);height:calc(var(--ic) * 2);margin:0}
+.state-art:has(.streams){width:auto;height:auto;border-radius:0;background:none}
+.state-art .streams{width:calc(var(--ic) * 5)}
+.state-title{margin:var(--sp-1) 0 0;color:var(--text);font-size:var(--t-h3);font-weight:800;line-height:1.3;max-width:100%;overflow-wrap:anywhere}
+.state-text{margin:0;font-size:var(--t-body);line-height:var(--lh-body);max-width:100%;overflow-wrap:anywhere}
+.state-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--sp-2);margin-top:var(--sp-3)}
+.state.error .state-art{background:rgba(255,92,108,.14);color:var(--danger)}
+.streams{display:block;width:100%;height:auto;overflow:visible}
+.streams rect{fill:url(#theme-g);transform-box:fill-box;transform-origin:0 50%;animation:streamBar 1.5s var(--ease-io) infinite;animation-delay:calc(var(--i) * 90ms)}
+@keyframes streamBar{0%,100%{transform:scaleX(.3);opacity:.5}45%{transform:scaleX(1);opacity:1}}
+.sk{position:relative;display:flex;flex-direction:column;gap:var(--sp-6);overflow:hidden;padding:var(--sp-2)}
+.sk-hero,.sk-row,.sk-grid,.sk-line,.sk-title{flex:none}
+.sk-hero{height:clamp(320px,44vh,460px);border-radius:var(--r-hero);background:var(--surf);display:grid;place-items:center}
+.sk-hero .streams{width:calc(var(--ic) * 4)}
+.sk-hero .streams rect{opacity:.5}
+.sk-title{display:block;width:clamp(120px,16vw,240px);height:var(--sp-4);border-radius:var(--r-pill);background:var(--surf-2);margin-bottom:var(--sp-3)}
+.sk-strip{display:flex;gap:var(--card-gap);overflow:hidden}
+.sk-card{flex:none;width:var(--card-w);aspect-ratio:2/3;border-radius:var(--r-card);background:var(--surf)}
+.sk-card.wide{width:calc(var(--card-w) * 1.55);aspect-ratio:16/10}
+.sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card-w),1fr));gap:var(--sp-5) var(--card-gap)}
+.sk-line{display:block;height:calc(var(--ctl-h) * 1.7);margin-bottom:var(--sp-2);border-radius:var(--r-card);background:var(--surf)}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.07) 50%,transparent 70%);transform:translateX(-100%);animation:skSweep 1.6s var(--ease-io) infinite}
+@keyframes skSweep{to{transform:translateX(100%)}}
+
+/* ---------- dialogs ---------- */
+dialog{background:var(--surf);color:var(--text);border:1px solid var(--line);border-radius:var(--r-dlg);padding:var(--sp-5);width:min(480px,92vw);box-shadow:var(--e3)}
+dialog[open]{animation:rise var(--dur-3) var(--ease)}
+dialog::backdrop{background:rgba(var(--ink-rgb),.66)}
+body:not(.fx-lite) dialog::backdrop{-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+dialog h3{margin:0 0 var(--sp-1);font-size:var(--t-h3);font-weight:800;line-height:1.3}
+.dlg-sub{margin:0 0 var(--sp-2);color:var(--mute);font-size:var(--t-body)}
+dialog label{display:block;margin:var(--sp-4) 0 var(--sp-1);color:var(--mute);font-size:var(--t-cap);font-weight:600}
+dialog input,dialog select,dialog textarea{width:100%;min-height:var(--ctl-h);padding:0 var(--sp-3);border-radius:var(--r-ctl);border:1px solid var(--line);background:var(--surf-2);color:var(--text);outline:0;font-size:var(--t-body);transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+dialog textarea{padding:var(--sp-3);font:12.5px/1.5 Consolas,"Cascadia Mono",monospace;resize:vertical;min-height:96px}
+dialog input:focus,dialog select:focus,dialog textarea:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(var(--acc-rgb),.2)}
+.input-with-kbd{display:flex;gap:var(--sp-2);align-items:stretch}
+.input-with-kbd input,.input-with-kbd textarea{flex:1;min-width:0}
+.row{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-5);flex-wrap:wrap}
+.err{min-height:1.2em;margin-top:var(--sp-2);color:var(--danger);font-size:var(--t-cap);white-space:pre-wrap;word-break:break-word}
+#logDlg{width:min(880px,95vw)}
+.logmeta{margin:0 0 var(--sp-3);color:var(--mute);font-size:var(--t-cap);word-break:break-all}
+.logbox{height:min(58vh,460px);overflow:auto;padding:var(--sp-3);border-radius:var(--r-sm);border:1px solid var(--line);background:#07080F;color:#E6E7F0;font:12px/1.55 Consolas,"Cascadia Mono",monospace}
+.logline{padding:3px 0;border-bottom:1px solid rgba(255,255,255,.07);white-space:pre-wrap;word-break:break-word}
+.logline .ts,.logline .src{color:#8C8FA6}
+.lv-ERROR{color:#FF6B7A;font-weight:700}.lv-WARN{color:#FFD166;font-weight:700}.lv-HTTP{color:#6DB9FF;font-weight:700}.lv-INFO{color:#5FE08F;font-weight:700}
+#tvSelectDlg{width:min(480px,92vw)}
+.tv-opt-list{max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-3);padding:var(--sp-2)}
+.tv-opt{display:flex;align-items:center;justify-content:space-between;min-height:var(--ctl-h);padding:var(--sp-2) var(--sp-4);border-radius:var(--r-ctl);background:var(--surf-2);text-align:left;font-size:var(--t-body);font-weight:500}
+.tv-opt:hover{background:var(--hover)}
+.tv-opt.on{background:var(--grad);color:var(--acct);font-weight:700}
+
+/* ---------- settings ---------- */
+#settingsDlg{width:min(860px,94vw);max-height:94vh;overflow:auto}
+#settingsDlg h3{margin:0}
+.set-head{margin-bottom:var(--sp-5)}
+.set-head p{margin:var(--sp-1) 0 0;color:var(--mute)}
+.set-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.set-row{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);padding:var(--sp-5);border-radius:var(--r-panel);background:var(--surf-2);border:1px solid var(--line)}
+.set-row.wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:var(--sp-5)}
+.set-txt{display:flex;align-items:center;gap:var(--sp-4);min-width:0}
+.set-ic{flex:none;display:grid;place-items:center;width:calc(var(--ic) * 2.6);height:calc(var(--ic) * 2.6);border-radius:var(--r-md);background:var(--bg);color:var(--acc-text)}
+.set-ic svg{width:calc(var(--ic) * 1.4);height:calc(var(--ic) * 1.4);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.set-lbl{display:block;font-size:var(--t-title);font-weight:700}
+.set-sub{display:block;margin-top:2px;font-size:var(--t-cap);font-weight:400;color:var(--mute)}
+.set-row .pill{min-width:180px}
+.set-row:not(.wide) .pill{width:100%}
+.set-row .pill:not(.pri){background:var(--bg)}
+.set-row .pill:not(.pri):hover{background:var(--hover)}
+.set-row .pill.pri{box-shadow:none}
+.set-row .seg{width:100%}
+.set-row .seg button{flex:1}
+.set-section,.set-stats,.set-about{display:none}
+
+/* ---------- on-screen keyboard (TV search and text entry) ---------- */
+#vkbdDlg{width:min(1080px,94vw);height:calc(100vh - 92px);max-height:calc(100vh - 92px);padding:var(--sp-4) var(--sp-5);border-radius:var(--r-dlg);background:var(--bg);border:2px solid var(--line);display:none;flex-direction:column;overflow:visible}
+#vkbdDlg[open]{display:flex}
+#vkbdDlg.search-dock{position:fixed;left:calc(var(--rail-w) + 20px);top:20px;bottom:58px;height:calc(100vh - 78px);max-height:calc(100vh - 78px);margin:0;width:min(900px,46vw);overflow:visible}
+body:not(.tv-mode) #vkbdDlg.search-dock{top:76px;height:calc(100vh - 134px);max-height:calc(100vh - 134px)}
+#vkbdDlg.search-dock::backdrop{background:transparent!important}
+body:not(.fx-lite) #vkbdDlg.search-dock::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+body.search-kbd-open main{display:none!important}
+body.search-kbd-open{--card-w:170px}
+body.search-kbd-open .wrap,body.tv-mode.search-kbd-open .wrap,body.no-media.search-kbd-open .wrap{grid-template-columns:min(900px,46vw) minmax(0,1fr)!important;max-width:100%!important;width:100%!important}
+body.search-kbd-open aside{grid-column:2!important}
+.vk-head{display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);padding:var(--sp-1);flex-wrap:wrap;flex:none}
+.vk-title{min-width:120px;color:var(--mute);font-size:var(--t-h3);font-weight:700}
+.vk-preview{flex:1;min-width:200px;min-height:56px;display:flex;align-items:center;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-card);background:var(--surf);border:2px solid var(--g2);color:var(--text);font-size:calc(var(--t-body) * 1.5);font-weight:700;overflow-x:auto;white-space:pre}
+.vk-caret{display:inline-block;width:3px;height:1.2em;margin-left:3px;background:var(--g2);animation:vkblink 1s steps(2,start) infinite}
+@keyframes vkblink{to{visibility:hidden}}
+.vk-row{display:flex;gap:var(--sp-2);margin-top:var(--sp-2);justify-content:center;flex-wrap:nowrap}
+.vk-quick{overflow-x:auto;scrollbar-width:none;justify-content:flex-start;padding:var(--sp-2);margin:-4px -4px 0;flex:none}
+#vkGrid{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-1);padding:var(--sp-1)}
+#vkGrid .vk-row{flex:1;min-height:0;margin-top:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-2)}
+.vk-btn{flex:1;min-width:44px;height:100%;min-height:52px;padding:0 var(--sp-3);display:inline-flex;align-items:center;justify-content:center;border-radius:var(--r-card);background:var(--surf);border:1px solid var(--line);color:var(--text);font-size:26px!important;font-weight:700;white-space:nowrap}
+.vk-btn:hover{background:var(--hover)}
+.vk-btn.chip{flex:none;height:var(--ctl-h)!important;min-height:var(--ctl-h);padding:0 var(--sp-4);font-size:18px!important;background:var(--surf-2)}
+.vk-btn.act{background:var(--hover);font-size:20px!important}
+.vk-btn.pri{background:var(--grad) border-box;color:var(--acct);border-color:transparent;font-size:21px!important}
+#vkbdDlg .vk-btn[data-vk-act="done"],#vkbdDlg #vkDoneTopBtn{background:#43D17A;border-color:#43D17A;color:#06210F}
+#vkbdDlg .vk-btn[data-vk-act="bksp"]{background:#FF5C6C;border-color:#FF5C6C;color:#fff}
+#vkbdDlg .vk-btn[data-vk-char=" "]{background:#FCC419;border-color:#FCC419;color:#2B2000}
+#vkbdDlg .vk-btn[data-vk-act="lang"]{background:#339AF0;border-color:#339AF0;color:#fff}
+#vkbdDlg .vk-btn[data-vk-act="done"]:hover,#vkbdDlg #vkDoneTopBtn:hover,#vkbdDlg .vk-btn[data-vk-act="bksp"]:hover,#vkbdDlg .vk-btn[data-vk-char=" "]:hover,#vkbdDlg .vk-btn[data-vk-act="lang"]:hover{filter:brightness(1.1)}
+.vk-btn .ic,.rm-item .ic{margin-right:6px}
+.vk-rm-bar{display:flex;align-items:center;justify-content:center;gap:var(--sp-5);margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line);font-size:var(--t-body);color:var(--mute);flex-wrap:wrap;pointer-events:none;flex:none}
+
+/* ---------- remote help bar (TV) ---------- */
+#tvRemoteBar{display:none;flex-wrap:wrap;align-content:flex-start;justify-content:center;gap:0 var(--sp-4);height:var(--hint-h);padding:0 var(--sp-5);background:var(--surf);border-top:1px solid var(--line);font-size:var(--t-cap);color:var(--mute);user-select:none;overflow:hidden;white-space:nowrap}
+/* One line of whole hints: an item is as tall as the bar, so the ones that do not fit wrap into a second line that is clipped away
+   (the last, least needed ones go first) instead of running out of the bar or being cut in half. */
+#tvRemoteBar .rm-item{height:var(--hint-h)}
+.rm-item{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;color:var(--text);font-weight:500;pointer-events:none}
+.rm-dot{width:.9em;height:.9em;border-radius:50%;display:inline-block;flex:none}
+.rm-item .heart{color:var(--heart)}
+.rm-key{padding:1px 7px;border-radius:5px;background:var(--bg);border:1px solid var(--line);font-size:.9em;font-weight:700;color:var(--text)}
+
+/* ---------- app loader ---------- */
+.app-loader{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-5);background:radial-gradient(ellipse 60% 50% at 50% 42%,rgba(var(--acc-rgb),.16),transparent 70%),var(--bg);transition:opacity var(--dur-3)}
+.app-loader[hidden]{display:none!important}
+.loader-brand{display:flex;align-items:center;gap:var(--sp-4)}
+.loader-brand .streams{width:calc(var(--ic) * 3.4)}
+.loader-brand .wordmark{font-size:calc(var(--t-h2) * 1.45)}
+.loader-sub{color:var(--mute);font-size:var(--t-body);font-weight:500}
+
+/* ---------- safety-net skin (js/safety-net.js builds these with its own minimal styles) ---------- */
+/* Its stack and banner are centred with left:50% + translateX, which halves the room a shrink-to-fit box gets (a banner
+   wrapped to three lines on a phone); the same centring with left/right + auto margins gives them the whole width. Both sit
+   at the bottom, above whatever bar the platform keeps there (phone nav / mini player, TV hint bar), so they never cover
+   the search field or the chip row; while the banner shows, the toasts stack above it. */
+body .sl-host,body .sl-offline{left:0;right:0;margin-inline:auto;transform:none;width:max-content}
+body .sl-host{max-width:min(calc(100vw - var(--sp-5)),760px);bottom:calc(var(--sp-5) + env(safe-area-inset-bottom,0px))}
+body .sl-offline{top:auto;max-width:calc(100vw - var(--sp-5));bottom:calc(var(--sp-4) + env(safe-area-inset-bottom,0px))}
+body:has(.sl-offline:not([hidden])) .sl-host{margin-bottom:calc(var(--sp-4) + 34px)}
+body.mobile .sl-host{bottom:calc(var(--sp-3) + 62px + env(safe-area-inset-bottom,0px))}
+body.mobile .sl-offline{bottom:calc(var(--sp-3) + 62px + env(safe-area-inset-bottom,0px))}
+body.mobile.mini .sl-host,body.mobile.mini .sl-offline{bottom:calc(var(--sp-3) + 62px + var(--mini-h) + env(safe-area-inset-bottom,0px))}
+body.mobile:has(.sl-offline:not([hidden])) .sl-host{margin-bottom:calc(var(--sp-3) + 50px)}
+body.tv-mode .sl-host,body.tv-mode .sl-offline{bottom:calc(var(--hint-h) + var(--sp-4))}
+body.tv-mode.hide-footer .sl-host,body.tv-mode.hide-footer .sl-offline{bottom:max(var(--sp-5),5vh)}
+body.tv-mode .sl-offline{max-width:90vw}
+body.tv-mode:has(.sl-offline:not([hidden])) .sl-host{margin-bottom:calc(var(--sp-3) + 100px)}
+body .sl-toast{background:var(--surf-2);color:var(--text);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e2);font:600 var(--t-body)/1.4 var(--font)}
+body .sl-toast.error{border-color:var(--danger)}
+body .sl-toast.warn{border-color:var(--g3)}
+body .sl-offline{background:var(--surf-2);color:var(--text);border:1px solid var(--g3);border-radius:var(--r-pill);box-shadow:var(--e2);font:600 var(--t-cap)/1.3 var(--font)}
+body .sl-fatal{background:var(--bg);color:var(--text);font-family:var(--font)}
+body .sl-fatal p{color:var(--mute)}
+body .sl-fatal button{background:var(--surf-2);color:var(--text);border-radius:var(--r-pill)}
+body .sl-fatal button:focus{background:var(--grad) border-box;color:var(--acct);border-color:transparent}
+
+/* ---------- TV: 10-foot layout, overscan-safe margins, unmistakable focus ---------- */
+body.tv-mode{grid-template-rows:0 minmax(0,1fr) var(--hint-h)}
+body.tv-mode.hide-footer{grid-template-rows:0 minmax(0,1fr) 0}
+body.tv-mode>header{display:none}
+/* The rail holds its own width: the tiles are as wide as the rail minus the room of the focus ring, and a label is sized to fit one with
+   wider text (a TV draws it wider than a desktop). It keeps the page margin above and below, like the page. */
+body.tv-mode #rail{grid-row:1/-1;padding:var(--safe-y) var(--ring-reach);gap:var(--sp-2)}
+body.tv-mode .rail-logo{display:flex;flex-direction:column;gap:var(--sp-2);width:100%;margin:0 0 var(--sp-2)}
+body.tv-mode .rail-logo .brand-mark{width:52px;height:56px}
+body.tv-mode .rail-logo .wordmark{font-size:15px}
+body.tv-mode #rail .sec,body.tv-mode #rail .rail-btn{padding:var(--sp-2) 0 var(--sp-1);gap:var(--sp-1);font-size:var(--rail-fs)}
+body.tv-mode #rail svg{width:88px;height:56px;padding:12px 29px}
+body.tv-mode #rail .sections{gap:var(--sp-2)}
+body.tv-mode .wrap{grid-template-columns:minmax(0,1fr) min(660px,42vw);gap:var(--sp-6);padding:var(--safe-y) var(--safe-x) 0 var(--sp-5)}
+body.tv-mode .groups,body.tv-mode .list,body.tv-mode .row-strip,body.tv-mode .vk-preview{scrollbar-width:none}
+body.tv-mode .g{max-width:min(24em,78vw,100%)}
+body.tv-mode .list{padding-block:var(--ring-reach);margin-top:calc(var(--ring-reach) * -1)}
+body.tv-mode #list.rows-mode{padding-top:var(--ring-reach)}
+body.tv-mode .groups::-webkit-scrollbar,body.tv-mode .list::-webkit-scrollbar,body.tv-mode .row-strip::-webkit-scrollbar,body.tv-mode .vk-preview::-webkit-scrollbar{display:none}
+body.tv-mode .hero-banner{height:clamp(300px,30vh,320px);padding:0 var(--sp-7)}
+body.tv-mode .hero-body{gap:var(--sp-1)}
+body.tv-mode .hero-kicker,body.tv-mode .hero-plot,body.tv-mode .hero-nav{display:none}
+body.tv-mode .hero-title{-webkit-line-clamp:2;line-clamp:2;line-height:1.18}
+body.tv-mode .hero-dots{padding-block:var(--sp-2)}
+body.tv-mode .hero-actions{margin-top:0}
+body.tv-mode .hero-actions .pill.pri{padding:0 var(--sp-6)}
+body.tv-mode #list.rows-mode{gap:var(--sp-5)}
+body.tv-mode #list .ch.card{gap:var(--sp-2)}
+body.tv-mode #list .card .gr{margin-top:0;line-height:1.3}
+body.tv-mode .ch{padding:var(--sp-3) var(--sp-4)}
+body.tv-mode .ch .thumb{width:200px}
+body.tv-mode .ch.poster .thumb{width:96px}
+body.tv-mode .ch.ep{padding:var(--sp-2) var(--sp-4)}
+body.tv-mode .ch.ep .thumb{width:208px}
+body.tv-mode .ch .thumb.nop::before{font-size:2.2em}
+body.tv-mode .snav .stitle{white-space:normal;-webkit-line-clamp:2;line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical}
+body.tv-mode #tvRemoteBar{display:flex}
+/* A dialog keeps 5 % of the window free on both sides (90vw); focus scrolls its content in with the room the ring needs. */
+body.tv-mode dialog{scroll-padding:var(--ring-pad)}
+body.tv-mode dialog:not(#vkbdDlg):not(#subDlg):not(#logDlg):not(#settingsDlg){width:min(820px,90vw)}
+body.tv-mode #vkbdDlg:not(.search-dock){width:min(1080px,90vw);height:calc(100vh - max(92px,10vh));max-height:calc(100vh - max(92px,10vh))}
+body.tv-mode .tabs{flex-wrap:wrap}
+body.tv-mode .tabs button{padding:0 var(--sp-3)}
+body.tv-mode .tv-opt-list{padding:var(--ring-reach);scroll-padding:var(--ring-reach)}
+body.tv-mode #settingsDlg{width:min(1240px,90vw);padding:var(--sp-5) var(--sp-6)}
+body.tv-mode .set-head{margin-bottom:var(--sp-3)}
+body.tv-mode .set-grid{gap:var(--sp-3)}
+body.tv-mode .set-row{padding:var(--sp-3) var(--sp-4);gap:var(--sp-3)}
+body.tv-mode .set-row .pill{min-height:calc(var(--ctl-h) - 6px)}
+body.tv-mode .set-row.wide .pill{flex:none}
+body.tv-mode .sw{width:60px;height:60px}
+body.tv-mode #themes{gap:var(--sp-3)}
+body.tv-mode .vk-btn{height:min(64px,100%);min-height:40px}
+/* The keyboard holds its box with wider text: the title is cut to its own share, the head buttons are narrower, the legend sits on one line
+   when it can, and the quick keys leave the ring its room (a chip scrolled into view stops that far from the edge). */
+body.tv-mode .vk-title{min-width:0;max-width:55%;overflow:hidden;font-size:var(--t-body);text-overflow:ellipsis;white-space:nowrap}
+body.tv-mode .vk-preview{min-height:var(--ctl-h);padding:var(--sp-2) var(--sp-3);font-size:calc(var(--t-body) * 1.25);line-height:1.2}
+body.tv-mode .vk-head .pill{padding:0 var(--sp-3)}
+body.tv-mode .vk-quick{padding:var(--ring-reach);scroll-padding-inline:var(--ring-reach)}
+body.tv-mode .vk-rm-bar{flex-wrap:wrap;align-content:flex-start;overflow:hidden;gap:0 var(--sp-4);height:calc(var(--t-cap) * 1.6 + var(--sp-2) + 1px);margin-top:var(--sp-2);padding-top:var(--sp-2);font-size:var(--t-cap)}
+body.tv-mode .vk-rm-bar .rm-item{height:calc(var(--t-cap) * 1.6)}
+body.tv-mode .vk-rm-bar .rm-key{line-height:calc(var(--t-cap) * 1.3)}
+body.tv-mode .vk-btn.act,body.tv-mode .vk-btn.pri{font-size:22px!important;padding:0 var(--sp-1)}
+body.tv-mode .vk-btn.chip{font-size:22px!important;padding:0 var(--sp-3)}
+body.tv-mode .vk-btn[data-vk-char*="//"]{font-size:22px!important}
+body.tv-mode #vkbdDlg.search-dock .vk-btn.act,body.tv-mode #vkbdDlg.search-dock .vk-btn.pri{font-size:20px!important}
+body.tv-mode #vkbdDlg.search-dock{top:5vh;bottom:var(--hint-h);height:calc(100vh - 5vh - var(--hint-h));max-height:calc(100vh - 5vh - var(--hint-h))}
+body.tv-mode.hide-footer #vkbdDlg.search-dock{bottom:5vh;height:90vh;max-height:90vh}
+body.tv-mode .tv-opt{padding:var(--sp-3) var(--sp-4)}
+/* The ring is static: no scale and no transition. A key press then only repaints the focused box; an animated transform costs a
+   compositor layer and an extra compositing pass per press (measured at 6x CPU: key to painted 34 -> 24 ms). The accent band is
+   thicker instead, so it stays unmistakable from the sofa. */
+.tv-focus{outline:none!important;position:relative;z-index:3;box-shadow:0 0 0 3px var(--bg),0 0 0 8px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.3),var(--glow)!important;transition:none}
+.ch.tv-focus,.subitem.tv-focus,.tv-opt.tv-focus{background:var(--hover)!important}
+.stage.tv-focus{box-shadow:none!important;outline:3px solid var(--ring)!important;outline-offset:-3px!important;transform:none}
+/* On a card the ring belongs to the poster, and so does the stacking: raising the whole card (z-index) costs an extra layout per
+   key press. Nothing on a card transitions on TV (a transitioned box-shadow would repaint on the main thread every frame). */
+#list .ch.card.tv-focus{z-index:auto;background:none!important;box-shadow:none!important}
+#list .ch.card.tv-focus .thumb{z-index:3;box-shadow:0 0 0 3px var(--bg),0 0 0 8px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.3),var(--glow)}
+body.tv-mode #list .card .thumb{transition:none}
+.hero-dots.tv-focus{box-shadow:none!important}
+.hero-banner.hero-active{box-shadow:0 0 0 3px var(--bg),0 0 0 8px var(--ring),0 0 0 12px rgba(var(--ring-rgb),.3)}
+.vk-btn.tv-focus{background:var(--hover)}
+/* outside TV mode (mouse / keyboard on a desktop) the same marker is a plain, thin ring */
+body:not(.tv-mode) .tv-focus,body:not(.tv-mode) #list .ch.card.tv-focus .thumb{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ring)!important;transform:none!important}
+body:not(.tv-mode) #list .ch.card.tv-focus{box-shadow:none!important}
+
+/* ---------- TV in a small window (the small scale of tokens.css): what the 1080p rules above size in pixels ---------- */
+@media (max-width:1500px),(max-height:800px){
+  body.tv-mode .rail-logo .wordmark,body.tv-mode #rail .sec span,body.tv-mode .rm-more{display:none}
+  body.tv-mode .rail-logo .brand-mark{width:36px;height:39px}
+  body.tv-mode #rail svg{width:64px;height:44px;padding:9px 21px}
+  body.tv-mode .hero-banner{height:clamp(244px,34vh,320px);padding:0 var(--sp-6)}
+  body.tv-mode .hero-title{-webkit-line-clamp:1;line-clamp:1}
+  body.tv-mode .ch .thumb{width:150px}
+  body.tv-mode .ch.poster .thumb{width:72px}
+  body.tv-mode .ch.ep .thumb{width:156px}
+  body.tv-mode .sw{width:44px;height:44px}
+  body.tv-mode .vk-btn{font-size:22px!important}
+  /* the keyboard docked beside the search results has less width: it takes a bit more of it, and its keys a smaller label */
+  body.tv-mode #vkbdDlg.search-dock{width:min(900px,56vw)}
+  body.search-kbd-open .wrap,body.tv-mode.search-kbd-open .wrap,body.no-media.search-kbd-open .wrap{grid-template-columns:min(900px,56vw) minmax(0,1fr)!important}
+  body.tv-mode #vkbdDlg.search-dock .vk-btn.act,body.tv-mode #vkbdDlg.search-dock .vk-btn.pri{font-size:17px!important}
+}
+
+/* ---------- narrow desktop windows ---------- */
+@media(max-width:900px){
+  body,body.tv-mode{overflow:auto;grid-template-columns:1fr;grid-template-rows:auto auto auto auto;height:auto}
+  #rail,body.tv-mode #rail{grid-column:1;grid-row:2;flex-direction:row;overflow-x:auto;padding:var(--sp-2) var(--sp-3)}
+  #rail .sections{flex-direction:row}.rail-logo,.rail-spacer{display:none}#rail .sec,#rail .rail-btn{width:72px}
+  body>header,body>.wrap,body>#tvRemoteBar{grid-column:1}body>header{grid-row:1}body>.wrap{grid-row:3}body>#tvRemoteBar{grid-row:4}
+  header{grid-template-columns:auto 1fr;padding:var(--sp-3)}
+  .wrap,body.tv-mode .wrap{grid-template-columns:1fr;padding:var(--sp-3)}
+  aside{height:70vh}
+  .hero-poster{display:none}
+}
+
+/* ---------- fx-lite and reduced motion: nothing loops, nothing animates in (the hero and list entrances are started from JS only when motion is on) ---------- */
+body.fx-lite dialog[open],body.fx-lite .streams rect,body.fx-lite .sk::after,body.fx-lite .vk-caret{animation:none}
+body.fx-lite .streams{animation:softPulse 1.8s ease-in-out infinite}
+body.fx-lite .app-loader{background:var(--bg)}
+body.fx-lite #list .card:hover .thumb{transform:none;box-shadow:none}
+@keyframes softPulse{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){
+  dialog[open],.streams rect,.sk::after,body.fx-lite .streams,.thumb img.fi{animation:none}
+}

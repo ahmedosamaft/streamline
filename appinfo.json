@@ -1,0 +1,18 @@
+{
+  "id": "com.streamline.iptv",
+  "version": "1.2.0",
+  "vendor": "Streamline",
+  "type": "web",
+  "main": "index.html",
+  "title": "Streamline",
+  "appDescription": "Modern IPTV player for Live TV, Movies, and Series",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "bgColor": "#0B0C14",
+  "iconColor": "#FF4F6D",
+  "disableBackHistoryAPI": false,
+  "handlesRelaunch": false,
+  "transparent": false,
+  "requiredACG": []
+}

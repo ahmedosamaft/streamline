@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, session, ipcMain, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, session, ipcMain, shell, safeStorage, dialog } = require('electron');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -11,7 +11,6 @@ let currentUA = DEFAULT_UA;
 const MAX_LOG_ENTRIES = 600;
 const MAX_LOG_FILE_BYTES = 2 * 1024 * 1024;
 const logEntries = [];
-const secrets = new Set();
 const relaxedTlsHosts = new Set();
 const pendingRequests = new Map();
 let logFilePath = '';
@@ -19,17 +18,9 @@ let logFilePath = '';
 if (process.platform === 'win32') app.setAppUserModelId('com.streamline.iptv');
 if (!app.requestSingleInstanceLock()) app.quit();
 
-function redact(input) {
-  if (input == null) return '';
-  let s = typeof input === 'string' ? input : JSON.stringify(input);
-  for (const sec of secrets) {
-    if (sec && sec.length >= 2) s = s.split(sec).join('***');
-  }
-  s = s.replace(/([?&](?:password|pass|pwd)=)[^&#\s"']*/gi, '$1***');
-  s = s.replace(/(\/(?:live|movie|series)\/[^/\s"']+\/)[^/\s"']+(\/)/gi, '$1***$2');
-  s = s.replace(/(https?:\/\/[^/\s"']+\/(?!(?:hls|live|movie|series|play|stream)\/)[^/\s"']+\/)([^/\s"']+)(\/\d+(?:\.[a-z0-9]+)?(?:[?#\s"']|$))/gi, '$1***$3');
-  return s;
-}
+// The same redactor the renderer and the safety net use: logs, the log file and error messages never carry a login.
+const Redact = require('./js/core/redact.js');
+const redact = (input) => Redact.text(input);
 
 function initLogFile() {
   try {
@@ -84,12 +75,7 @@ async function decryptSecret(enc, mode) {
 }
 
 function registerSecretValue(secret) {
-  if (secret && typeof secret === 'string' && secret.trim().length >= 2) {
-    secrets.add(secret);
-    secrets.add(secret.trim());
-    secrets.add(encodeURIComponent(secret));
-    secrets.add(encodeURIComponent(secret.trim()));
-  }
+  Redact.register(secret);
 }
 
 function addLog(level, source, message, details) {
@@ -128,21 +114,35 @@ function sanitizeHeaders(rawHeaders, ua) {
   return clean;
 }
 
-function decodeBody(buf, encoding) {
+// Hard limits: what a server may send, what a (possibly hostile) gzip stream may expand to, and how long a request may last overall.
+// (The STREAMLINE_* variables exist so tests can exercise the limits with small payloads.)
+const MAX_WIRE_BYTES = (Number(process.env.STREAMLINE_MAX_WIRE_MB) || 80) * 1024 * 1024;
+const MAX_DECODED_BYTES = (Number(process.env.STREAMLINE_MAX_DECODED_MB) || 256) * 1024 * 1024;
+const REQUEST_DEADLINE_MS = Number(process.env.STREAMLINE_REQUEST_DEADLINE_MS) || 5 * 60 * 1000;
+const HANG_RELOAD_MS = Number(process.env.STREAMLINE_HANG_RELOAD_MS) || 20000;
+const activeRequests = new Map(); // renderer-chosen request id -> cancel()
+const cancelAllRequests = () => { for (const cancel of [...activeRequests.values()]) cancel(); };
+
+/** Inflates a gzip/deflate/brotli body without blocking the main process, bounded against decompression bombs. */
+async function decodeBody(buf, encoding) {
   if (!buf || !buf.length) return buf;
   const enc = String(encoding || '').toLowerCase().trim();
+  // The default 16 KB output chunk costs one thread-pool round trip per chunk (2.4x slower than gunzipSync on 9 MB); big chunks fix that
+  const opts = { maxOutputLength: MAX_DECODED_BYTES, chunkSize: Math.min(1 << 20, Math.max(16 << 10, buf.length * 8)) };
+  const run = (fn, input) => new Promise((resolve, reject) => fn(input, opts, (err, out) => (err ? reject(err) : resolve(out))));
+  const isBomb = (err) => Boolean(err) && err.code === 'ERR_BUFFER_TOO_LARGE';
+  const bomb = () => new Error(`Response expands beyond ${MAX_DECODED_BYTES / 1048576} MB`);
   let out = buf;
   try {
-    if (enc.includes('gzip') || enc.includes('x-gzip')) out = zlib.gunzipSync(out);
-    else if (enc.includes('br')) out = zlib.brotliDecompressSync(out);
-    else if (enc.includes('deflate')) {
-      try { out = zlib.inflateSync(out); } catch { out = zlib.inflateRawSync(out); }
-    }
-  } catch {
+    if (enc.includes('gzip') || enc.includes('x-gzip')) out = await run(zlib.gunzip, out);
+    else if (enc.includes('br')) out = await run(zlib.brotliDecompress, out);
+    else if (enc.includes('deflate')) out = await run(zlib.inflate, out).catch((err) => { if (isBomb(err)) throw err; return run(zlib.inflateRaw, buf); });
+  } catch (err) {
+    if (isBomb(err)) throw bomb();
     // Some IPTV PHP panels send invalid Content-Encoding headers on plain-text error pages
   }
   if (out.length > 2 && out[0] === 0x1f && out[1] === 0x8b) {
-    try { out = zlib.gunzipSync(out); } catch {}
+    try { out = await run(zlib.gunzip, out); } catch (err) { if (isBomb(err)) throw bomb(); }
   }
   return out;
 }
@@ -189,7 +189,7 @@ function decodeTextBuffer(buf, charsetHint) {
   }
 }
 
-function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25000, maxRedirects = 5, allowInsecureTls = false }) {
+function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25000, maxRedirects = 5, allowInsecureTls = false, requestId = '' }) {
   return new Promise((resolve, reject) => {
     let parsed;
     try {
@@ -197,6 +197,7 @@ function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25
     } catch (err) {
       return reject(new Error(`Invalid URL: ${redact(url)}`));
     }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return reject(new Error(`Unsupported protocol ${parsed.protocol}`));
     const isHttps = parsed.protocol === 'https:';
     const lib = isHttps ? https : http;
     const isBrowserUA = /^Mozilla\/5\.0\b/i.test(ua);
@@ -209,7 +210,24 @@ function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25
     if (isBrowserUA) headers['Accept-Language'] = 'en-US,en;q=0.9';
 
     const start = Date.now();
-    const req = lib.request(parsed, {
+    let req;
+    let settled = false;
+    // A viewer who gives up (closes the dialog, switches playlist) cancels by id; so does an overall deadline against slow drips.
+    const cancel = () => req && req.destroy(Object.assign(new Error('Request cancelled'), { name: 'AbortError', code: 'ABORT_ERR' }));
+    const deadline = setTimeout(() => req && req.destroy(new Error(`Request exceeded ${Math.round(REQUEST_DEADLINE_MS / 1000)}s`)), REQUEST_DEADLINE_MS);
+    const release = () => {
+      settled = true;
+      clearTimeout(deadline);
+      if (requestId && activeRequests.get(requestId) === cancel) activeRequests.delete(requestId);
+    };
+    const finish = (settle, value) => {
+      if (settled) return;
+      release();
+      settle(value);
+    };
+    if (requestId) activeRequests.set(requestId, cancel);
+
+    req = lib.request(parsed, {
       method: 'GET',
       headers,
       rejectUnauthorized: !(allowInsecureTls || relaxedTlsHosts.has(parsed.hostname))
@@ -218,44 +236,60 @@ function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25
       const loc = res.headers.location;
       if ([301, 302, 303, 307, 308].includes(status) && loc && maxRedirects > 0) {
         res.resume();
-        const nextUrl = new URL(loc, parsed).toString();
+        let nextUrl;
+        try {
+          nextUrl = new URL(loc, parsed).toString();
+        } catch {
+          return finish(reject, new Error(`The server sent an invalid redirect (${redact(loc)})`));
+        }
         addLog('HTTP', 'net', `Redirect ${status} ${parsed.href} -> ${nextUrl}`, `UA="${ua}"`);
-        return resolve(nodeHttpRequest({ url: nextUrl, ua, charsetHint, timeoutMs, maxRedirects: maxRedirects - 1, allowInsecureTls }));
+        if (settled) return;
+        release();
+        return resolve(nodeHttpRequest({ url: nextUrl, ua, charsetHint, timeoutMs, maxRedirects: maxRedirects - 1, allowInsecureTls, requestId }));
       }
 
       const chunks = [];
       let total = 0;
-      const maxBytes = 80 * 1024 * 1024;
+      let overflow = null;
       res.on('data', (chunk) => {
         total += chunk.length;
-        if (total <= maxBytes) chunks.push(chunk);
-        else req.destroy(new Error('Response exceeded 80 MB limit'));
+        if (total > MAX_WIRE_BYTES) {
+          overflow = overflow || new Error(`Response exceeded ${MAX_WIRE_BYTES / 1048576} MB limit`);
+          req.destroy(overflow);
+        } else chunks.push(chunk);
       });
-      res.on('end', () => {
-        const elapsed = Date.now() - start;
-        const rawBuf = Buffer.concat(chunks);
-        const decoded = decodeBody(rawBuf, res.headers['content-encoding']);
-        const text = decodeTextBuffer(decoded, charsetHint);
-        const hdrSummary = ['server', 'cf-ray', 'cf-mitigated', 'content-type', 'www-authenticate', 'x-powered-by']
-          .filter((h) => res.headers[h])
-          .map((h) => `${h}=${res.headers[h]}`)
-          .join(', ');
-        const bodyPreview = status >= 400 ? text.replace(/\s+/g, ' ').trim().slice(0, 240) : `${rawBuf.length}B`;
-        addLog(
-          status >= 400 ? 'ERROR' : 'HTTP',
-          'net',
-          `GET ${parsed.href} -> ${status} ${res.statusMessage || ''} (${elapsed}ms)`,
-          `UA="${ua}"${hdrSummary ? ' | ' + hdrSummary : ''}${bodyPreview ? ' | body: ' + bodyPreview : ''}`
-        );
-        resolve({
-          ok: status >= 200 && status < 300,
-          status,
-          statusText: res.statusMessage || '',
-          headers: res.headers,
-          finalUrl: parsed.href,
-          text,
-          ua
-        });
+      res.on('error', (err) => finish(reject, overflow || err));
+      res.on('end', async () => {
+        try {
+          const elapsed = Date.now() - start;
+          const rawBuf = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+          chunks.length = 0;
+          const decoded = await decodeBody(rawBuf, res.headers['content-encoding']);
+          const text = decodeTextBuffer(decoded, charsetHint);
+          const hdrSummary = ['server', 'cf-ray', 'cf-mitigated', 'content-type', 'www-authenticate', 'x-powered-by']
+            .filter((h) => res.headers[h])
+            .map((h) => `${h}=${res.headers[h]}`)
+            .join(', ');
+          const bodyPreview = status >= 400 ? text.replace(/\s+/g, ' ').trim().slice(0, 240) : `${rawBuf.length}B`;
+          addLog(
+            status >= 400 ? 'ERROR' : 'HTTP',
+            'net',
+            `GET ${parsed.href} -> ${status} ${res.statusMessage || ''} (${elapsed}ms)`,
+            `UA="${ua}"${hdrSummary ? ' | ' + hdrSummary : ''}${bodyPreview ? ' | body: ' + bodyPreview : ''}`
+          );
+          finish(resolve, {
+            ok: status >= 200 && status < 300,
+            status,
+            statusText: res.statusMessage || '',
+            headers: res.headers,
+            finalUrl: parsed.href,
+            text,
+            ua
+          });
+        } catch (err) {
+          addLog('ERROR', 'net', `GET ${parsed.href} failed while reading the response: ${err.message}`, `UA="${ua}"`);
+          finish(reject, err);
+        }
       });
     });
 
@@ -268,16 +302,52 @@ function nodeHttpRequest({ url, ua = currentUA, charsetHint = '', timeoutMs = 25
         'CERT_HAS_EXPIRED',
         'ERR_TLS_CERT_ALTNAME_INVALID'
       ]);
+      if (settled) return;
       if (isHttps && !allowInsecureTls && tlsCodes.has(err.code)) {
         relaxedTlsHosts.add(parsed.hostname);
         addLog('WARN', 'net', `TLS certificate issue (${err.code}) on ${parsed.hostname}; retrying with relaxed TLS check`);
-        return resolve(nodeHttpRequest({ url, ua, timeoutMs, maxRedirects, allowInsecureTls: true }));
+        release();
+        return resolve(nodeHttpRequest({ url, ua, charsetHint, timeoutMs, maxRedirects, allowInsecureTls: true, requestId }));
       }
-      addLog('ERROR', 'net', `GET ${parsed.href} failed: ${err.code || err.message}`, `UA="${ua}"`);
-      reject(err);
+      if (err.code === 'ABORT_ERR') addLog('INFO', 'net', `GET ${parsed.href} cancelled`, `UA="${ua}"`);
+      else addLog('ERROR', 'net', `GET ${parsed.href} failed: ${err.code || err.message}`, `UA="${ua}"`);
+      finish(reject, err);
     });
     req.end();
   });
+}
+
+// A window that crashed or hung is reloaded (the app state lives in storage), but not in an endless loop.
+const recoveries = [];
+function recoverWindow(win, reason) {
+  if (win.isDestroyed()) return;
+  const now = Date.now();
+  while (recoveries.length && now - recoveries[0] > 60000) recoveries.shift();
+  if (recoveries.length >= 3) {
+    addLog('ERROR', 'app', `Window keeps failing (${reason}); automatic reloads paused`);
+    dialog.showMessageBox(win, {
+      type: 'error', title: 'Streamline', message: 'Streamline keeps stopping unexpectedly.',
+      detail: 'Reload to try again, or quit and start the app again.', buttons: ['Reload', 'Quit'], defaultId: 0, cancelId: 1
+    }).then(({ response }) => {
+      if (response === 0 && !win.isDestroyed()) { recoveries.length = 0; win.webContents.reload(); } else app.quit();
+    }).catch(() => {});
+    return;
+  }
+  recoveries.push(now);
+  addLog('WARN', 'app', `Reloading the window (${reason})`);
+  win.webContents.reload();
+}
+
+/** Writes the catalog one array at a time with a turn of the event loop in between, so stringifying 30+ MB never freezes IPC, logs and requests in one block. */
+async function writeCatalogFile(file, out) {
+  const handle = await fs.promises.open(file, 'w');
+  try {
+    await handle.write(`{"version":${out.version},"savedAt":${JSON.stringify(out.savedAt)},"source":${JSON.stringify(out.source)},"partial":${JSON.stringify(out.partial)},"xtSession":${JSON.stringify(out.xtSession)}`);
+    for (const key of ['live', 'vod', 'series']) await handle.write(`,"${key}":${JSON.stringify(out[key])}`);
+    await handle.write('}');
+  } finally {
+    await handle.close();
+  }
 }
 
 function createWindow() {
@@ -288,7 +358,8 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       webSecurity: false,                       // lets the app load playlists/streams from any server (no CORS limits)
-      autoplayPolicy: 'no-user-gesture-required'
+      autoplayPolicy: 'no-user-gesture-required',
+      backgroundThrottling: false               // a minimised or covered window keeps playing: timers and the stall supervisor must not be throttled
     }
   });
   win.loadFile(path.join(__dirname, 'index.html'));
@@ -299,7 +370,39 @@ function createWindow() {
       win.webContents.toggleDevTools();
     }
   });
+
+  let hangTimer = null;
+  win.webContents.on('render-process-gone', (_e, details) => {
+    addLog('ERROR', 'app', `Renderer process gone (${details.reason}, exit code ${details.exitCode})`);
+    cancelAllRequests();
+    if (details.reason !== 'clean-exit') recoverWindow(win, `renderer ${details.reason}`);
+  });
+  win.on('unresponsive', () => {
+    addLog('WARN', 'app', 'The window stopped responding');
+    clearTimeout(hangTimer);
+    hangTimer = setTimeout(() => recoverWindow(win, `unresponsive for ${Math.round(HANG_RELOAD_MS / 1000)} s`), HANG_RELOAD_MS);
+  });
+  win.on('responsive', () => {
+    clearTimeout(hangTimer);
+    addLog('INFO', 'app', 'The window is responding again');
+  });
+  win.on('closed', () => clearTimeout(hangTimer));
+  win.webContents.on('did-start-navigation', (event, _url, inPlace, isMainFrame) => {
+    // history.pushState (used for the Back stack) is a same-document navigation and must not cancel requests
+    const main = typeof event?.isMainFrame === 'boolean' ? event.isMainFrame : isMainFrame;
+    const sameDocument = typeof event?.isSameDocument === 'boolean' ? event.isSameDocument : inPlace;
+    if (main && !sameDocument) cancelAllRequests();
+  });
+  win.webContents.on('did-fail-load', (_e, code, description, validatedUrl, isMainFrame) => {
+    if (!isMainFrame || code === -3) return; // -3: the load was superseded
+    addLog('ERROR', 'app', `The app page failed to load (${description}, ${code})`, validatedUrl);
+    setTimeout(() => { if (!win.isDestroyed()) win.loadFile(path.join(__dirname, 'index.html')); }, 1500);
+  });
 }
+
+app.on('child-process-gone', (_e, details) => {
+  addLog(details.reason === 'clean-exit' ? 'INFO' : 'ERROR', 'app', `${details.type} process gone (${details.reason}, exit code ${details.exitCode})`);
+});
 
 app.on('certificate-error', (event, _webContents, url, _error, _certificate, callback) => {
   try {
@@ -317,7 +420,8 @@ app.whenReady().then(() => {
   addLog('INFO', 'app', `Streamline started (Electron ${process.versions.electron}, default UA="${currentUA}")`, `logFile=${logFilePath}`);
   Menu.setApplicationMenu(null);
 
-  ipcMain.handle('http:request', (_e, opts) => nodeHttpRequest(opts || {}));
+  ipcMain.handle('http:request', (_e, opts) => nodeHttpRequest(opts && typeof opts === 'object' ? opts : {}));
+  ipcMain.on('http:abort', (_e, id) => { activeRequests.get(String(id))?.(); });
   ipcMain.handle('net:set-ua', (_e, ua) => {
     if (ua && typeof ua === 'string') {
       if (currentUA !== ua) addLog('INFO', 'net', `Active User-Agent set to "${ua}"`);
@@ -328,13 +432,16 @@ app.whenReady().then(() => {
   ipcMain.handle('log:register-secret', (_e, secret) => {
     registerSecretValue(secret);
   });
-  ipcMain.handle('catalog:save', async (_e, data) => {
+  const saveCatalog = async (_e, data) => {
     try {
       const file = getCatalogPath();
       const tmp = file + '.tmp';
       const out = {
         version: 2,
-        savedAt: new Date().toISOString(),
+        savedAt: new Date(Number.isFinite(data?.savedAt) && data.savedAt > 0 ? data.savedAt : Date.now()).toISOString(),
+        // Where the catalog came from and which sections the last refresh could not deliver (js/core/refresh.js): the refresh decisions read them back.
+        source: data?.source === 'xtream' || data?.source === 'm3u' ? data.source : null,
+        partial: Array.isArray(data?.partial) ? data.partial.filter((s) => ['live', 'vod', 'series'].includes(s)) : [],
         live: Array.isArray(data?.live) ? data.live : [],
         vod: Array.isArray(data?.vod) ? data.vod : [],
         series: Array.isArray(data?.series) ? data.series : [],
@@ -352,14 +459,18 @@ app.whenReady().then(() => {
           altExt: data.xtSession.altExt || ''
         };
       }
-      await fs.promises.writeFile(tmp, JSON.stringify(out), 'utf8');
+      await writeCatalogFile(tmp, out);
       await fs.promises.rename(tmp, file);
       return true;
     } catch (err) {
       addLog('WARN', 'app', `Failed to save catalog cache: ${err.message}`);
       return false;
     }
-  });
+  };
+  // One save at a time, in the order they arrive: a first load saves twice a few milliseconds apart (the movies, then everything) and two
+  // writers on the same temp file garble it and make the second rename fail. saveCatalog never rejects, so the chain never breaks.
+  let catalogSaves = Promise.resolve();
+  ipcMain.handle('catalog:save', (e, data) => (catalogSaves = catalogSaves.then(() => saveCatalog(e, data))));
   ipcMain.handle('catalog:load', async () => {
     try {
       const file = getCatalogPath();

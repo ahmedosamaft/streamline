@@ -1,0 +1,316 @@
+/* Mobile (Android / touch) layout. Every rule is scoped to body.mobile, so desktop and TV are untouched.
+   Sizes, colours and radii come from tokens.css (body.mobile block); this file only re-lays things out. */
+
+/* ---------- shell ---------- */
+body.mobile{height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body.mobile input,body.mobile textarea{user-select:text;-webkit-user-select:text}
+body.mobile>header{grid-column:1;grid-row:1;display:flex;align-items:center;gap:10px;min-height:0;padding:calc(8px + env(safe-area-inset-top)) var(--m-pad) 8px;background:var(--bg);transition:margin-top var(--dur-3) var(--ease);z-index:6}
+body.mobile>header>*{transition:opacity var(--dur-3) var(--ease)}
+/* the bar slides away but its band behind the status bar stays, so the clock and icons never draw over the content */
+body.mobile.m-bar-hidden>header{margin-top:-56px;pointer-events:none}
+body.mobile.m-bar-hidden>header>*{opacity:0}
+body.mobile .brand{flex:none}
+body.mobile .brand-mark{width:28px;height:30px}
+body.mobile .brand .wordmark{display:none}
+body.mobile .m-icon-btn{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--surf);color:var(--text)}
+body.mobile .m-icon-btn:active{background:var(--hover)}
+body.mobile .m-icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .search{flex:1;min-width:0;max-width:none;margin:0}
+body.mobile .search input{height:42px;padding:0 40px 0 42px;font-size:15px;border-color:transparent}
+body.mobile .search .s-ic{left:14px}
+body.mobile .s-hint,body.mobile .kbd-btn,body.mobile #railSearchBtn,body.mobile #tvModeBtn,body.mobile #tvRemoteBar,body.mobile .rail-logo,body.mobile .rail-spacer,body.mobile .set-row:has(#tvModeBtn),body.mobile .set-row:has(#footerBtn),body.mobile .stage-hint,body.mobile .hero-nav{display:none!important}
+body.mobile>.wrap{grid-column:1;grid-row:2;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr);gap:0;padding:0;overflow:hidden;min-height:0}
+body.mobile.no-media>.wrap{grid-template-rows:minmax(0,1fr)}
+body.mobile main{gap:0}
+body.mobile aside{height:auto;margin:0;padding:0;min-height:0;gap:0}
+body.mobile .list{margin:0;padding:0 0 12px;gap:0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+body.mobile #list.rows-mode{gap:6px;padding:0 0 12px}
+body.mobile .app-loader{padding-top:env(safe-area-inset-top)}
+body.mobile .tv-focus{outline:none!important;box-shadow:none!important;transform:none!important}
+
+/* ---------- chips: every bar shares the --m-pad gutter ---------- */
+body.mobile .groups{gap:8px;margin:0;padding:6px var(--m-pad) 10px;scrollbar-width:none;scroll-padding:0 var(--m-pad)}
+body.mobile .snav{margin:8px var(--m-pad) 4px;width:auto;padding:8px 10px;gap:8px 10px}
+body.mobile .g{min-height:34px;padding:0 14px;font-size:13px}
+body.mobile .g span{display:none}
+body.mobile .snav .back{min-height:36px;font-size:13px}
+body.mobile .snav .thumb{width:40px}
+body.mobile .snav .back.pri{flex:1 1 100%;justify-content:center;order:5}
+
+/* ---------- hero: compact featured card (small poster, clamped title, one meta line, Play + heart) ---------- */
+body.mobile .hero-banner{height:auto;min-height:184px;margin:8px var(--m-pad) 0;padding:16px 14px 12px 18px;gap:14px;border-radius:var(--r-hero)}
+body.mobile .hero-body{gap:8px}
+body.mobile .hero-kicker,body.mobile .hero-plot{display:none}
+body.mobile .hero-title{font-size:var(--t-hero);line-height:1.3;-webkit-line-clamp:2;line-clamp:2}
+body.mobile .hero-meta{flex-wrap:nowrap;gap:0;overflow:hidden}
+body.mobile .hero-chip{padding:0;background:none;font-size:12.5px;color:rgba(255,255,255,.85)}
+body.mobile .hero-chip.rate{color:var(--g3);background:none}
+body.mobile .hero-chip+.hero-chip::before{content:"·";margin:0 7px;opacity:.7}
+body.mobile .hero-actions{gap:8px;margin-top:2px}
+body.mobile .hero-actions .pill,body.mobile .hero-actions .pill.pri{min-height:38px;padding:0 18px;font-size:14px}
+body.mobile .hero-actions .pill.round{width:38px;padding:0}
+body.mobile .hero-poster{display:block;height:130px;width:auto;border-radius:12px;box-shadow:0 8px 22px rgba(0,0,0,.55)}
+body.mobile .hero-dots{margin:0;padding:6px 0}
+
+/* ---------- feed: rows and a two-column grid ---------- */
+body.mobile .row-sec{padding-top:10px;border-top:8px solid var(--surf)}
+/* Rows below the first two are not styled, laid out or painted until they near the screen: the weakest CPUs (phones) save most of
+   a view's cost this way. Phones only: no ring or hover effect overflows a row, and nothing here is driven by a D-pad or a script
+   that clicks coordinates. Until a row has been seen once, 1.5 poster heights plus the head and title lines is its estimate. */
+body.mobile #list .row-sec:nth-of-type(n+3){content-visibility:auto;contain-intrinsic-size:auto calc(var(--card-w) * 1.5 + 130px)}
+body.mobile .hero-banner+.row-sec{border-top:0;padding-top:14px}
+body.mobile .row-head{padding:0 var(--m-pad)}
+body.mobile .row-title{font-size:var(--t-row)}
+body.mobile .row-strip{margin:0;padding:10px var(--m-pad) 12px}
+body.mobile .card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px var(--card-gap-x);padding:10px var(--m-pad)}
+body.mobile .card-grid.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.mobile #list .ch.card.wide{width:168px}
+body.mobile #list .card-grid .ch.card.wide{width:auto}
+body.mobile #list .card .thumb{box-shadow:none}
+body.mobile #list .card:active .thumb{transform:scale(.98)}
+body.mobile #list .card b{font-size:13.5px;line-height:1.3}
+body.mobile #list .card .gr{font-size:12px}
+body.mobile .card-rate,body.mobile .card-fav,body.mobile .live-tag{top:8px}
+body.mobile .card-rate,body.mobile .live-tag{left:8px}
+body.mobile .card-fav{right:8px}
+body.mobile #list .card .thumb.nop::before{font-size:2.4em}
+/* A grid card below the fold is not styled, laid out or painted until it nears the window (content-visibility), as the rows from the third down
+   already are. It keeps --card-cv-pad around itself, cancelled by a negative margin, so paint containment never cuts the ink of its text
+   lines (they overhang their boxes by a tenth of an em). Until it has been drawn once, a skipped card is as tall as the tallest card gets
+   (a two-line title and the meta line, tokens.css): one drawn later can only be shorter, and the cards of a grid row are drawn together, so a
+   row never changes height in view. The cards of a row are not skipped (a strip is as tall as its tallest card, which a card that is not
+   drawn cannot say): the rows above skip as a whole. Not on a landscape phone (below). */
+@supports (contain-intrinsic-block-size:auto 1px){
+  body.mobile #list .card-grid .ch.card{box-sizing:content-box;padding:var(--card-cv-pad);margin:calc(var(--card-cv-pad) * -1);content-visibility:auto;contain-intrinsic-block-size:auto calc(var(--card-gw) * 1.5 + var(--card-cap))}
+  body.mobile #list .card-grid .ch.card.wide{contain-intrinsic-block-size:auto calc(var(--card-gw) / 1.6 + var(--card-cap-w))}
+}
+body.mobile .morenote{padding:12px var(--m-pad)}
+body.mobile .hint{margin:8px var(--m-pad) 0}
+@media (orientation:landscape) and (max-height:500px){
+  body.mobile .card-grid,body.mobile .card-grid.wide{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+  body.mobile #list .card-grid .ch.card{content-visibility:visible} /* as many columns as fit: a card's width, and so its height, is not known here */
+}
+
+/* ---------- list rows (history, up next, episodes) ---------- */
+body.mobile .ch{padding:6px var(--m-pad);gap:12px;border-radius:0}
+body.mobile .ch.on{background:var(--surf)}
+body.mobile .ch.on::before{display:none}
+body.mobile .ch .thumb{width:128px;border-radius:var(--r-card)}
+body.mobile .ch.poster .thumb{width:72px}
+body.mobile .ch.ep .thumb{width:132px}
+body.mobile .ch b{font-size:14px;line-height:1.35}
+body.mobile .star,body.mobile .del-h{width:44px;height:44px}
+
+/* ---------- watch page: the player is pinned on top, then the title block ---------- */
+body.mobile .stage{flex:none;width:100%;aspect-ratio:16/9;border-radius:0;border:0;box-shadow:none;background:#000}
+body.mobile main>.info{padding:12px var(--m-pad) 8px;gap:10px;border:0;border-radius:0;background:transparent}
+body.mobile main>.info h2{font-size:17px;font-weight:700;line-height:1.3}
+body.mobile main>.info p{margin:2px 0 0;font-size:12.5px}
+
+/* ---------- player controls (built by js/mobile-player.js, drawn inside the video frame) ----------
+   The button row under the video is replaced by the overlay; those buttons stay in the DOM because the overlay presses them.
+   The TV fullscreen bar and the seek toast are replaced too, and the header is only for browsing. */
+body.mobile .acts,body.mobile .np-kicker,body.mobile .seekhud,body.mobile .fs-ctrl{display:none!important}
+body.mobile:not(.no-media):not(.mini)>header{display:none}
+body.mobile:not(.no-media):not(.mini){background:linear-gradient(#000 env(safe-area-inset-top),var(--bg) env(safe-area-inset-top))}
+body.mobile:not(.no-media):not(.mini)>.wrap{padding-top:env(safe-area-inset-top)}
+body.mobile.stage-fs .stage{width:100vw!important;height:100dvh!important;border-radius:0}
+body.mobile .stage:fullscreen video::-webkit-media-controls,body.mobile.stage-fs video::-webkit-media-controls{display:none!important}
+body.mobile .mp{position:absolute;inset:0;z-index:8;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.mobile .mp::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.62),transparent 34%,transparent 54%,rgba(0,0,0,.74));opacity:0;transition:opacity var(--dur-3) var(--ease);pointer-events:none}
+body.mobile .mp.show::before,body.mobile .mp.err::before{opacity:1}
+body.mobile .mp svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .mp svg .f{fill:currentColor}
+body.mobile .mp svg text{fill:currentColor;stroke:none;font:700 7.2px/1 Roboto,system-ui,sans-serif}
+body.mobile .mp-btn{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer}
+body.mobile .mp-btn:active{background:rgba(255,255,255,.22)}
+/* each layer is invisible and untouchable until the controls are shown (the .mp root itself always catches taps) */
+body.mobile .mp-top,body.mobile .mp-center,body.mobile .mp-bottom,body.mobile .mp-caption{opacity:0;pointer-events:none;transition:opacity var(--dur-3) var(--ease)}
+body.mobile .mp.show .mp-top,body.mobile .mp.show .mp-center,body.mobile .mp.show .mp-bottom{opacity:1;pointer-events:auto}
+/* icon pairs: only the one matching the state is displayed */
+body.mobile .mp .i-play,body.mobile .mp .i-pause,body.mobile .mp .i-expand,body.mobile .mp .i-shrink,body.mobile .mp .i-close{display:none}
+body.mobile .mp.paused .i-play,body.mobile .mp:not(.paused) .i-pause{display:block}
+body.mobile:not(.stage-fs) .mp .i-expand{display:block}
+body.mobile.stage-fs .mp .i-shrink{display:block}
+/* top-left button: the chevron minimizes the player (or leaves fullscreen); a failed stream cannot be kept, so it shows a cross and closes */
+body.mobile .mp.err .i-down{display:none}
+body.mobile .mp.err .i-close{display:block}
+body.mobile .mp-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:2px;padding:6px max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left))}
+body.mobile .mp-title{flex:1;min-width:0;display:none;padding:0 6px;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+body.mobile.stage-fs .mp-title{display:block}
+body.mobile .mp-tools{display:flex;margin-left:auto}
+body.mobile.stage-fs .mp-tools{margin-left:0}
+body.mobile .mp:not(.can-restart) [data-act="restart"],body.mobile .mp:not(.can-episodes) [data-act="episodes"],body.mobile .mp:not(.can-pip) [data-act="pip"],body.mobile .mp:not(.can-next) [data-act="next"]{display:none}
+body.mobile .mp.fav [data-act="favorite"] svg{fill:var(--heart);stroke:var(--heart)}
+body.mobile .mp.cc [data-act="subtitles"]::after{content:"";position:absolute;left:50%;bottom:7px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--g2)}
+body.mobile .mp-center{position:absolute;left:50%;top:50%;display:flex;align-items:center;justify-content:center;gap:clamp(18px,8vw,44px);transform:translate(-50%,-50%)}
+body.mobile .mp-skip{width:48px;height:48px;background:rgba(0,0,0,.42)}
+body.mobile .mp-skip svg{width:28px;height:28px}
+body.mobile .mp-play{width:62px;height:62px;background:rgba(0,0,0,.5)}
+body.mobile .mp-play svg{width:34px;height:34px}
+body.mobile .mp-spinner{display:none;width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.28);border-top-color:#fff;animation:mpSpin .8s linear infinite}
+body.mobile .mp.loading .mp-spinner{display:block}
+body.mobile .mp.loading .mp-skip,body.mobile .mp.loading .mp-play{display:none}
+body.mobile .mp.loading .mp-center,body.mobile .mp.loading .mp-caption{opacity:1}
+body.mobile .mp-caption{position:absolute;left:0;right:0;top:calc(50% + 38px);padding:0 16px;text-align:center;font-size:13px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+body.mobile .mp.err .mp-center,body.mobile .mp.err .mp-bottom,body.mobile .mp.err .mp-caption{display:none}
+body.mobile .mp.err .mp-top{opacity:1;pointer-events:auto}
+body.mobile .mp-bottom{position:absolute;left:0;right:0;bottom:0;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
+body.mobile.stage-fs .mp-bottom{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+body.mobile .mp-row{display:flex;align-items:center;justify-content:space-between;height:38px}
+body.mobile .mp-row .mp-btn{width:40px;height:40px;margin-right:-8px}
+body.mobile .mp-row [data-act="next"]{margin:0 0 0 auto}
+body.mobile .mp-time{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+body.mobile .mp-total{opacity:.75}
+body.mobile .mp-live{display:none;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.08em}
+body.mobile .mp-live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--live)}
+body.mobile .mp.live .mp-live{display:inline-flex}
+body.mobile .mp.live .mp-time,body.mobile .mp.live .mp-seek{display:none}
+body.mobile .mp-seek{position:relative;height:26px;margin:0 -6px;touch-action:none;cursor:pointer}
+body.mobile .mp-track{position:absolute;left:6px;right:6px;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:rgba(255,255,255,.34)}
+body.mobile .mp-fill{position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0) * 1%);border-radius:2px;background:var(--grad)}
+body.mobile .mp-knob{position:absolute;left:calc(var(--p,0) * 1%);top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--g2);transition:transform var(--dur-1) var(--ease)}
+body.mobile .mp.scrub .mp-knob{transform:scale(1.55)}
+/* hairline progress that stays visible while the controls are hidden */
+body.mobile .mp-mini{position:absolute;left:0;bottom:0;height:2px;width:calc(var(--p,0) * 1%);background:var(--grad);opacity:0;transition:opacity var(--dur-3) var(--ease)}
+body.mobile .mp:not(.show):not(.live):not(.loading):not(.err) .mp-mini{opacity:.95}
+/* double-tap skip feedback */
+body.mobile .mp-flash{position:absolute;top:0;bottom:0;width:36%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(255,255,255,.2);opacity:0;pointer-events:none;font-size:12px;font-weight:700}
+body.mobile .mp-flash-left{left:0;border-radius:0 100% 100% 0/0 50% 50% 0}
+body.mobile .mp-flash-right{right:0;border-radius:100% 0 0 100%/50% 0 0 50%}
+body.mobile .mp-flash.go{animation:mpFlash .62s ease-out}
+@keyframes mpFlash{0%{opacity:0}18%,70%{opacity:1}100%{opacity:0}}
+@keyframes mpSpin{to{transform:rotate(360deg)}}
+/* subtitles ride above the controls while those are visible, and are sized for a phone screen */
+body.mobile .subov{z-index:9;bottom:12px!important}
+body.mobile .mp.show~.subov{bottom:62px!important}
+body.mobile .subline{font-size:calc(var(--sub-sz,24px) * .62)!important;padding:3px 10px;border-radius:6px}
+body.mobile.stage-fs .subov{bottom:16px!important}
+body.mobile.stage-fs .mp.show~.subov{bottom:72px!important}
+body.mobile.stage-fs .subline{font-size:calc(var(--sub-sz,24px) * .85)!important}
+/* status line: "Loading…" is the spinner, a failure is a compact card with Try again / Close */
+body.mobile .msg{z-index:12;max-width:88%;max-height:calc(100% - 64px);overflow:auto;scrollbar-width:none;padding:10px 14px;gap:10px;border:0;border-radius:14px;background:rgba(0,0,0,.78);font-size:13px;line-height:1.4;transform:translateY(14px)}
+body.mobile .msg[data-state="loading"]{display:none}
+body.mobile .mp-msg-actions{display:flex;gap:10px}
+body.mobile .msg .pill{min-height:34px;padding:0 18px;font-size:13px}
+body.mobile .msg .pill:not(.pri){background:rgba(255,255,255,.16);color:#fff}
+/* a short landscape viewport (phone held sideways, not yet fullscreen): the player takes the whole screen */
+@media (orientation:landscape) and (max-height:500px){
+  body.mobile:not(.no-media):not(.mini) .stage{aspect-ratio:auto;height:100vh;height:100dvh}
+  body.mobile:not(.no-media):not(.mini) main>.info,body.mobile:not(.no-media):not(.mini)>#rail{display:none}
+}
+/* picture-in-picture: the floating window is the whole activity, so the page shows nothing but the picture */
+body.mobile.pip{background:#000}
+body.mobile.pip>header,body.mobile.pip>#rail,body.mobile.pip>.wrap>aside,body.mobile.pip main>.info,body.mobile.pip .mp,body.mobile.pip .msg,body.mobile.pip .subov,body.mobile.pip dialog{display:none!important}
+body.mobile.pip .stage{position:fixed;inset:0;z-index:900;width:100vw!important;height:100dvh!important;aspect-ratio:auto}
+
+/* ---------- in-app mini player (js/mobile-player.js "MiniPlayer") ----------
+   Dragging the picture down docks it into a bar above the bottom navigation while the normal catalog page returns, so every
+   watch-page rule above is keyed on :not(.mini). The bar is <main> itself: the picture stays the same element and only its
+   layout changes, so playback never restarts. None of this applies while the floating (system) window is up. */
+body.mobile .mini-bar{display:none}
+body.mobile.mini:not(.pip)>.wrap{grid-template-rows:minmax(0,1fr) auto}
+body.mobile.mini:not(.pip)>.wrap>aside{grid-row:1}
+body.mobile.mini:not(.pip) main{grid-row:2;position:relative;flex-direction:row;height:var(--mini-h);background:var(--surf);box-shadow:0 -1px 0 var(--line)}
+/* hairline progress along the top edge: the track, then the part already played (a live channel is full). The played part belongs to the
+   bar, so the per-tick --p update only restyles the bar and not the whole player. */
+body.mobile.mini:not(.pip) main::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;z-index:9;pointer-events:none;background:var(--line)}
+body.mobile.mini:not(.pip) .mini-bar::after{content:"";position:absolute;top:0;left:0;height:2px;z-index:9;pointer-events:none;width:calc(var(--p,0) * 1%);background:var(--grad)}
+body.mobile.mini:not(.pip) .stage{width:calc(var(--mini-h) * 16 / 9);height:var(--mini-h);aspect-ratio:auto}
+body.mobile.mini:not(.pip) main>.info{display:none}
+/* the overlay shrinks to a tap target (taps expand the player); only its loading spinner stays, scaled to fit */
+body.mobile.mini:not(.pip) .mp::before,body.mobile.mini:not(.pip) .mp-top,body.mobile.mini:not(.pip) .mp-bottom,body.mobile.mini:not(.pip) .mp-caption,body.mobile.mini:not(.pip) .mp-mini,body.mobile.mini:not(.pip) .mp-flash,body.mobile.mini:not(.pip) .mp-skip,body.mobile.mini:not(.pip) .mp-play,body.mobile.mini:not(.pip) .msg,body.mobile.mini:not(.pip) .subov{display:none!important}
+body.mobile.mini:not(.pip) .mp-spinner{width:22px;height:22px;border-width:3px}
+body.mobile.mini:not(.pip) .mini-bar{display:flex;flex:1;min-width:0;align-items:center;gap:2px;padding:0 4px 0 12px;touch-action:none}
+body.mobile .mini-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+body.mobile .mini-title{padding-block:.1em;margin-block:-.1em;font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile .mini-sub{font-size:12px;line-height:1.25;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile .mini-btn{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);cursor:pointer}
+body.mobile .mini-btn:active{background:var(--hover)}
+body.mobile .mini-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .mini-btn svg .f{fill:currentColor}
+body.mobile .mini-bar .i-play,body.mobile .mini-bar .i-pause{display:none}
+body.mobile .mini-bar.paused .i-play,body.mobile .mini-bar:not(.paused) .i-pause{display:block}
+/* while the picture is dragged or flies between its two homes it paints above the page, which switches layout underneath it */
+body.mobile.mini-drag .stage,body.mobile.mini-anim .stage{z-index:30;will-change:transform}
+body.mobile.mini-anim .mp{opacity:0}
+body.mobile.mini-anim>.wrap{overflow:visible}
+body.mobile.mini-anim>header,body.mobile.mini-anim>.wrap>aside{animation:miniPageIn .24s ease-out}
+@keyframes miniPageIn{from{opacity:0}}
+
+/* ---------- bottom navigation: icon over label, the selected tab sits in the brand gradient ---------- */
+body.mobile #rail{grid-column:1;grid-row:3;flex-direction:row;justify-content:space-around;align-items:stretch;gap:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);overflow:visible;z-index:7}
+body.mobile #rail .sections{flex-direction:row;flex:1;width:auto;gap:0}
+body.mobile #rail .sec,body.mobile #rail .rail-btn{flex:1;width:auto;padding:2px 0;gap:3px;font-size:11px;font-weight:600}
+body.mobile #rail .rail-btn{flex:0 0 64px}
+body.mobile #rail svg{width:56px;height:30px;padding:4px 16px}
+body.mobile #rail .sec span{display:none}
+body.mobile #rail #settingsBtn{display:none!important}
+body.mobile #rail .sec.on svg{box-shadow:none}
+
+/* ---------- dialogs become full-screen pages (see js/dialogs.js "page" presenter) ---------- */
+body.mobile dialog.page{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--bg);box-shadow:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+/* the desktop sizes of these dialogs use id selectors, so they need an equally specific reset */
+body.mobile #settingsDlg.page,body.mobile #subDlg.page,body.mobile #logDlg.page{width:100%;max-height:none}
+body.mobile dialog.page:not([open]){display:none}
+body.mobile dialog.page::backdrop{background:var(--bg)}
+body.mobile:not(.fx-lite) dialog.page::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+body.mobile dialog.page>h3,body.mobile dialog.page>.set-head{display:none}
+body.mobile dialog.page>*:not(.page-bar){max-width:720px;margin-left:auto;margin-right:auto}
+.page-bar{display:none}
+body.mobile .page-bar{display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:5;margin:0 -16px 12px;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
+body.mobile .page-back{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--text)}
+body.mobile .page-back:active,body.mobile .page-back:focus-visible{background:var(--hover);outline:none}
+body.mobile .page-back svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+body.mobile .page-title{font-size:18px;font-weight:700}
+body.mobile #logDlg .logbox{height:calc(100dvh - 190px)}
+body.mobile #subDlg .sublist{height:34dvh}
+body.mobile .subgrid{grid-template-columns:1fr 1fr}
+body.mobile .dlg-sub{margin-top:4px}
+@keyframes pageIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:no-preference){body.mobile dialog.page[open]{animation:pageIn .2s ease-out}}
+
+/* ---------- settings page: grouped cards, live playlist summary, theme previews ---------- */
+body.mobile #settingsDlg{--chev:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E");--tick:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+body.mobile #settingsDlg .set-grid{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+body.mobile #settingsDlg .set-section{display:block;margin:16px 6px -4px;font-size:13px;font-weight:700;letter-spacing:.03em;color:var(--mute)}
+body.mobile #settingsDlg .set-row{position:relative;flex-direction:column;align-items:stretch;gap:16px;padding:14px 16px;border:0;border-radius:18px;background:var(--surf)}
+body.mobile #settingsDlg .set-txt{gap:14px}
+body.mobile #settingsDlg .set-txt>div{min-width:0}
+body.mobile #settingsDlg .set-ic{width:44px;height:44px;border-radius:14px}
+body.mobile #settingsDlg .set-ic svg{width:22px;height:22px}
+body.mobile #settingsDlg .set-row.wide .set-ic{background:var(--grad);color:var(--acct)}
+body.mobile #settingsDlg .set-lbl{font-size:16px;font-weight:600;line-height:1.25}
+body.mobile #settingsDlg .set-sub{margin-top:2px;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+body.mobile #settingsDlg .seg{background:var(--bg)}
+body.mobile #settingsDlg .seg button{min-height:38px}
+/* tappable rows: the original button becomes an invisible overlay, a chevron marks navigation */
+body.mobile #settingsDlg .set-link{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 10px}
+body.mobile #settingsDlg .set-link>.set-txt{grid-column:1;grid-row:1}
+body.mobile #settingsDlg .set-link::after{content:"";grid-column:2;grid-row:1;width:22px;height:22px;background:var(--mute);-webkit-mask:var(--chev) center/contain no-repeat;mask:var(--chev) center/contain no-repeat}
+body.mobile #settingsDlg .set-link>.set-stats{grid-column:1/-1;grid-row:2}
+body.mobile #settingsDlg .set-link>.pill{position:absolute;inset:0;z-index:1;width:100%;height:100%;min-width:0;min-height:0;padding:0;border-radius:inherit;background:transparent;color:transparent;font-size:0;box-shadow:none}
+body.mobile #settingsDlg .set-link>.pill:focus-visible{outline:none}
+body.mobile #settingsDlg .set-link:has(>.pill:focus-visible){outline:2px solid var(--ring);outline-offset:2px}
+body.mobile #settingsDlg .set-link:active{background:var(--hover)}
+/* playlist summary: movies / series / channels in the connected catalog */
+body.mobile #settingsDlg .set-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+body.mobile #settingsDlg .set-stats>div{padding:10px 4px 9px;border-radius:12px;background:var(--bg);text-align:center}
+body.mobile #settingsDlg .set-stats b{display:block;font-size:17px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+body.mobile #settingsDlg .set-stats span{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* theme picker: a miniature home screen per theme, name underneath, ring + tick on the active one */
+body.mobile #settingsDlg #themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}
+body.mobile #settingsDlg .sw{--ln:rgba(127,127,127,.5);--bx:rgba(127,127,127,.26);position:relative;width:auto;height:64px;margin-bottom:26px;padding:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,var(--a),var(--a2)) 9px 9px/28px 7px no-repeat,linear-gradient(var(--ln),var(--ln)) 9px 23px/52px 4px no-repeat,linear-gradient(var(--ln),var(--ln)) 9px 31px/36px 4px no-repeat,linear-gradient(var(--bx),var(--bx)) 9px 42px/18px 14px no-repeat,linear-gradient(var(--bx),var(--bx)) 31px 42px/18px 14px no-repeat,linear-gradient(var(--bx),var(--bx)) 53px 42px/18px 14px no-repeat,var(--b)}
+body.mobile #settingsDlg .sw::after{content:attr(title);position:absolute;top:calc(100% + 7px);left:-6px;right:-6px;overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;color:var(--mute)}
+body.mobile #settingsDlg .sw.on{box-shadow:0 0 0 2px var(--surf),0 0 0 4px var(--g2)}
+body.mobile #settingsDlg .sw.on::before{content:"";position:absolute;top:-8px;right:-8px;width:20px;height:20px;border-radius:50%;background:var(--tick) center/12px no-repeat,var(--grad);box-shadow:0 0 0 2px var(--surf)}
+body.mobile #settingsDlg .sw.on::after{color:var(--text)}
+body.mobile #settingsDlg .sw:active{transform:scale(.97)}
+body.mobile #settingsDlg .set-about{display:block;margin:26px auto 0;text-align:center;font-size:12px;color:var(--mute)}
+body.mobile #settingsDlg>.row{display:none}
+
+/* ---------- landscape: system bars and cutouts at the sides ----------
+   With three-button navigation the bar moves to a side edge in landscape, and a display cutout takes a strip there too; the
+   WebView draws edge to edge, so without this the profile / settings button, the chips and the back arrow sit under them. */
+body.mobile{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+body.mobile dialog.page{padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}

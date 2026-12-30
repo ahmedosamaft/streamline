@@ -1,0 +1,162 @@
+/* Streamline design tokens.
+   The only file that holds raw colours, sizes and timings: app.css and mobile.css consume these variables.
+   Order: base scale -> themes -> platform scales (TV, mobile) -> fx-lite -> reduced motion.
+   Derived tokens (the ones that point at another token) are declared on `body`, the element the platform scales
+   override, so they follow those overrides. Theme colours live on <html> (set by js/theme.js). */
+
+:root{
+  /* spacing: 8-pt grid with a 4-pt half step */
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--sp-7:48px;--sp-8:64px;
+  /* radii */
+  --r-xs:6px;--r-sm:10px;--r-md:14px;--r-lg:18px;--r-xl:24px;--r-pill:999px;
+  /* type: system stacks, tuned so Arabic falls back to Noto Sans Arabic / Segoe UI / Tahoma instead of a serif face */
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic UI","Noto Sans Arabic","Noto Naskh Arabic UI",Tahoma,"Helvetica Neue",Arial,"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;
+  --font-brand:"Segoe UI Variable Display","Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic UI",system-ui,Arial,sans-serif;
+  --t-cap:12.5px;--t-body:14px;--t-label:14px;--t-title:14.5px;--t-row:19px;--t-h3:20px;--t-h2:24px;--t-hero:clamp(30px,3.2vw,54px);
+  --lh-body:1.5;--lh-title:1.4;--lh-tight:1.28;
+  /* controls */
+  --ctl-h:40px;--ctl-px:18px;--ic:20px;
+  /* the player's control bars (fullscreen bar; on the TV also the now-playing actions) */
+  --bar-h:48px;--bar-fs:19px;--bar-px:24px;--bar-ic:22px;--bar-gap:12px;--bar-title:30px;--bar-time:19px;--bar-hint:14.5px;
+  /* layout */
+  --rail-w:88px;--card-w:clamp(148px,10.4vw,210px);--card-gap:16px;--safe-x:0px;--safe-y:0px;--ring-pad:12px;
+  /* motion */
+  --dur-1:120ms;--dur-2:180ms;--dur-3:240ms;
+  --ease:cubic-bezier(.2,.7,.2,1);--ease-io:cubic-bezier(.4,0,.2,1);
+  /* effects, full profile (fx-lite swaps these for flat equivalents) */
+  --glass:blur(18px) saturate(1.5);--glass-a:.62;
+  --sh-1:.35;--sh-2:.38;--sh-3:.55;
+  /* brand */
+  --g1:#FF4F6D;--g2:#FF8A4C;--g3:#FFC247;
+  /* status colours shared by the dark themes (white text on --live and --acct on every gradient stop are >= 4.5:1) */
+  --star:#FFC247;--live:#D91E45;--ok:#43D17A;--danger:#FF5C6C;
+  --heart:#FF4F6D;
+}
+/* ::backdrop does not inherit custom properties from :root before Chromium 122 (webOS 25 ships 120): a rule that used var() on it
+   there is invalid and the scrim is transparent. The variables the ::backdrop rules use are declared on it as well: --ink-rgb here,
+   --bg in every theme block below (the unit tests keep both lists complete). */
+:root,::backdrop{--ink-rgb:11,12,20}
+
+/* ---------- themes ---------- */
+:root,[data-theme="ember"],::backdrop{
+  --bg:#0B0C14;--surf:#14162A;--surf-2:#1E2040;--hover:#282B55;--line:rgba(172,180,255,.13);
+  --text:#F4F3F9;--mute:#A9ACC8;--faint:#6F7397;
+  --acc:#FF6B5C;--acc-rgb:255,107,92;--acc-text:#FF8A6E;--acct:#15080D;
+  --shadow-rgb:0,0,0;--glass-rgb:20,22,42;color-scheme:dark;
+}
+[data-theme="daylight"],[data-theme="daylight"] ::backdrop{
+  --bg:#F2F3F9;--surf:#FFFFFF;--surf-2:#E9EBF5;--hover:#DDE0F0;--line:rgba(20,22,42,.11);
+  --text:#14162A;--mute:#565A79;--faint:#7D819D;
+  --acc:#E8433F;--acc-rgb:232,67,63;--acc-text:#C42843;--acct:#15080D;--ring-base:var(--acc);
+  --ok:#167A41;--danger:#C8213F;
+  --shadow-rgb:36,40,90;--glass-rgb:255,255,255;--sh-1:.08;--sh-2:.12;--sh-3:.2;color-scheme:light;
+}
+[data-theme="noir"],[data-theme="noir"] ::backdrop{
+  --bg:#000;--surf:#0E0E13;--surf-2:#18181F;--hover:#25252F;--line:rgba(255,255,255,.12);
+  --text:#F5F5F8;--mute:#A2A2B0;--faint:#6B6B7A;
+  --acc:#FF6B5C;--acc-rgb:255,107,92;--acc-text:#FF8A6E;--acct:#15080D;
+  --shadow-rgb:0,0,0;--glass-rgb:14,14,19;color-scheme:dark;
+}
+[data-theme="orchid"],[data-theme="orchid"] ::backdrop{
+  --bg:#0D0A1A;--surf:#171229;--surf-2:#221B3D;--hover:#2E2552;--line:rgba(190,170,255,.14);
+  --g1:#7C5CFF;--g2:#B45CFF;--g3:#FF7AC8;
+  --text:#F5F2FB;--mute:#ABA4C9;--faint:#746E96;
+  --acc:#A56BFF;--acc-rgb:165,107,255;--acc-text:#C4A0FF;--acct:#080414;
+  --live:#D61A66;--danger:#FF5C8A;
+  --shadow-rgb:0,0,0;--glass-rgb:23,18,41;color-scheme:dark;
+}
+[data-theme="jade"],[data-theme="jade"] ::backdrop{
+  --bg:#071310;--surf:#0E201B;--surf-2:#152F28;--hover:#1D4036;--line:rgba(160,255,220,.13);
+  --g1:#10B981;--g2:#4ADE80;--g3:#BEF264;
+  --text:#F0F8F4;--mute:#9DBBAF;--faint:#668277;
+  --acc:#34D399;--acc-rgb:52,211,153;--acc-text:#6EE7B7;--acct:#04130C;
+  --ok:#4ADE80;
+  --shadow-rgb:0,0,0;--glass-rgb:14,32,27;color-scheme:dark;
+}
+[data-theme="tide"],[data-theme="tide"] ::backdrop{
+  --bg:#071320;--surf:#0E2133;--surf-2:#16304A;--hover:#1E4061;--line:rgba(150,210,255,.14);
+  --g1:#22D3EE;--g2:#38A9FF;--g3:#8B8CFF;
+  --text:#EEF6FD;--mute:#9AB5CC;--faint:#63809A;
+  --acc:#38BDF8;--acc-rgb:56,189,248;--acc-text:#7DD3FC;--acct:#031220;
+  --shadow-rgb:0,0,0;--glass-rgb:14,33,51;color-scheme:dark;
+}
+
+/* ---------- derived tokens (platform scales below override the inputs on the same element) ---------- */
+body{
+  --r-ctl:var(--r-sm);--r-card:var(--r-md);--r-panel:var(--r-lg);--r-dlg:var(--r-xl);--r-hero:var(--r-xl);
+  --grad:linear-gradient(120deg,var(--g1),var(--g2) 55%,var(--g3));
+  --glass-bg:rgba(var(--glass-rgb),var(--glass-a));
+  --ring:var(--ring-base,var(--g2));--ring-rgb:var(--acc-rgb);
+  --e1:0 1px 2px rgba(var(--shadow-rgb),var(--sh-1));
+  --e2:0 10px 30px rgba(var(--shadow-rgb),var(--sh-2));
+  --e3:0 28px 70px rgba(var(--shadow-rgb),var(--sh-3));
+  --glow:0 0 44px rgba(var(--acc-rgb),.36);
+  --btn-glow:0 8px 24px rgba(var(--acc-rgb),.3);
+  --gutter:var(--sp-5);
+}
+
+/* ---------- TV: a 10-foot scale (1920x1080 layout), 28 px body text, overscan-safe margins ---------- */
+body.tv-mode{
+  --sp-1:6px;--sp-2:12px;--sp-3:18px;--sp-4:24px;--sp-5:36px;--sp-6:48px;--sp-7:72px;--sp-8:96px;
+  --r-xs:8px;--r-sm:14px;--r-md:18px;--r-lg:24px;--r-xl:30px;
+  --t-cap:24px;--t-body:28px;--t-label:28px;--t-title:28px;--t-row:34px;--t-h3:40px;--t-h2:44px;--t-hero:50px;
+  --lh-title:1.3;
+  --ctl-h:64px;--ctl-px:34px;--ic:32px;
+  /* the control bars are sized from the window, so a 1280x720 and a 1920x1080 page both fit them (text never below 22 px) */
+  --bar-h:clamp(48px,2.9vw,54px);--bar-fs:clamp(22px,1.35vw,26px);--bar-px:clamp(14px,1vw,20px);--bar-ic:clamp(24px,1.45vw,28px);--bar-gap:clamp(8px,.6vw,12px);
+  --bar-title:clamp(30px,2.1vw,40px);--bar-time:clamp(22px,1.4vw,28px);--bar-hint:clamp(22px,1.25vw,24px);
+  --rail-w:152px;--card-w:clamp(184px,10.6vw,212px);--card-gap:var(--sp-4);--safe-x:56px;--safe-y:36px;
+  /* room kept around every focusable item for the focus ring (a 12 px shell, with room to spare). The ring colour is the theme's own
+     (--ring-base on Daylight, the middle gradient stop elsewhere): restating it here once gave Daylight a 2.1:1 ring. */
+  --ring-pad:24px;
+  /* Grid cards that skip their contents off-screen (content-visibility, app.css): the room a card keeps around its poster for the focus ring
+     (12 px), the width of a card in the grid (the 1080p window fits seven: 215 px, which is why this scale is only calibrated for it), and the
+     most a caption takes under the poster (gap, two title lines, gap, one meta line; a channel card has no meta line). They follow the card
+     rules of app.css: tests/e2e/card-skip.test.js measures the real heights against them. */
+  --card-cv-pad:14px;--card-gw:calc(var(--card-w) * 1.06);
+  --card-cap:calc(var(--sp-2) * 2 + var(--t-title) * var(--lh-title) * 2 + var(--t-cap) * 1.2);
+  --card-cap-w:calc(var(--sp-2) + var(--t-title) * var(--lh-title) * 2);
+}
+/* The bar of colour-key hints at the foot of the TV page: its row height (the toasts and the offline banner sit above it). */
+body.tv-mode{--hint-h:64px;--rail-fs:20px;--ring-reach:12px}
+/* TV in a small window: a 1280x720 page, or a desktop window in TV mode. The 1080p scale above is made for a 1920x1080 page: at 1280x720
+   the navigation rail alone needs 1050 px of 720 and the hint bar 1380 px of 1130. The spacing and radii go back to the base scale and
+   the type and controls shrink to what a 720p screen shows at the same distance, with text kept at 20 px or more. At 1500 px wide and 800
+   px high or more nothing changes: the 1080p scale is untouched. */
+@media (max-width:1500px),(max-height:800px){
+  body.tv-mode{
+    --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--sp-7:48px;--sp-8:64px;
+    --r-xs:6px;--r-sm:10px;--r-md:14px;--r-lg:18px;--r-xl:24px;
+    --t-cap:20px;--t-body:22px;--t-label:22px;--t-title:22px;--t-row:26px;--t-h3:30px;--t-h2:34px;--t-hero:40px;
+    --ctl-h:48px;--ctl-px:24px;--ic:26px;
+    --rail-w:136px;--rail-fs:18px;--safe-x:40px;--safe-y:28px;--ring-pad:16px;--hint-h:52px;
+  }
+}
+
+/* ---------- mobile (phone/tablet WebView) ---------- */
+body.mobile{
+  --t-cap:12px;--t-title:13.5px;--t-row:17px;--t-h3:18px;--t-h2:17px;--t-hero:20px;
+  --ctl-h:40px;--ctl-px:16px;--ic:22px;--rail-w:0px;--card-w:140px;--card-gap:12px;--ring-pad:0px;
+  --r-md:12px;--r-xl:20px;--m-pad:16px;--mini-h:60px;
+  /* Grid cards that skip their contents off-screen (content-visibility, mobile.css): the room a card keeps around itself for its text, the gap
+     of the two-column grid, the width of a card in it, and the most a caption takes under the poster (gap, two title lines, gap, one meta line;
+     a channel card has no meta line). They follow the card rules of mobile.css: tests/e2e/card-skip.test.js measures the real heights. */
+  --card-cv-pad:4px;--card-gap-x:10px;
+  --card-gw:calc((100vw - 2 * var(--m-pad) - var(--card-gap-x)) / 2);
+  --card-cap:calc(var(--sp-2) * 2 + var(--t-title) * 2.6 + var(--t-cap) * 1.4 - 2px);
+  --card-cap-w:calc(var(--sp-2) + var(--t-title) * 2.6);
+}
+
+/* ---------- fx-lite: no blur, no big shadows, no long transitions (TV, low-memory / few-core devices, ?lite=1) ---------- */
+body.fx-lite{
+  --glass:none;--glass-a:.95;
+  --e1:0 0 0 0 transparent;
+  --e2:0 2px 8px rgba(var(--shadow-rgb),var(--sh-2));
+  --e3:0 6px 16px rgba(var(--shadow-rgb),var(--sh-3));
+  --glow:0 0 0 0 transparent;--btn-glow:0 0 0 0 transparent;
+  --dur-1:70ms;--dur-2:100ms;--dur-3:130ms;
+}
+
+@media (prefers-reduced-motion:reduce){
+  :root,body.fx-lite{--dur-1:1ms;--dur-2:1ms;--dur-3:1ms}
+}

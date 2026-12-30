@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ draws the splash icon on a 288dp canvas (the mark sits inside its central 192dp circle); the overlay must match it. -->
+    <dimen name="splash_mark">288dp</dimen>
+</resources>
