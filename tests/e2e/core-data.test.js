@@ -1325,7 +1325,7 @@ describe('core data layer', () => {
     ['30,000 levels of nesting', damage(`${'['.repeat(30000)}${']'.repeat(30000)}`)],
     ['values out of range or malicious', {
       vol: '7', subSize: '1000000000', subBgAlpha: '-3', subColor: '"red;}body{display:none"', subBgColor: '"#12"', proxyUrl: '"javascript:alert(1)"',
-      tvMode: '"yes"', hideFooter: '1', theme: '"nope"', fx: '"turbo"', uaChoice: '"\\u0000"', workingUA: '5', subLang: '[]', subLangPref: '{}'
+      tvMode: '"yes"', hideFooter: '1', theme: '"nope"', fx: '"turbo"', style: '"nope"', glassSlow: '"yes"', uaChoice: '"\\u0000"', workingUA: '5', subLang: '[]', subLangPref: '{}'
     }]
   ];
 
@@ -1344,6 +1344,7 @@ describe('core data layer', () => {
               cueStyle: (document.getElementById('subCueStyle') || {}).textContent || '',
               volume: document.querySelector('#v').volume,
               theme: document.documentElement.dataset.theme,
+              glass: document.documentElement.dataset.glass,
               themes: Theme.list.map((t) => t.key),
               proxied: buildProxyUrl('http://h/x'),
               login: [document.querySelector('#xs').value, document.querySelector('#xu').value, document.querySelector('#xp').value]
@@ -1353,6 +1354,7 @@ describe('core data layer', () => {
             assert.deepEqual(state.sub, { color: '#ffffff', bg: '#000000', size: 24, alpha: 0.75 }, 'subtitle appearance falls back to the defaults');
             assert.equal(state.fg, '#ffffff');
             assert.ok(!/display:\s*none|body\s*\{/.test(state.cueStyle), `no CSS from a saved value reaches the cue style: ${state.cueStyle}`);
+            assert.equal(state.glass, undefined, 'the classic style');
             assert.equal(state.volume, 1, 'volume falls back to full');
             assert.ok(state.themes.includes(state.theme), `a known theme is applied (${state.theme})`);
             assert.ok(!/javascript:/i.test(state.proxied), 'a saved proxy that is no URL is not used');

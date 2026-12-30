@@ -48,6 +48,8 @@
     subLangPref: { where: LS, owner: 'app.js', guard: 'string', setting: true, what: 'preferred subtitle language (string)' },
     theme: { where: LS, owner: 'theme.js', setting: true, what: 'theme key (string); theme.js reads it directly and only accepts a known key' },
     fx: { where: LS, owner: 'platform.js', setting: true, what: "visual effects level: 'auto' | 'full' | 'lite'; platform.js reads it directly and only accepts those" },
+    style: { where: LS, owner: 'glass.js', setting: true, what: "app style: 'classic' | 'glass'; glass.js reads it directly and only accepts those" },
+    glassSlow: { where: LS, owner: 'glass.js', setting: true, what: 'full glass was measured as not smooth on this device (true): Auto uses simple glass; cleared when the viewer changes Visual effects' },
     fastBootV1: { where: LS, owner: 'app.js', guard: 'object', cache: true, what: 'small first-screen catalog snapshot for an instant start' },
     cacheV2: { where: LS, owner: 'app.js', guard: 'object', cache: true, what: 'full catalog, only when neither IndexedDB nor the disk cache took it' },
     refreshFailedAt: { where: LS, owner: 'app.js', guard: 'object', what: 'when each catalog section (live, vod, series) last failed to refresh, in ms: a failed section is not asked for again within 10 minutes, across starts (js/core/refresh.js)' },

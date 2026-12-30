@@ -122,7 +122,8 @@ for (const { name, skip } of PACKAGERS) {
 
     test('index.html loads only files that are in the package, in the order the app needs', () => {
       const { scripts, styles } = assets(html);
-      assert.deepEqual(scripts, assets(source).scripts, 'staging keeps the script list and order of index.html');
+      assert.deepEqual(scripts, assets(source).scripts.filter((s) => s !== 'js/glass.js'), 'staging keeps the script list and order of index.html, without the Glass style (phones and desktops only)');
+      assert.deepEqual([...scripts, ...styles].filter((f) => /glass/.test(f)), []);
       for (const file of [...scripts, ...styles]) assert.ok(fs.existsSync(rel(file)), `${file} is missing from the package`);
       const before = (a, b) => assert.ok(scripts.indexOf(a) >= 0 && scripts.indexOf(a) < scripts.indexOf(b), `${a} must load before ${b}`);
       before('js/safety-net.js', 'js/lib-loader.js');

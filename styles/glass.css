@@ -1,0 +1,110 @@
+/* Glass, shared part: the materials of the second app style (js/glass.js puts data-glass on <html> while it is on; phones and desktop
+   windows only, the TV package does not contain these files). Every selector starts with [data-glass] so the classic style is untouched.
+   Like tokens.css this file may hold raw colours: the first half re-declares the tokens the app already uses (--surf, --surf-2, --hover,
+   --grad ...) as materials, so a screen gets glass without a rule of its own; the second half adds the shiny edges to the shared components.
+
+   Two materials. SLABS are everything inside a page: no blur, a diagonal white gradient and a lit edge. FLOATING GLASS is only what hovers
+   over scrolling content (glass-mobile.css, glass-desktop.css): never put a backdrop-filter inside a scrolling list.
+   Slab gradient = the fill's alpha x1.8 / x1 / x1.35 (dark x2.8 / x1 / x1.7). The light always comes from the top left. */
+
+/* ---------- materials ---------- */
+[data-glass],[data-glass] ::backdrop{
+  --r-xs:8px;--r-sm:14px;--r-md:18px;--r-lg:24px;--r-xl:28px;
+  /* the main button: the brand colour, lighter at the top, a warm glow at the bottom */
+  --gel:radial-gradient(120% 70% at 50% 118%,rgba(255,214,140,.75),rgba(255,214,140,0) 72%),linear-gradient(rgba(255,255,255,.42),rgba(255,255,255,0) 52%),rgb(var(--acc-rgb));
+  --gel-rim:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,.3) 45%,rgba(255,236,200,.7));
+  --glow:0 0 0 0 transparent;--acct:#15080D;
+}
+[data-glass="light"],[data-glass="light"] ::backdrop{
+  --bg:#F6F3FA;--solid:#FCFBFE;--text:#10121F;--mute:#383C54;--faint:#383C54;--line:rgba(90,108,148,.3);
+  --surf:linear-gradient(135deg,rgba(255,255,255,.612),rgba(255,255,255,.34) 50%,rgba(255,255,255,.459));
+  --surf-2:linear-gradient(135deg,rgba(255,255,255,.756),rgba(255,255,255,.42) 50%,rgba(255,255,255,.567));
+  --hover:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.72) 50%,rgba(255,255,255,.85));
+  --field:linear-gradient(135deg,rgba(74,93,148,.153),rgba(74,93,148,.085) 50%,rgba(74,93,148,.115));
+  --well:var(--surf-2);--groove:rgba(90,108,148,.42);
+  --rim:linear-gradient(135deg,rgba(255,255,255,.95),rgba(90,108,148,.22) 50%,rgba(255,255,255,.57));
+  --bevel:inset 5px 5px 5px -5px rgba(255,255,255,.38),inset -5px -5px 5px -5px rgba(255,255,255,.266);
+  /* a stand-in for a shadow: four thin rings outside the slab (a real one would show through it as a grey stain) */
+  --rings:0 0 0 1.5px rgba(58,63,122,.03),0 0 0 3px rgba(58,63,122,.021),0 0 0 4.5px rgba(58,63,122,.014),0 0 0 6px rgba(58,63,122,.01);
+  --float:rgba(255,255,255,.5);--frost:rgba(255,255,255,.9);--float-text:#10121F;
+  --float-rim:linear-gradient(135deg,#fff,rgba(255,255,255,.35) 38%,rgba(90,108,148,.24) 62%,rgba(255,255,255,.75));
+  --picked:rgba(255,255,255,.78);--veil:rgba(246,243,250,.72);
+  --ok:#085226;--danger:#920C26;--acc-text:#8E162C;--on-danger:#fff;--ring-base:#B01F31;
+}
+[data-glass="dark"],[data-glass="dark"] ::backdrop{
+  --bg:#0C1122;--solid:#1A2135;--text:#F6F6FB;--mute:#E6E8F4;--faint:#E6E8F4;--line:rgba(255,255,255,.14);
+  --surf:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 50%,rgba(255,255,255,.085));
+  --surf-2:linear-gradient(135deg,rgba(255,255,255,.252),rgba(255,255,255,.09) 50%,rgba(255,255,255,.153));
+  --hover:linear-gradient(135deg,rgba(255,255,255,.27),rgba(255,255,255,.14) 50%,rgba(255,255,255,.2));
+  --field:linear-gradient(135deg,rgba(255,255,255,.224),rgba(255,255,255,.08) 50%,rgba(255,255,255,.136));
+  --well:var(--surf-2);--groove:rgba(255,255,255,.26);
+  --rim:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.12) 50%,rgba(255,255,255,.33));
+  --bevel:inset 5px 5px 5px -5px rgba(255,255,255,.09),inset -5px -5px 5px -5px rgba(255,255,255,.063);
+  --rings:0 0 0 0 transparent;
+  --float:rgba(11,16,32,.62);--frost:rgba(20,26,44,.94);--float-text:#fff;
+  --float-rim:linear-gradient(135deg,rgba(255,255,255,.7),rgba(255,255,255,.14) 38%,rgba(255,255,255,.08) 62%,rgba(255,255,255,.4));
+  --picked:rgba(255,255,255,.13);--veil:rgba(12,17,34,.78);
+  --ok:#8FF0B5;--danger:#FFC4CB;--on-danger:#2A060C;--ring-base:var(--acc-text);
+}
+/* accent text is a little lighter than in the classic dark themes: it also sits on lit slabs */
+[data-theme="ember"][data-glass="dark"],[data-theme="noir"][data-glass="dark"]{--acc-text:#FFC9B9}
+[data-theme="orchid"][data-glass="dark"]{--acc-text:#E2D1FF}
+[data-theme="jade"][data-glass="dark"]{--acc-text:#8CF0C8}
+[data-theme="tide"][data-glass="dark"]{--acc-text:#A5E0FF}
+
+[data-glass] body{
+  --grad:var(--gel);--r-panel:26px;--r-hero:28px;--r-dlg:28px;--r-ctl:var(--r-pill);
+  --btn-glow:0 5px 14px rgba(var(--acc-rgb),.26);
+}
+[data-glass="light"] body.glass-simple{--picked:rgba(74,93,148,.16)}
+[data-glass] body.glass-simple{--glass:none;--btn-glow:0 0 0 0 transparent}
+
+/* ---------- page light: painted once into a bitmap by js/glass.js, stretched here; the gradient is what shows without it ---------- */
+[data-glass="light"]{background:var(--page-light,none) 0 0/100% 100% no-repeat,linear-gradient(#F6F3FA,#EAF1FB)}
+[data-glass="dark"]{background:var(--page-light,none) 0 0/100% 100% no-repeat,linear-gradient(#0C1122,#090D19)}
+[data-glass] body{background:none}
+[data-glass] .app-loader{background:var(--page-light,none) 0 0/100% 100% no-repeat,var(--bg)}
+
+/* ---------- slabs: the lit edge of the shared components ---------- */
+[data-glass] .pill,[data-glass] .g,[data-glass] .kbd-btn,[data-glass] .snav .back,[data-glass] .snav,[data-glass] main>.info{position:relative}
+[data-glass] .set-row,[data-glass] .snav,[data-glass] main>.info,[data-glass] .kbd-btn{border-color:transparent}
+[data-glass] .set-row,[data-glass] .snav,[data-glass] main>.info{position:relative;box-shadow:var(--bevel),var(--rings)}
+[data-glass] .pill:not(.pri),[data-glass] .g:not(.on),[data-glass] .kbd-btn,[data-glass] .snav .back:not(.pri){box-shadow:var(--rings)}
+[data-glass] .set-row::before,[data-glass] .snav::before,[data-glass] main>.info::before,
+[data-glass] .pill::after,[data-glass] .g::after,[data-glass] .kbd-btn::after,[data-glass] .snav .back::after{
+  content:"";position:absolute;inset:0;z-index:0;padding:1px;border-radius:inherit;background:var(--rim);pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+[data-glass] .set-row::before,[data-glass] .snav::before,[data-glass] main>.info::before,[data-glass] .kbd-btn::after{inset:-1px}
+[data-glass] .pill.pri::after,[data-glass] .g.on::after,[data-glass] .snav .back.pri::after{background:var(--gel-rim)}
+/* simple glass: the small slabs do without the extra layer */
+[data-glass] body.glass-simple .pill::after,[data-glass] body.glass-simple .g::after,[data-glass] body.glass-simple .kbd-btn::after,[data-glass] body.glass-simple .snav .back::after{content:none}
+[data-glass] body.glass-simple .pill:not(.pri),[data-glass] body.glass-simple .g:not(.on),[data-glass] body.glass-simple .kbd-btn,[data-glass] body.glass-simple .snav .back:not(.pri){box-shadow:inset 0 0 0 1px var(--line)}
+
+[data-glass] .tabs,[data-glass] .seg,[data-glass] .act-grp.transport{background:var(--field);box-shadow:inset 0 0 0 1px var(--line)}
+[data-glass] dialog input,[data-glass] dialog select,[data-glass] dialog textarea,[data-glass] .subbar select{border-color:var(--groove);background:var(--field)}
+[data-glass] dialog textarea{border-radius:var(--r-md)}
+[data-glass] input::placeholder,[data-glass] textarea::placeholder{color:var(--faint);opacity:1}
+[data-glass] .g span{opacity:.86}
+[data-glass] .g.zero:not(.on){opacity:.72}
+[data-glass] .badge{background:var(--danger);color:var(--on-danger)}
+[data-glass] .star.on{color:var(--danger)}
+[data-glass] .g.danger,[data-glass] .state.error .state-art{background:var(--surf-2)}
+[data-glass] .list,[data-glass] .groups,[data-glass] .tv-opt-list,[data-glass] .logbox,[data-glass] .sublist,[data-glass] .submatches,[data-glass] dialog{scrollbar-color:var(--groove) transparent}
+
+/* ---------- solid: dialogs, menus, messages and cut-outs ---------- */
+[data-glass] dialog,[data-glass] #vkbdDlg{background:var(--solid);border-color:var(--line)}
+[data-glass="light"] dialog:not(.page){
+  --surf:linear-gradient(135deg,rgba(74,93,148,.05),rgba(74,93,148,.09));
+  --surf-2:linear-gradient(135deg,rgba(74,93,148,.07),rgba(74,93,148,.12));
+  --hover:linear-gradient(135deg,rgba(74,93,148,.16),rgba(74,93,148,.22));
+}
+[data-glass] body .sl-toast,[data-glass] body .sl-offline,[data-glass] body .sl-fatal button,[data-glass] option{background:var(--solid);color:var(--text)}
+[data-glass] .sw.on,[data-glass] .csw.on{box-shadow:0 0 0 2px var(--solid),0 0 0 4px var(--text)}
+[data-glass] body.glass-simple dialog::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* ---------- the system asks for more contrast: opaque cards, strong lines ---------- */
+@media (prefers-contrast:more){
+  [data-glass="light"],[data-glass="light"] dialog:not(.page){--surf:#fff;--surf-2:#fff;--hover:#DDE1F0;--field:#fff;--frost:#fff;--line:#43475F;--groove:#43475F;--mute:#1F2233;--faint:#2B2E42;--rim:linear-gradient(#43475F,#43475F);--veil:#F6F3FA;--picked:#DDE1F0}
+  [data-glass="dark"]{--surf:#1A2135;--surf-2:#28304A;--hover:#3A4463;--field:#0C1122;--frost:#1A2135;--line:#C0C4DC;--groove:#C0C4DC;--mute:#ECEDF6;--faint:#DCDEEC;--rim:linear-gradient(#C0C4DC,#C0C4DC);--veil:#0C1122;--picked:#3A4463}
+}

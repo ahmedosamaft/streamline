@@ -330,7 +330,7 @@ function main() {
   fs.copyFileSync(appInfoPath, path.join(OUT_DIR, 'appinfo.json'));
 
   // 3. Stage the web bundle (index.html, styles/, js/, vendor libraries)
-  stageWeb(OUT_DIR);
+  stageWeb(OUT_DIR, { glass: false });
   // 5. Build .ipk package
   const ipkName = `${appInfo.id}_${appInfo.version}_all.ipk`;
   const ipkPath = path.join(DIST_DIR, ipkName);

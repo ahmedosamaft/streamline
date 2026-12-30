@@ -14,11 +14,19 @@
 <link rel="stylesheet" href="styles/app.css">
 <link rel="stylesheet" href="styles/player.css">
 <link rel="stylesheet" href="styles/mobile.css">
+<!-- glass:start -->
+<link rel="stylesheet" href="styles/glass.css">
+<link rel="stylesheet" href="styles/glass-mobile.css">
+<link rel="stylesheet" href="styles/glass-desktop.css">
+<!-- glass:end -->
 <script src="js/theme.js"></script>
 <script src="js/ui-kit.js"></script>
 </head>
 <body class="no-media">
 <script src="js/platform.js"></script>
+<!-- glass:start -->
+<script src="js/glass.js"></script>
+<!-- glass:end -->
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="brand-g" x1="140" y1="115" x2="400" y2="397" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4F6D"/><stop offset=".55" stop-color="#FF8A4C"/><stop offset="1" stop-color="#FFC247"/></linearGradient>
@@ -45,6 +53,7 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
     <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/><path d="M12 21a2 2 0 0 1 0-4h2a3 3 0 0 0 3-3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></symbol>
     <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></symbol>
     <symbol id="i-footer" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8"/></symbol>
@@ -279,6 +288,12 @@
       <button type="button" class="pill pri" id="addBtn">+ Playlist / Server</button>
     </div>
     <h4 class="set-section">Appearance</h4>
+    <!-- glass:start -->
+    <div class="set-row" hidden>
+      <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-layers"/></svg></span><div><span class="set-lbl">App Style</span><span class="set-sub" id="styleSub" aria-live="polite">Classic, or translucent glass</span></div></div>
+      <div class="seg" id="styleSeg" role="radiogroup" aria-label="App style"><button type="button" role="radio" data-style="classic">Classic</button><button type="button" role="radio" data-style="glass">Glass</button></div>
+    </div>
+    <!-- glass:end -->
     <div class="set-row">
       <div class="set-txt"><span class="set-ic"><svg viewBox="0 0 24 24"><use href="#i-palette"/></svg></span><div><span class="set-lbl">App Theme</span><span class="set-sub">Choose color theme</span></div></div>
       <div id="themes" role="group" aria-label="Theme"></div>

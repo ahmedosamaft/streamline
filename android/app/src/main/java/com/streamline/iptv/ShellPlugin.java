@@ -1,9 +1,16 @@
 package com.streamline.iptv;
 
+import android.app.ActivityManager;
+import android.content.BroadcastReceiver;
 import android.content.ComponentCallbacks2;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.os.PowerManager;
 import android.util.Log;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -13,22 +20,35 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /** Native shell services for js/native-bridge.js that are not about playback.
  *
  *  JS → native: ready() (the page painted its first frame: take the launch splash away),
- *  setBackdrop({color, remember}) (the page's background colour, for the window and the WebView).
+ *  setBackdrop({color, remember}) (the page's background colour, for the window and the WebView),
+ *  deviceState() (what the device can afford: {powerSave, lowRam, memoryGb}).
  *  native → JS event "memory" {level: "moderate" | "low" | "critical", background, trim}: Android is short of memory
- *  (onTrimMemory); `background` tells whether the app is out of sight, `trim` is the raw ComponentCallbacks2 level. */
+ *  (onTrimMemory); `background` tells whether the app is out of sight, `trim` is the raw ComponentCallbacks2 level;
+ *  "device" (the deviceState() object) when battery saver is switched on or off. */
 @CapacitorPlugin(name = "Shell")
 public class ShellPlugin extends Plugin implements ComponentCallbacks2 {
 
     private static final String TAG = "Shell";
 
+    private final BroadcastReceiver powerSaveReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            notifyListeners("device", describeDevice());
+        }
+    };
+
     @Override
     public void load() {
-        getContext().getApplicationContext().registerComponentCallbacks(this);
+        Context app = getContext().getApplicationContext();
+        app.registerComponentCallbacks(this);
+        ContextCompat.registerReceiver(app, powerSaveReceiver, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
     protected void handleOnDestroy() {
-        getContext().getApplicationContext().unregisterComponentCallbacks(this);
+        Context app = getContext().getApplicationContext();
+        app.unregisterComponentCallbacks(this);
+        app.unregisterReceiver(powerSaveReceiver);
     }
 
     @Override
@@ -51,6 +71,23 @@ public class ShellPlugin extends Plugin implements ComponentCallbacks2 {
                 if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).onFirstPaint();
                 call.resolve();
             });
+    }
+
+    @PluginMethod
+    public void deviceState(PluginCall call) {
+        call.resolve(describeDevice());
+    }
+
+    private JSObject describeDevice() {
+        PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        ActivityManager activities = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        activities.getMemoryInfo(memory);
+        // the kernel keeps part of the memory for itself (a 6 GB phone reports about 5.5): round up to what the box says
+        return new JSObject()
+            .put("powerSave", power.isPowerSaveMode())
+            .put("lowRam", activities.isLowRamDevice())
+            .put("memoryGb", (int) Math.ceil(memory.totalMem / (1024.0 * 1024 * 1024)));
     }
 
     @PluginMethod

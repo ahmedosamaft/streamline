@@ -3707,6 +3707,7 @@ function applyTvModeState(enabled){
   tvMode=isMobile?false:Boolean(enabled);
   if(!isMobile)store.set('tvMode',tvMode);
   document.body.classList.toggle('tv-mode',tvMode);
+  Events.emit('tv-mode:change',{on:tvMode});
   const v=$('#v');
   if(v)v.controls=!tvMode&&Platform.profile.nativeVideoControls;
   $('#tvModeBtn').classList.toggle('pri',tvMode);

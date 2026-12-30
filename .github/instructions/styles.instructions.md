@@ -3,7 +3,7 @@ applyTo: "styles/**/*.css"
 ---
 # Styling rules (shared, desktop, TV and mobile)
 
-Four stylesheets, linked in this order by `index.html`: `styles/tokens.css` (variables only), `app.css` (shared + desktop + TV), `player.css`, `mobile.css` (`body.mobile` only, see [mobile.instructions.md](mobile.instructions.md)). Full guide: [docs/DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md).
+Four stylesheets, linked in this order by `index.html`: `styles/tokens.css` (variables only), `app.css` (shared + desktop + TV), `player.css`, `mobile.css` (`body.mobile` only, see [mobile.instructions.md](mobile.instructions.md)). The Glass style adds `glass.css`, `glass-mobile.css` and `glass-desktop.css` after them (every selector under `[data-glass]` / `[data-glass-app]`, never on a TV); in Glass `--surf`, `--surf-2`, `--hover` and `--grad` are gradients, so use them in `background` only. Full guide: [docs/DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md).
 
 ## Tokens first
 

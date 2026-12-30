@@ -18,6 +18,8 @@
     setWindowBackdrop(){},
     /** Android reports memory pressure (onTrimMemory): listener({level:'moderate'|'low'|'critical',background,trim}). */
     onMemoryPressure(){},
+    /** What the device can afford: listener({powerSave,lowRam,memoryGb}), now and whenever battery saver is switched. */
+    onDeviceState(){},
     /** Playback outside the app window: native media session (notification, lock screen) and picture-in-picture. */
     playback:{
       supportsPip(){return Promise.resolve(false)},
@@ -88,6 +90,10 @@
         attempt(()=>plugins.Shell.setBackdrop({color:hexOf(rgbOf(color)),remember}));
       },
       onMemoryPressure(listener){attempt(()=>plugins.Shell.addListener('memory',listener))},
+      onDeviceState(listener){
+        attempt(()=>plugins.Shell.addListener('device',listener));
+        attempt(()=>plugins.Shell.deviceState().then(listener));
+      },
       playback:{
         supportsPip(){
           return Promise.resolve().then(()=>plugins.Playback.isPipSupported()).then(r=>Boolean(r?.supported)).catch(()=>false);

@@ -23,6 +23,8 @@ styles/tokens.css        design tokens: the ONLY file with raw colours, sizes, t
 styles/app.css           shared + desktop + TV styles (shell, hero, cards, dialogs, body.tv-mode)
 styles/player.css        video stage, now-playing, fullscreen bar, subtitles
 styles/mobile.css        everything mobile, every selector under body.mobile
+styles/glass*.css        the Glass style: materials (glass.css) and the phone / desktop layout; only under html[data-glass...]; not in the TV package
+js/glass.js              Glass: the second app style (phones and desktop windows), page light, lens, simple glass
 js/platform.js           Platform.profile (desktop / tv / mobile flags) and Platform.fx (rendering profile)  (Strategy)
 js/events.js             Events: publish/subscribe bus  (Observer)
 js/native-bridge.js      NativeBridge: web fallback or Capacitor adapter  (Adapter)

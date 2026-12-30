@@ -76,6 +76,7 @@ The unused flags `dpadNavigation`, `onScreenKeyboard` and `nativeFullscreen` wer
 | `pip` | `PlaybackSession` on the native `pip` event | system picture-in-picture window: only the picture is shown |
 | `mini` | `MiniPlayer.set` in `js/mobile-player.js` | in-app mini player docked above the bottom navigation |
 | `mini-drag`, `mini-anim` | `MiniPlayer` | transient states while dragging / animating the picture |
+| `<html data-glass="light\|dark" data-glass-app="mobile\|desktop">`, `body.glass-simple` | `Glass` (`js/glass.js`) | the Glass style is on, and in its simple form; absent in the classic style, on a TV and in TV mode ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#glass-the-second-app-style)) |
 | `<html data-theme="...">` | `Theme.apply` (`js/theme.js`) | colour theme (also stored as `theme`, mirrored into `<meta name="theme-color">`) |
 
 ## 2. Script load order and why
@@ -121,6 +122,7 @@ Why it matters:
 | `js/safety-net.js` | 241 | global error handling, boot guard, offline banner | | `SafetyNet` |
 | `js/lib-loader.js` | 76 | lazy hls.js / mpegts.js | | `LibraryLoader` |
 | `js/list-chunks.js` | 166 | progressive list painting: the first cards of a long list at once, the rest in idle chunks of about 12 ms; the start-up idle gate | | `ListChunks.create` (`start`, `flush`, `through`, `cancel`, `pending`, `written`, `budgetMs`), `ListChunks.gate` (`request`, `cancel`, `open`, `opened`) |
+| `js/glass.js` | 390 | the Glass style: when it is on, page light, lens, simple glass, frame watch | UMD | `Glass` |
 | `js/theme.js` | 64 | theme registry, legacy-key migration | registry | `Theme` |
 | `js/ui-kit.js` | 182 | pure markup helpers and a few DOM hooks | | `UI` (`esc`, `hash`, `hue`, `hueClass`, `dir`, `initials`, `flags`, `badgesHtml`, `ratingValue`, `ico`, `streams`, `state`, `hint`, `correctedHint`, `chip`, `skeleton`, `watchImages`) |
 | `js/core/text.js` | 238 | escaping, titles, formatting, search folding | pure | `StreamlineCore.Text` |
@@ -195,8 +197,9 @@ Rule of thumb for new code: pure logic goes to `js/core/` with a unit test; DOM 
 | `dialog:close` | the `<dialog>` element | `DialogManager.close` | `app.js` (closing `#dlg` cancels the load in flight); `Session` (mobile-player.js): shows the overlay controls again if a title is open |
 | `catalog:change` | `{server, live, vod, series}`: base URL of the Xtream session or `''`, and the three counts | `setCatalog` (app.js) | `SettingsPage` (mobile.js), with `replay:true` |
 | `catalog:refresh-failed` | `{reason:string, sections:string[], kept:string[], source:'xtream'\|'m3u'\|null}`: what a refresh could not deliver, which of those saved lists stay on screen, and the source of the saved catalog | `reportRefresh`, `reportRefreshKept`, the first-load failure in `refreshCatalogInBackground` (app.js) | nobody yet: a UI may show a quiet "showing saved list" hint (subscribe with `replay:true`) |
-| `theme:change` | theme key string, e.g. `'ember'` | `applyTheme` (app.js, after `Theme.apply`) | `StatusBarTone` (mobile.js) |
-| `fx:change` | `{mode, lite}` | `Platform.fx.set` (platform.js) | `wireEffectsSwitch` (ui-kit.js): updates the Settings segmented control |
+| `theme:change` | theme key string, e.g. `'ember'` | `applyTheme` (app.js, after `Theme.apply`), `Glass.setStyle` (glass.js: the page colour changed) | `StatusBarTone` (mobile.js), `Glass` (glass.js) |
+| `tv-mode:change` | `{on}` | `applyTvModeState` (app.js) | `Glass` (glass.js): off in TV mode |
+| `fx:change` | `{mode, lite}` | `Platform.fx.set` (platform.js) | `wireEffectsSwitch` (ui-kit.js): updates the Settings segmented control; `Glass` (glass.js): full or simple |
 | `memory:low` | `{level:'moderate'\|'low'\|'critical', background:boolean, trim:number}` | `NativeBridge` adapter, from the Android `Shell` plugin's `memory` event (js/native-bridge.js) | `app.js`: `memoryGovernor.handle(info)` |
 | `net:offline`, `net:online` | none | `SafetyNet` (js/safety-net.js), from the browser `offline` / `online` events | `app.js`: `net:online` retries a failed playback (when `lastFailureRetryable`) and asks `Refresh.plan` again after a refresh that failed for lack of a connection (`refreshRetry`) |
 | `player:open` | the item being played (`cur`: `id, kind, name, url, altUrl, isVod, group, logo, ...`) | `play()` (app.js), after `render()` | `StatusBarTone`, `PlaybackSession` (mobile.js); `MiniPlayer`, `Session` (mobile-player.js) |
@@ -220,6 +223,7 @@ Rule of thumb for new code: pure logic goes to `js/core/` with a unit test; DOM 
 |---|---|---|
 | `Playback` plugin event `action` | `{action:'play'\|'pause'\|'seekBack'\|'seekForward'\|'seekTo'\|'stop', position?:seconds}` | `NativeBridge.playback.onAction` -> `PlaybackSession.ACTIONS` (presses the app's own buttons / sends `player:seek-to`) |
 | `Playback` plugin event `pip` | `{active:boolean}` | `NativeBridge.playback.onPipChange` -> `body.pip` and `player:pip` |
+| `Shell` plugin event `device`, call `deviceState()` | `{powerSave, lowRam, memoryGb}` | `NativeBridge.onDeviceState` -> `Glass.device` |
 | `Shell` plugin event `memory` | `{level, background, trim}` | `NativeBridge.onMemoryPressure` -> `memory:low` |
 | `App` plugin event `backButton` | none | `NativeBridge.onHardwareBack(cb)` -> `handleTvBack()`, then `exitApp()` when nothing handled it (on Android that is `App.minimizeApp()`: the task is parked, not finished) |
 
@@ -424,7 +428,7 @@ A thin view over the existing player: it reads state from the `<video>`, the app
 
 ### Mini player (mobile)
 
-Dragging the picture down (or the top-left chevron) shrinks it into a 60 px bar (`--mini-h`) right above the bottom navigation while the catalog stays usable. The `<video>` element is never moved or re-created: `body.mini` re-lays `<main>` as the bar, a hairline progress runs along its top edge (the track is `main::before`, the played part `.mini-bar::after` with its width from `--p`, which is set on the bar so the per-tick update restyles only the bar), and the move is a FLIP animation (Web Animations API, `MINI_MOVE_MS` 240). A drag docks when it travels more than `min(30% of the picture height, 90 px)`, or when it travels more than 24 px at a speed above 0.45 px/ms (`MINIMIZE_FLING`, a quick flick); otherwise it springs back. Tap the bar or swipe up to expand; the cross stops the player. The click that ends a drag is swallowed for 350 ms. Picking another title or a playback error expands it; turning the phone does **not** (the bar stays a bar, `Orientation.apply` returns early while docked), but expanding while the phone is already sideways goes straight to fullscreen. Every mini rule is scoped `:not(.pip)`, so the system PiP window shows only the picture. Velocity comes from `performance.now()` samples, which is why scripted drags need real delays between moves.
+Dragging the picture down (or the top-left chevron) shrinks it into a 60 px bar (`--mini-h`) right above the bottom navigation while the catalog stays usable. The `<video>` element is never moved or re-created: `body.mini` re-lays `<main>` as the bar, a hairline progress runs along its top edge (the track is `main::before`, the played part `.mini-bar::after` with its width from `--p`, which is set on the bar so the per-tick update restyles only the bar), and the move is a FLIP animation (Web Animations API, `MINI_MOVE_MS` 240). A drag docks when it travels more than `min(30% of the picture height, 90 px)`, or when it travels more than 24 px at a speed above 0.45 px/ms (`MINIMIZE_FLING`, a quick flick); otherwise it springs back. Tap the bar or swipe up to expand; the cross stops the player. The same tracker takes the picture into fullscreen (swipe up on the inline picture) and out of it (swipe down in fullscreen, except from the top `SYSTEM_EDGE` 24 px, which belong to the status bar), with the same distance and flick rules; both go through `player:set-fullscreen`. The click that ends a drag is swallowed for 350 ms. Picking another title or a playback error expands it; turning the phone does **not** (the bar stays a bar, `Orientation.apply` returns early while docked), but expanding while the phone is already sideways goes straight to fullscreen. Every mini rule is scoped `:not(.pip)`, so the system PiP window shows only the picture. Velocity comes from `performance.now()` samples, which is why scripted drags need real delays between moves.
 
 ### Background playback and picture-in-picture (Android; `PlaybackSession` in `js/mobile.js`)
 
@@ -494,7 +498,7 @@ Summary here; the full map, build, device tooling and crash handling are in [AND
 | `SystemBars` | Capacitor core | `setStyle({style, bar:'StatusBar'})` |
 | `CapacitorHttp` | Capacitor core | patches `fetch`/XHR to native HTTP: no CORS, cleartext works |
 | `Playback` | this repo (`PlaybackPlugin`) | native media session and picture-in-picture |
-| `Shell` | this repo (`ShellPlugin`) | `ready()` (first paint: the launch splash can go), `setBackdrop({color, remember})`, event `memory` |
+| `Shell` | this repo (`ShellPlugin`) | `ready()` (first paint: the launch splash can go), `setBackdrop({color, remember})`, `deviceState()`, events `memory` and `device` (battery saver switched) |
 
 ### Status bar rule
 

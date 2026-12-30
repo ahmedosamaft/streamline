@@ -12,6 +12,18 @@ const LIBRARIES = [
   ['node_modules/mpegts.js/dist/mpegts.js', 'vendor/mpegts.js']
 ];
 
+// The Glass style is for phones and desktop windows: a TV package is staged without it ({ glass: false }).
+const GLASS_FILES = ['js/glass.js', 'styles/glass.css', 'styles/glass-mobile.css', 'styles/glass-desktop.css'];
+const GLASS_BLOCK = /[ \t]*<!-- glass:start -->[\s\S]*?<!-- glass:end -->\r?\n/g;
+
+/** index.html without its glass blocks; fails loudly when a reference to one of the files would be left behind. */
+function withoutGlass(html) {
+  const out = html.replace(GLASS_BLOCK, '');
+  const left = GLASS_FILES.find((file) => out.includes(file));
+  if (left) throw new Error(`stage-web: index.html references ${left} outside a glass:start / glass:end block`);
+  return out;
+}
+
 function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -33,15 +45,19 @@ function rewriteLibraryPaths(html) {
   return out;
 }
 
-function stageWeb(outDir) {
+function stageWeb(outDir, { glass = true } = {}) {
   fs.mkdirSync(path.join(outDir, 'vendor'), { recursive: true });
   for (const [from, to] of LIBRARIES) fs.copyFileSync(path.join(ROOT, from), path.join(outDir, to));
   fs.copyFileSync(path.join(ROOT, 'icon.ico'), path.join(outDir, 'icon.ico'));
   copyDir(path.join(ROOT, 'styles'), path.join(outDir, 'styles'));
   copyDir(path.join(ROOT, 'js'), path.join(outDir, 'js'));
 
-  const html = rewriteLibraryPaths(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'));
+  let html = rewriteLibraryPaths(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'));
+  if (!glass) {
+    html = withoutGlass(html);
+    for (const file of GLASS_FILES) fs.rmSync(path.join(outDir, file));
+  }
   fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
 }
 
-module.exports = { stageWeb, rewriteLibraryPaths, LIBRARIES };
+module.exports = { stageWeb, rewriteLibraryPaths, withoutGlass, LIBRARIES, GLASS_FILES };

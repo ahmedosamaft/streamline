@@ -1,0 +1,70 @@
+/* Glass on a phone: the floating header and tab bar, the page that runs behind them, and full-screen dialog pages. Every selector starts
+   with [data-glass-app="mobile"]. --under, --edge-top, --edge-bottom and --lens are measured by js/glass.js. */
+
+[data-glass-app="mobile"]{--tab-h:68px;--tab-gap:8px;--tab-clear:calc(var(--tab-h) + var(--tab-gap) + env(safe-area-inset-bottom))}
+
+/* ---------- the list runs behind the header, the chips and the tab bar ---------- */
+[data-glass-app="mobile"] body.mobile>.wrap{grid-row:2/-1}
+[data-glass-app="mobile"] body.mobile.no-media>.wrap,[data-glass-app="mobile"] body.mobile.mini>.wrap{overflow:visible}
+[data-glass-app="mobile"] body.mobile #groups,[data-glass-app="mobile"] body.mobile #seriesNav{position:relative;z-index:2}
+[data-glass-app="mobile"] body.mobile #list,[data-glass-app="mobile"] body.mobile #list.rows-mode{padding-bottom:calc(var(--tab-clear) + 16px);scroll-padding-bottom:calc(var(--tab-clear) + 8px)}
+[data-glass-app="mobile"] body.mobile.no-media #list,[data-glass-app="mobile"] body.mobile.mini #list{margin-top:calc(var(--under,0px) * -1);padding-top:calc(var(--under,0px) + 10px);scroll-padding-top:calc(var(--under,0px) + 10px)}
+[data-glass-app="mobile"] body.mobile .row-sec{border-top:0}
+
+/* the Android WebView draws a scrollbar here although scrollbar-width is none */
+[data-glass-app="mobile"] body.mobile #list::-webkit-scrollbar,[data-glass-app="mobile"] body.mobile dialog.page::-webkit-scrollbar{display:none}
+
+/* ---------- blurred bands: the page dissolves behind the header and the tab bar instead of being cut off ---------- */
+[data-glass-app="mobile"] body.mobile.no-media::before,[data-glass-app="mobile"] body.mobile.mini::before,[data-glass-app="mobile"] body.mobile::after{content:"";position:fixed;left:0;right:0;z-index:1;pointer-events:none;background:var(--page-veil,linear-gradient(var(--veil),var(--veil))) left bottom/100vw 100dvh no-repeat}
+[data-glass-app="mobile"] body.mobile.no-media::before,[data-glass-app="mobile"] body.mobile.mini::before{top:0;background-position:left top;height:calc(var(--under,0px) + 20px);-webkit-mask:linear-gradient(#000 calc(100% - 20px),transparent);mask:linear-gradient(#000 calc(100% - 20px),transparent);transition:transform var(--dur-3) var(--ease)}
+[data-glass-app="mobile"] body.mobile::after{bottom:0;height:calc(var(--tab-clear) + 72px);-webkit-mask:linear-gradient(transparent,#000 72px);mask:linear-gradient(transparent,#000 72px)}
+[data-glass-app="mobile"] body.mobile.m-bar-hidden::before{transform:translateY(-56px)}
+[data-glass-app="mobile"] body.mobile:not(.glass-simple)::before,[data-glass-app="mobile"] body.mobile:not(.glass-simple)::after{-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+[data-glass-app="mobile"] body.mobile:not(.glass-simple)::before{-webkit-mask-image:var(--edge-top,linear-gradient(#000 calc(100% - 20px),transparent));mask-image:var(--edge-top,linear-gradient(#000 calc(100% - 20px),transparent))}
+[data-glass-app="mobile"] body.mobile:not(.glass-simple)::after{-webkit-mask-image:var(--edge-bottom,linear-gradient(transparent,#000 72px));mask-image:var(--edge-bottom,linear-gradient(transparent,#000 72px))}
+[data-glass-app="mobile"] body.mobile.pip::before,[data-glass-app="mobile"] body.mobile.pip::after,[data-glass-app="mobile"] body.mobile.stage-fs::after{display:none}
+
+/* ---------- floating glass: search field, header button, tab bar ---------- */
+[data-glass-app="mobile"] body.mobile>header{background:none}
+[data-glass-app="mobile"] body.mobile .search{border-radius:var(--r-pill)}
+[data-glass-app="mobile"] body.mobile .m-icon-btn{position:relative}
+[data-glass-app="mobile"] body.mobile .search,[data-glass-app="mobile"] body.mobile .m-icon-btn,[data-glass-app="mobile"] body.mobile #rail{background:var(--float);color:var(--float-text);box-shadow:var(--rings)}
+[data-glass-app="mobile"] body.mobile:not(.glass-simple) .search,[data-glass-app="mobile"] body.mobile:not(.glass-simple) .m-icon-btn,[data-glass-app="mobile"] body.mobile:not(.glass-simple) #rail{-webkit-backdrop-filter:blur(6px) var(--lens,) saturate(1.35);backdrop-filter:blur(6px) var(--lens,) saturate(1.35)}
+[data-glass-app="mobile"] body.mobile.glass-simple .search,[data-glass-app="mobile"] body.mobile.glass-simple .m-icon-btn,[data-glass-app="mobile"] body.mobile.glass-simple #rail{background:var(--frost)}
+[data-glass-app="mobile"] body.mobile .search::after,[data-glass-app="mobile"] body.mobile .m-icon-btn::after,[data-glass-app="mobile"] body.mobile #rail::after,[data-glass-app="mobile"] body.mobile #rail .sec.on::after{
+  content:"";position:absolute;inset:0;padding:1.2px;border-radius:inherit;background:var(--float-rim);pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+[data-glass-app="mobile"] body.mobile .search input,[data-glass-app="mobile"] body.mobile .search input:focus{background:none;border-color:transparent;color:var(--float-text)}
+[data-glass-app="mobile"] body.mobile .search input::placeholder,[data-glass-app="mobile"] body.mobile .search .s-ic,[data-glass-app="mobile"] body.mobile .s-clear{color:var(--float-text)}
+
+[data-glass-app="mobile"] body.mobile #rail{position:relative;align-self:end;min-height:var(--tab-h);margin:0 var(--tab-gap) calc(var(--tab-gap) + env(safe-area-inset-bottom));padding:5px;border:0;border-radius:calc(var(--tab-h) / 2)}
+[data-glass-app="mobile"] body.mobile #rail .sec{padding:5px 0 4px;border-radius:calc(var(--tab-h) / 2 - 5px);color:var(--float-text)}
+[data-glass-app="mobile"] body.mobile #rail .sec.on{background:var(--picked);color:var(--float-text)}
+[data-glass-app="mobile"] body.mobile #rail .sec.on svg{background:none;color:var(--acc-text)}
+
+/* ---------- mini player: it holds a video, so it is frosted, not blurred ---------- */
+[data-glass-app="mobile"] body.mobile.mini:not(.pip)>.wrap>aside{grid-area:1/1/-1/2}
+[data-glass-app="mobile"] body.mobile.mini:not(.pip) main{grid-column:1;z-index:4;margin:0 var(--tab-gap) calc(var(--tab-clear) + var(--tab-gap));border-radius:18px;background:var(--frost);box-shadow:inset 0 0 0 1px var(--line),var(--rings)}
+[data-glass-app="mobile"] body.mobile.mini:not(.pip):not(.mini-anim) main{overflow:hidden}
+[data-glass-app="mobile"] body.mobile.mini-anim main{z-index:30}
+[data-glass-app="mobile"] body.mobile.mini:not(.pip) #list{padding-bottom:calc(var(--tab-clear) + var(--mini-h) + 24px)}
+[data-glass-app="mobile"] body.mobile.mini:not(.pip)::after{height:calc(var(--tab-clear) + 72px)}
+
+/* ---------- watch page: only the strip behind the clock is black ---------- */
+[data-glass-app="mobile"] body.mobile:not(.no-media):not(.mini){background:linear-gradient(#000 env(safe-area-inset-top),transparent env(safe-area-inset-top))}
+[data-glass-app="mobile"] body.mobile main>.info{box-shadow:none}
+[data-glass-app="mobile"] body.mobile main>.info::before{content:none}
+
+/* ---------- full-screen dialog pages lie on the page light too; their bar repeats it, so what scrolls under dissolves without a blur ---------- */
+[data-glass-app="mobile"] body.mobile dialog.page{background:var(--page-light,none) 0 0/100% 100% no-repeat,var(--bg)}
+[data-glass-app="mobile"] body.mobile dialog.page .page-bar{border-bottom:0;padding-bottom:18px;margin-bottom:0;background:var(--page-light,none) 0 0/100vw 100dvh no-repeat,var(--bg);-webkit-mask:linear-gradient(#000 calc(100% - 14px),transparent);mask:linear-gradient(#000 calc(100% - 14px),transparent)}
+[data-glass-app="mobile"] body.mobile .page-back{background:var(--surf-2);box-shadow:inset 0 0 0 1px var(--line)}
+[data-glass-app="mobile"] body.mobile .page-title{margin-inline-start:6px}
+[data-glass-app="mobile"] body.mobile #settingsDlg .set-row{border-radius:var(--r-panel)}
+[data-glass-app="mobile"] body.mobile #settingsDlg .set-row::before{inset:0}
+[data-glass-app="mobile"] body.mobile #settingsDlg .set-link>.pill{position:absolute}
+[data-glass-app="mobile"] body.mobile #settingsDlg .set-link>.pill::after{content:none}
+[data-glass-app="mobile"] body.mobile #settingsDlg .seg{background:var(--field)}
+[data-glass-app="mobile"] body.mobile #settingsDlg .sw.on{box-shadow:0 0 0 2px var(--solid),0 0 0 4px var(--text)}
+[data-glass-app="mobile"] body.mobile #settingsDlg .sw.on::before{box-shadow:0 0 0 2px var(--solid)}

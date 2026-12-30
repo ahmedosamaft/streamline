@@ -303,7 +303,7 @@ test('every store.get() passes the guard the registry names: a wrong-typed saved
   assert.deepEqual(unguarded, [], 'a key read through store.get() needs a guard in the registry');
   // Read straight from localStorage, so they check the type themselves (a whitelist of known values).
   const direct = Object.entries(S.KEYS).filter(([key, info]) => info.where === 'localStorage' && !reads.some(e => e.key === key)).map(([key]) => key).sort();
-  assert.deepEqual(direct, ['fx', 'theme']);
+  assert.deepEqual(direct, ['fx', 'glassSlow', 'style', 'theme']);
 });
 
 test('"Reset settings" on the boot-failure card removes exactly the registry settings, and never user data', () => {

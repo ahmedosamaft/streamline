@@ -338,13 +338,13 @@ dialog input:focus,dialog select:focus,dialog textarea:focus{border-color:var(--
 .set-row{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);padding:var(--sp-5);border-radius:var(--r-panel);background:var(--surf-2);border:1px solid var(--line)}
 .set-row.wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:var(--sp-5)}
 .set-txt{display:flex;align-items:center;gap:var(--sp-4);min-width:0}
-.set-ic{flex:none;display:grid;place-items:center;width:calc(var(--ic) * 2.6);height:calc(var(--ic) * 2.6);border-radius:var(--r-md);background:var(--bg);color:var(--acc-text)}
+.set-ic{flex:none;display:grid;place-items:center;width:calc(var(--ic) * 2.6);height:calc(var(--ic) * 2.6);border-radius:var(--r-md);background:var(--well,var(--bg));color:var(--acc-text)}
 .set-ic svg{width:calc(var(--ic) * 1.4);height:calc(var(--ic) * 1.4);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .set-lbl{display:block;font-size:var(--t-title);font-weight:700}
 .set-sub{display:block;margin-top:2px;font-size:var(--t-cap);font-weight:400;color:var(--mute)}
 .set-row .pill{min-width:180px}
 .set-row:not(.wide) .pill{width:100%}
-.set-row .pill:not(.pri){background:var(--bg)}
+.set-row .pill:not(.pri){background:var(--well,var(--bg))}
 .set-row .pill:not(.pri):hover{background:var(--hover)}
 .set-row .pill.pri{box-shadow:none}
 .set-row .seg{width:100%}
@@ -392,7 +392,7 @@ body.search-kbd-open aside{grid-column:2!important}
 .rm-item{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;color:var(--text);font-weight:500;pointer-events:none}
 .rm-dot{width:.9em;height:.9em;border-radius:50%;display:inline-block;flex:none}
 .rm-item .heart{color:var(--heart)}
-.rm-key{padding:1px 7px;border-radius:5px;background:var(--bg);border:1px solid var(--line);font-size:.9em;font-weight:700;color:var(--text)}
+.rm-key{padding:1px 7px;border-radius:5px;background:var(--well,var(--bg));border:1px solid var(--line);font-size:.9em;font-weight:700;color:var(--text)}
 
 /* ---------- app loader ---------- */
 .app-loader{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-5);background:radial-gradient(ellipse 60% 50% at 50% 42%,rgba(var(--acc-rgb),.16),transparent 70%),var(--bg);transition:opacity var(--dur-3)}

@@ -10,7 +10,7 @@
   const doc=global.document;
   const CACHE_KEYS=['fastBootV1','cacheV2','cache'];   // saved catalog snapshots only: logins, favourites and history stay
   // Preferences only; the registry (Core.Storage.KEYS, `setting: true`) names the same keys and a unit test keeps the lists equal.
-  const SETTING_KEYS=['proxyUrl','uaChoice','workingUA','tvMode','hideFooter','vol','subSize','subColor','subBgColor','subBgAlpha','subLang','subLangPref','theme','fx'];
+  const SETTING_KEYS=['proxyUrl','uaChoice','workingUA','tvMode','hideFooter','vol','subSize','subColor','subBgColor','subBgAlpha','subLang','subLangPref','theme','fx','style','glassSlow'];
   const CACHE_DB='streamline_cache_db';
   const BOOT_WATCHDOG_MS=25000;
   const BENIGN=/ResizeObserver loop|^Script error\.?$|The play\(\) request was interrupted|The operation was aborted|AbortError/i;

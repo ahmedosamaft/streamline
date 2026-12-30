@@ -71,6 +71,23 @@ Before Chromium 122 (webOS 25 ships 120) a `::backdrop` pseudo-element does **no
 4. **Look at it**: [screenshot review](#screenshot-review) on all three profiles, home, a card grid, the player page, Settings, an empty state, with and without lite.
 5. Nothing else: the picker, `<meta name="theme-color">`, the status-bar tone and the mobile Settings previews are driven by the registry and the variables.
 
+## Glass: the second app style
+
+Settings > Appearance > **App Style** switches between Classic (the default) and Glass on phones and desktop windows. Glass is independent of the colour theme: a light theme gives light glass, a dark one dark glass, and the theme's accent is the brand colour of the page light and the main button. It does not exist on a TV: `Platform.profile.glass` is false there, TV mode on a desktop switches it off, and `build-lg-tv.js` stages without its files (`stageWeb(dir, { glass: false })` removes the `<!-- glass:start -->` blocks of `index.html`).
+
+| File | Holds |
+|---|---|
+| `js/glass.js` | when it is on (`localStorage.style`, `?style=glass` for previews), the page-light bitmap, the lens filters, full or simple, the frame watch |
+| `styles/glass.css` | the materials as tokens and the lit edges of the shared components; with `tokens.css` the only file with raw colours |
+| `styles/glass-mobile.css`, `styles/glass-desktop.css` | the floating layout of each app |
+
+- **The classic style cannot change.** Every selector needs `html[data-glass]` or `html[data-glass-app]`, which only exist while Glass is on (a unit test checks each selector). The one hook in the shared stylesheets is `var(--well, var(--bg))` for boxes nested in a card: `--well` is undefined in Classic.
+- **Screens inherit it.** `--surf`, `--surf-2`, `--hover` and `--grad` become gradients, so they only work in `background`. A new component that uses the tokens for its background gets glass by itself; a border or a shadow must use `--line`, `--groove` or `--solid`.
+- **Two materials.** Slabs (everything in the page) have no blur. Floating glass (the search field, the header button, the tab bar) blurs 6 px, bends and tints what is behind it. The list runs behind them (`--under`, measured by `layout()`), and two bands blurred 18 px let it dissolve. Never put a `backdrop-filter` inside a scrolling list. Dialogs, menus and toasts are `--solid`.
+- **Lens.** An SVG filter per size: a displacement map from a rounded-rectangle distance field, one displacement per colour channel. The browser composites the page once and shares it; there is no per-frame work in the app.
+- **Simple glass** (`body.glass-simple`): no blur, no lens, frosted bars. Always in battery saver, without `backdrop-filter: url()` and with high contrast on; otherwise "Visual effects" decides (Full, Lite), and Auto picks it below 6 GB, below 6 cores, on low-RAM devices and after three stretches of 60 frames with 40 % slow ones (remembered in `glassSlow` until the viewer touches Visual effects). Frames are only sampled while something scrolls.
+- **Contrast** is measured by `tests/unit/glass.test.js` on a grid over the whole page light, for every theme, on every slab. A changed colour or alpha has to pass there.
+
 ## UI kit (`js/ui-kit.js`, global `UI`)
 
 | Helper | Returns | Notes |

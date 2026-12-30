@@ -1,0 +1,23 @@
+/* Glass in a desktop window (never in TV mode): the search field floats over the catalog, which runs behind the header and the category
+   chips. Every selector starts with [data-glass-app="desktop"]. --under, --edge-top and --lens are measured by js/glass.js. */
+
+[data-glass-app="desktop"] .search{border-radius:var(--r-pill);background:var(--float);color:var(--float-text);box-shadow:var(--rings)}
+[data-glass-app="desktop"] body:not(.glass-simple) .search{-webkit-backdrop-filter:blur(6px) var(--lens,) saturate(1.35);backdrop-filter:blur(6px) var(--lens,) saturate(1.35)}
+[data-glass-app="desktop"] body.glass-simple .search{background:var(--frost)}
+[data-glass-app="desktop"] .search::after{
+  content:"";position:absolute;inset:0;padding:1.2px;border-radius:inherit;background:var(--float-rim);pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+[data-glass-app="desktop"] .search input,[data-glass-app="desktop"] .search input:focus{background:none;border-color:transparent;color:var(--float-text)}
+[data-glass-app="desktop"] .search input:focus{box-shadow:0 0 0 3px var(--ring)}
+[data-glass-app="desktop"] .search input::placeholder,[data-glass-app="desktop"] .search .s-ic,[data-glass-app="desktop"] .s-hint,[data-glass-app="desktop"] .s-clear{color:var(--float-text)}
+[data-glass-app="desktop"] .s-hint{border-color:var(--groove);background:none}
+
+@media (min-width:901px){
+  [data-glass-app="desktop"] body>header{position:relative;z-index:6}
+  [data-glass-app="desktop"] #groups,[data-glass-app="desktop"] #seriesNav{position:relative;z-index:2}
+  [data-glass-app="desktop"] body.no-media>.wrap{padding-bottom:0}
+  [data-glass-app="desktop"] body.no-media #list,[data-glass-app="desktop"] body.no-media #list.rows-mode{margin-top:calc(var(--under,0px) * -1);padding-top:calc(var(--under,0px) + var(--sp-3));scroll-padding-top:calc(var(--under,0px) + var(--ring-pad))}
+  [data-glass-app="desktop"] body.no-media::before{content:"";position:fixed;top:0;left:var(--rail-w);right:0;z-index:1;height:calc(var(--under,0px) + 20px);pointer-events:none;background:var(--page-veil,linear-gradient(var(--veil),var(--veil))) calc(var(--rail-w) * -1) 0/100vw 100vh no-repeat;-webkit-mask:linear-gradient(#000 calc(100% - 20px),transparent);mask:linear-gradient(#000 calc(100% - 20px),transparent)}
+  [data-glass-app="desktop"] body.no-media:not(.glass-simple)::before{-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);-webkit-mask-image:var(--edge-top,linear-gradient(#000 calc(100% - 20px),transparent));mask-image:var(--edge-top,linear-gradient(#000 calc(100% - 20px),transparent))}
+}

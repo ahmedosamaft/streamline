@@ -18,6 +18,7 @@
     desktop:{
       id:'desktop',
       dialogPresentation:'modal',
+      glass:true,                // the Glass style can be chosen (js/glass.js); it stays off in TV mode
       lockLandscapeInFullscreen:false,
       nativeVideoControls:true,  // the browser's own <video> controls (unless TV mode is on)
       fullscreenBar:true,        // the app's remote-friendly fullscreen bar (js/app.js showFsCtrlBar)
@@ -29,6 +30,7 @@
     tv:{
       id:'tv',
       dialogPresentation:'modal',
+      glass:false,
       lockLandscapeInFullscreen:false,
       nativeVideoControls:true,  // shown only when TV mode is switched off; otherwise the app draws remote-friendly controls
       fullscreenBar:true,
@@ -40,6 +42,7 @@
     mobile:{
       id:'mobile',
       dialogPresentation:'page', // dialogs become full-screen pages with a back button
+      glass:true,
       lockLandscapeInFullscreen:true,
       nativeVideoControls:false, // touch controls are drawn inside the video frame (js/mobile-player.js)
       fullscreenBar:false,

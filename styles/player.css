@@ -32,7 +32,7 @@ main>.info p{margin:var(--sp-1) 0 0;color:var(--mute);font-size:var(--t-body);un
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3) var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--line)}
 .act-grp{display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:center;min-width:0;max-width:100%;gap:var(--sp-2)}
 .act-grp.end{margin-left:auto}
-.acts .pill{gap:0;padding:0 var(--sp-4);background:var(--bg);font-weight:600}
+.acts .pill{gap:0;padding:0 var(--sp-4);background:var(--well,var(--bg));font-weight:600}
 .acts .pill:hover{background:var(--hover)}
 .acts .pill::before,.fs-btns .pill::before{content:"";flex:none;width:calc(var(--ic) * 1.1);height:calc(var(--ic) * 1.1);margin-right:var(--sp-2);background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
 .acts .pill:not(#playPauseBtn):not(#seekBackBtn):not(#seekFwdBtn){width:var(--ctl-h);padding:0;font-size:0}
@@ -121,12 +121,12 @@ body.stage-fs .fs-ctrl.show,.stage:fullscreen .fs-ctrl.show{opacity:1;pointer-ev
 .subitem{display:flex;align-items:center;gap:10px;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line);cursor:pointer;text-align:left}
 .subitem:hover{background:var(--hover)}
 .subitem.on{background:var(--hover);box-shadow:inset 3px 0 0 var(--g2)}
-.sublang{flex:none;min-width:68px;padding:2px 8px;border-radius:6px;background:var(--bg);color:var(--text);font-size:11px;font-weight:700;text-align:center}
+.sublang{flex:none;min-width:68px;padding:2px 8px;border-radius:6px;background:var(--well,var(--bg));color:var(--text);font-size:11px;font-weight:700;text-align:center}
 .subname{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .subsrc{flex:none;color:var(--mute);font-size:11px}
 .subbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);background:var(--surf-2);font-size:12px}
 .subbar select{width:auto;min-height:0;padding:5px 8px;font-size:12px;background:var(--bg)}
-.subbar .pill{min-height:30px;padding:5px 11px;font-size:12px;background:var(--bg)}
+.subbar .pill{min-height:30px;padding:5px 11px;font-size:12px;background:var(--well,var(--bg))}
 .subgrid .pill{min-height:42px}
 .csw{flex:none;width:22px;height:22px;padding:0;border-radius:50%;border:2px solid var(--line)}
 .csw.on{box-shadow:0 0 0 2px var(--surf),0 0 0 4px var(--text)}

@@ -49,6 +49,7 @@ describe('NativeBridge web adapter (plain browser)', () => {
       nb.exitApp();
       nb.setImmersive(true);
       nb.setStatusBarBackdrop('rgb(0, 0, 0)');
+      nb.onDeviceState(() => assert.fail('a plain browser knows nothing about battery saver'));
       nb.playback.update({});
       nb.playback.stop();
       nb.playback.enterPip();
@@ -107,6 +108,18 @@ describe('NativeBridge Capacitor adapter (Android app)', () => {
       ['StatusBar.setStyle', { style: 'DARK' }],
       ['StatusBar.setBackgroundColor', { color: '#0f0f0f' }]
     ]);
+  });
+
+  test('the device state (battery saver, memory) is reported at once and again when it changes; a failing plugin stays silent', async () => {
+    const heard = [];
+    let listener;
+    const Shell = { addListener: (name, fn) => { assert.equal(name, 'device'); listener = fn; }, deviceState: () => Promise.resolve({ powerSave: false, memoryGb: 8 }) };
+    const nb = (plugin) => bridge({ Capacitor: { isNativePlatform: () => true, Plugins: { Shell: plugin } } });
+    nb(Shell).onDeviceState((s) => heard.push(s.powerSave));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    listener({ powerSave: true });
+    assert.deepEqual(heard, [false, true]);
+    assert.deepEqual(await collectUnhandled(() => nb({ addListener() {}, deviceState: () => Promise.reject(new Error('old APK')) }).onDeviceState(() => {})), []);
   });
 
   test('orientation lock uses the ScreenOrientation plugin', () => {

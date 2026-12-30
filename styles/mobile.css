@@ -295,7 +295,7 @@ body.mobile #settingsDlg .set-link:has(>.pill:focus-visible){outline:2px solid v
 body.mobile #settingsDlg .set-link:active{background:var(--hover)}
 /* playlist summary: movies / series / channels in the connected catalog */
 body.mobile #settingsDlg .set-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-body.mobile #settingsDlg .set-stats>div{padding:10px 4px 9px;border-radius:12px;background:var(--bg);text-align:center}
+body.mobile #settingsDlg .set-stats>div{padding:10px 4px 9px;border-radius:12px;background:var(--well,var(--bg));text-align:center}
 body.mobile #settingsDlg .set-stats b{display:block;font-size:17px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
 body.mobile #settingsDlg .set-stats span{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* theme picker: a miniature home screen per theme, name underneath, ring + tick on the active one */

@@ -486,7 +486,7 @@ describe('Theme contrast (WCAG)', () => {
 });
 
 describe('Stylesheets and markup stay consistent', () => {
-  const css = ['tokens', 'app', 'player', 'mobile'].map((n) => [n, read(`styles/${n}.css`)]);
+  const css = ['tokens', 'app', 'player', 'mobile', 'glass', 'glass-mobile', 'glass-desktop'].map((n) => [n, read(`styles/${n}.css`)]);
   const all = css.map(([, text]) => text).join('\n');
 
   test('every var(--x) without a fallback is defined by a stylesheet, or set by the scripts that own it', () => {
@@ -525,11 +525,11 @@ describe('Stylesheets and markup stay consistent', () => {
     }
   });
 
-  test('stylesheets are linked tokens-first and mobile-last, and the theme/ui scripts load in the head', () => {
+  test('stylesheets are linked tokens-first, then mobile, then Glass, and the theme/ui scripts load in the head', () => {
     const html = read('index.html');
-    const order = ['tokens', 'app', 'player', 'mobile'].map((n) => html.indexOf(`styles/${n}.css`));
-    assert.ok(order.every((i) => i > 0), 'all four stylesheets are linked');
-    assert.deepEqual([...order].sort((a, b) => a - b), order, 'tokens < app < player < mobile');
+    const order = ['tokens', 'app', 'player', 'mobile', 'glass', 'glass-mobile', 'glass-desktop'].map((n) => html.indexOf(`styles/${n}.css`));
+    assert.ok(order.every((i) => i > 0), 'every stylesheet is linked');
+    assert.deepEqual([...order].sort((a, b) => a - b), order, 'tokens < app < player < mobile < glass');
     const head = html.slice(0, html.indexOf('</head>'));
     assert.ok(head.includes('js/theme.js') && head.includes('js/ui-kit.js'));
     assert.ok(head.indexOf('js/theme.js') > head.indexOf('styles/mobile.css'), 'theme.js runs after the CSS is linked, before first paint');
