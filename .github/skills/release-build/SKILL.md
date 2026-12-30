@@ -1,6 +1,7 @@
 ---
-description: Prepare and verify a Streamline release build (version bump, LG .ipk, Android APK, Windows installer) without pushing or tagging unasked.
-agent: agent
+name: release-build
+description: "Prepare and verify a Streamline release build (version bump, LG .ipk, Android APK, Windows installer) without pushing or tagging unasked."
+disable-model-invocation: true
 argument-hint: new version (e.g. 1.2.1) or "rebuild current version", and which targets
 ---
 # Release build

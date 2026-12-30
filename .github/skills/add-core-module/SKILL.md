@@ -1,6 +1,7 @@
 ---
-description: Add a new pure data-layer module to js/core with a UMD wrapper, unit tests, script tag, load-order check and staging check.
-agent: agent
+name: add-core-module
+description: "Add a new pure data-layer module to js/core with a UMD wrapper, unit tests, script tag, load-order check and staging check."
+disable-model-invocation: true
 argument-hint: what the module does, what it depends on, and what app.js will use it for
 ---
 # Add a core module (UMD + unit test)

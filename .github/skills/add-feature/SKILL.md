@@ -1,6 +1,7 @@
 ---
-description: Add a feature to Streamline in small verified steps, respecting platform isolation (mobile, TV, desktop), with tests and docs.
-agent: agent
+name: add-feature
+description: "Add a feature to Streamline in small verified steps, respecting platform isolation (mobile, TV, desktop), with tests and docs."
+disable-model-invocation: true
 argument-hint: what the feature does and which platforms it touches
 ---
 # Add a feature

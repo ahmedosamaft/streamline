@@ -1,6 +1,7 @@
 ---
-description: Fix a Streamline bug with a reproduce-first workflow (failing check, root cause, minimal fix, regression test).
-agent: agent
+name: fix-bug
+description: "Fix a Streamline bug with a reproduce-first workflow (failing check, root cause, minimal fix, regression test)."
+disable-model-invocation: true
 argument-hint: symptom, platform/profile, and steps if known
 ---
 # Fix a bug (reproduce first)

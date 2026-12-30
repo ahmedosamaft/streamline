@@ -1,6 +1,7 @@
 ---
-description: Verify a Streamline change on the Android emulator (or a phone) with the tests/android tooling: real touch, rotation, Back, picture-in-picture, background playback, crash and memory handling.
-agent: agent
+name: android-device-check
+description: "Verify a Streamline change on the Android emulator (or a phone) with the tests/android tooling: real touch, rotation, Back, picture-in-picture, background playback, crash and memory handling."
+disable-model-invocation: true
 argument-hint: what changed, so the right checks run first (or "full pass")
 ---
 # Android device check

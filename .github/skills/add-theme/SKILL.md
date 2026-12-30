@@ -1,6 +1,7 @@
 ---
-description: Add a colour theme to Streamline (registry entry, tokens block, WCAG contrast, screenshots on every profile).
-agent: agent
+name: add-theme
+description: "Add a colour theme to Streamline (registry entry, tokens block, WCAG contrast, screenshots on every profile)."
+disable-model-invocation: true
 argument-hint: theme name, mood, and base colours (dark or light)
 ---
 # Add a theme

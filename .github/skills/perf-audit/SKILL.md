@@ -1,6 +1,7 @@
 ---
-description: Measure and improve Streamline performance on TV-class, phone and desktop profiles with the perf suite and before/after numbers (boot, search, scrolling, D-pad, memory, playback start).
-agent: agent
+name: perf-audit
+description: "Measure and improve Streamline performance on TV-class, phone and desktop profiles with the perf suite and before/after numbers (boot, search, scrolling, D-pad, memory, playback start)."
+disable-model-invocation: true
 argument-hint: platform and scenario to audit (cold start, search, scrolling, playback, memory) or "all"
 ---
 # Performance audit

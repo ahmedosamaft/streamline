@@ -1,6 +1,7 @@
 ---
-description: Verify TV remote behaviour (D-pad focus map, Back chain, colour keys, on-screen keyboard, fullscreen controls) with the TV test profile and on the real LG TV.
-agent: agent
+name: tv-remote-check
+description: "Verify TV remote behaviour (D-pad focus map, Back chain, colour keys, on-screen keyboard, fullscreen controls) with the TV test profile and on the real LG TV."
+disable-model-invocation: true
 argument-hint: what changed (or "full pass") and whether the TV is reachable
 ---
 # TV remote check

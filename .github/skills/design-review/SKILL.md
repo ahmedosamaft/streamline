@@ -1,6 +1,7 @@
 ---
-description: Review the Streamline UI by screenshotting every profile (mobile, TV, desktop) in light and dark themes, full and lite, with the test harness, and fixing what is ugly or broken.
-agent: agent
+name: design-review
+description: "Review the Streamline UI by screenshotting every profile (mobile, TV, desktop) in light and dark themes, full and lite, with the test harness, and fixing what is ugly or broken."
+disable-model-invocation: true
 argument-hint: area to review (home, player, settings, whole app) and any known complaints
 ---
 # Design review: screenshot every profile
