@@ -17,7 +17,8 @@
   const DOUBLE_TAP_MS=280;  // a second tap inside this window skips instead of toggling the controls
   const SKIP_SECONDS=10;    // matches #seekBackBtn / #seekFwdBtn in js/app.js
   const DRAG_SLOP=8;        // a touch must travel this far before it counts as a drag
-  const MINIMIZE_FLING=.45; // px per ms: a downward flick faster than this minimizes even when it is short
+  const MINIMIZE_FLING=.45; // px per ms: a flick faster than this counts even when it is short
+  const SYSTEM_EDGE=24;     // in fullscreen a touch this close to the top pulls the status bar down: that one is the system's
   const MINI_MOVE_MS=240;   // length of the shrink / grow animation of the mini player
   const LANDSCAPE=window.matchMedia('(orientation:landscape) and (max-height:500px)');
 
@@ -437,8 +438,8 @@
       this.bar.style.setProperty('--p',(fraction*100).toFixed(2));
     },
 
-    // ---- gestures: one tracker for both states. Down on the picture minimizes (the picture follows the finger),
-    //      up on the picture or the bar expands. ----
+    // ---- gestures: one tracker for every state, and the picture follows the finger. On the picture: down minimizes, up goes
+    //      fullscreen; in fullscreen down leaves it again; on the docked bar up brings the player back. ----
     track(el){
       el.addEventListener('pointerdown',e=>this.onDown(e));
       el.addEventListener('pointermove',e=>this.onMove(e));
@@ -448,8 +449,9 @@
     onDown(e){
       if(this.animating||(e.pointerType==='mouse'&&e.button!==0))return;
       if(e.target.closest('.mp-seek'))return; // the progress bar has its own drag; a drag that starts on any button still counts
-      if(!this.active&&!this.canMinimize())return;
-      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,moving:false,done:false,samples:[[performance.now(),e.clientY]]};
+      const full=isFullscreen()&&!document.body.classList.contains('pip');
+      if(full?e.clientY<SYSTEM_EDGE:!this.active&&!this.canMinimize())return;
+      this.drag={full,up:false,id:e.pointerId,x:e.clientX,y:e.clientY,moving:false,done:false,samples:[[performance.now(),e.clientY]]};
     },
     onMove(e){
       const d=this.drag;
@@ -459,7 +461,8 @@
       if(d.samples.length>6)d.samples.shift();
       if(!d.moving){
         if(Math.hypot(dx,dy)<DRAG_SLOP)return;
-        const wanted=this.active?dy<0:dy>0;
+        const wanted=this.active?dy<0:(!d.full||dy>0);
+        d.up=dy<0;
         if(!wanted||Math.abs(dx)>Math.abs(dy)){this.drag=null;return} // sideways or the wrong way: not ours
         d.moving=true;
         this.holdClick();
@@ -467,7 +470,8 @@
         e.currentTarget.setPointerCapture?.(e.pointerId);
         this.startFollow(d);
       }
-      this.follow(d,dy);
+      if(d.up||d.full)this.stretch(d,dy);
+      else this.follow(d,dy);
     },
     onUp(e,cancelled=false){
       const d=this.drag;
@@ -476,11 +480,13 @@
       if(!d.moving)return;
       this.holdClick();
       if(d.done)return;
-      const travelled=e.clientY-d.y;
+      const way=d.up?-1:1;
+      const travelled=way*(e.clientY-d.y);
       const far=travelled>Math.min(d.from.height*.3,90);
-      const flung=travelled>DRAG_SLOP*3&&this.velocity(d)>MINIMIZE_FLING; // a quick flick counts, a twitch does not
-      if(!cancelled&&(far||flung))this.minimize();
-      else this.settleBack();
+      const flung=travelled>DRAG_SLOP*3&&way*this.velocity(d)>MINIMIZE_FLING; // a quick flick counts, a twitch does not
+      if(cancelled||!(far||flung))this.settleBack();
+      else if(d.up||d.full)this.setFullscreen(d.up);
+      else this.minimize();
     },
     /** The click that closes a drag must not count as a tap. */
     holdClick(){
@@ -514,6 +520,21 @@
       const progress=moved/travel;
       const scale=1+(d.to.width/d.from.width-1)*progress;
       stage.style.transform=`translate(${(d.to.left-d.from.left)*progress}px,${moved}px) scale(${scale})`;
+    },
+    /** On the way into fullscreen the picture swells under the finger, on the way out it shrinks: a hint of what letting go will do. */
+    stretch(d,dy){
+      const {width,height}=d.from;
+      const moved=clamp(d.up?-dy:dy,0,height*.5);
+      const scale=1+(d.up?.24:-.24)*moved/height;
+      const shift=d.up?-moved*.2:moved*.4;
+      stage.style.transform=`translate(${width*(1-scale)/2}px,${height*(1-scale)/2+shift}px) scale(${scale})`;
+    },
+    setFullscreen(on){
+      stage.style.transform='';
+      stage.style.transformOrigin='';
+      document.body.classList.remove('mini-drag');
+      Orientation.reset(); // the viewer chose: turning the phone no longer undoes it
+      Events.emit('player:set-fullscreen',{on});
     },
     settleBack(){
       const current=stage.style.transform;

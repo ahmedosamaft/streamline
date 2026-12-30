@@ -1,6 +1,7 @@
 'use strict';
 /* Phone-only behaviour: bottom navigation, hero swipe, hiding top bar, watch page, player controls, the in-app mini
- * player (drag down to dock, tap or swipe up to expand, close), the Back chain, landscape. Mobile profile only. */
+ * player (drag down to dock, tap or swipe up to expand, close), swiping the picture into fullscreen and out, the Back chain, landscape.
+ * Mobile profile only. */
 
 const assert = require('node:assert/strict');
 const { suite } = require('../helpers/suite');
@@ -160,6 +161,47 @@ suite('mobile', { profiles: ['mobile'] }, ({ t }) => {
     assert.equal(await bodyHas(app, 'mini'), false);
     const after = await box(app, '#stage');
     assert.ok(Math.abs(after.y - stage.y) < 2 && Math.abs(after.height - stage.height) < 2, 'the picture is back where it was');
+  });
+
+  t('swiping the picture up goes fullscreen, swiping down leaves it, and the next swipe down docks it; playback never stops', async (app) => {
+    await watch(app, 1.5);
+    const middle = async () => { const b = await box(app, '#stage'); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    const swipe = async (dy, ms = 300) => { const from = await middle(); await app.swipe({ from, to: { x: from.x, y: from.y + dy }, ms, steps: 12 }); };
+    const inlineBox = await box(app, '#stage');
+    await swipe(-100);
+    await waitBody(app, 'stage-fs', true);
+    assert.equal(await app.evaluate(() => document.querySelector('#stage').style.transform), '', 'nothing of the drag is left on the picture');
+    await afterDrag(app);
+    await swipe(-150);
+    await app.sleep(300);
+    assert.equal(await bodyHas(app, 'stage-fs'), true, 'up again changes nothing');
+    await swipe(160);
+    await waitBody(app, 'stage-fs', false);
+    await afterDrag(app);
+    const back = await box(app, '#stage');
+    assert.ok(Math.abs(back.height - inlineBox.height) < 2 && Math.abs(back.y - inlineBox.y) < 2, 'the picture is back in the page');
+    assert.equal(await bodyHas(app, 'mini'), false, 'one swipe peels one layer');
+    assert.equal((await app.video()).paused, false);
+    await dock(app);
+    assert.equal((await app.video()).paused, false);
+  });
+
+  t('a short slow swipe up, a sideways one or one from the top edge of fullscreen does nothing', async (app) => {
+    await watch(app, 1.5);
+    const b = await box(app, '#stage');
+    const y = b.y + b.height / 2;
+    await app.swipe({ from: { x: 206, y }, to: { x: 206, y: y - 28 }, ms: 700, steps: 12, hold: 250 });
+    await app.sleep(500);
+    await app.swipe({ from: { x: 120, y }, to: { x: 320, y: y - 40 }, ms: 300, steps: 12 });
+    await app.sleep(400);
+    assert.equal(await bodyHas(app, 'stage-fs'), false);
+    const after = await box(app, '#stage');
+    assert.ok(Math.abs(after.y - b.y) < 2 && Math.abs(after.height - b.height) < 2, 'the picture is back where it was');
+    await app.evaluate(() => Events.emit('player:set-fullscreen', { on: true }));
+    await waitBody(app, 'stage-fs', true);
+    await app.swipe({ from: { x: 206, y: 8 }, to: { x: 206, y: 300 }, ms: 300, steps: 12 });
+    await app.sleep(400);
+    assert.equal(await bodyHas(app, 'stage-fs'), true, 'that swipe opens the status bar');
   });
 
   t('the mini player expands with a tap on the bar, a swipe up, or the chevron round trip', async (app) => {
