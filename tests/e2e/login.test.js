@@ -35,6 +35,7 @@ suite('login', {}, ({ t, profile }) => {
     assert.equal(snap.cards, 0, 'no cards without a playlist');
     assert.equal(snap.loading, false, 'the loading screen is not left covering the dialog');
     assert.equal(await app.evaluate(() => document.querySelector('#xp').value), '', 'the password field starts empty');
+    assert.equal(await app.evaluate(() => document.querySelector('#xu').value), '', 'no user name is built in');
     assert.equal(await errorText(app), '');
     assert.deepEqual(await app.page.$$eval('#tabs button', (b) => b.map((x) => x.textContent.trim())), ['M3U link', 'Xtream login', 'File / Paste']);
     assert.equal(await app.evaluate(() => document.querySelector('#tabs button.on').dataset.t), 'xt', 'Xtream login is the default tab');

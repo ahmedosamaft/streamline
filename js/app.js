@@ -29,7 +29,6 @@ const RECONNECT={attempts:5,delayMs:3000,healthyMs:10000};
 let startTimer=0,stallTimer=0,mediaRecoveries=0,activeStep=-1,activeMode='',failStep=null;
 let reconnects=0,reconnectTimer=0,healthyTimer=0; // attempts used for the open title, the pending attempt, the "has played for a while" timer
 const DEFAULT_XT_SERVER='http://hydratv.pro:2095';
-const DEFAULT_XT_USER='392849864';
 const isSmartTvUA=Platform.isSmartTv;
 const isMobile=Platform.isMobile;
 let tvMode=!isMobile&&Boolean(store.get('tvMode',true,'boolean')||isSmartTvUA||Platform.forceTvQuery);
@@ -2872,7 +2871,7 @@ function getQuickChipsForInput(el){
     return['http://','https://',':8080',':80',':8880',':25461','.com','.net','.org','.tv','.m3u8','.m3u','/',':','.','-','_','?','=','&'];
   }
   if(id==='xu'){
-    return[DEFAULT_XT_USER,'@','.','_','-','!','#','$','%','&','*','+'];
+    return['@','.','_','-','!','#','$','%','&','*','+'];
   }
   if(id==='xp'){
     return['@','.','_','-','!','#','$','%','&','*','+','123'];
@@ -4003,11 +4002,10 @@ const savedXt=store.get('xtMeta',null,'object');
 const savedField=(value,fallback)=>typeof value==='string'?value:fallback; // a login field of the wrong type is as good as missing
 if(savedXt){
   $('#xs').value=savedField(savedXt.s,DEFAULT_XT_SERVER);
-  $('#xu').value=savedField(savedXt.u,DEFAULT_XT_USER);
+  $('#xu').value=savedField(savedXt.u,'');
   $('#xp').value=savedField(savedXt.p,'');
 }else{
   $('#xs').value=DEFAULT_XT_SERVER;
-  $('#xu').value=DEFAULT_XT_USER;
 }
 switchDlgTab('xt');
 const saveXtDraft=()=>store.set('xtMeta',{s:$('#xs').value,u:$('#xu').value.trim(),p:$('#xp').value});
