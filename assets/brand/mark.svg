@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="124 107 278 298">
-  <defs>
-    <linearGradient id="g" x1="140" y1="115" x2="400" y2="397" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FF4F6D"/>
-      <stop offset=".55" stop-color="#FF8A4C"/>
-      <stop offset="1" stop-color="#FFC247"/>
-    </linearGradient>
-  </defs>
-  <g fill="url(#g)">
-    <rect x="132" y="115" width="76" height="30" rx="15"/>
-    <rect x="132" y="157" width="148" height="30" rx="15"/>
-    <rect x="132" y="199" width="220" height="30" rx="15"/>
-    <rect x="132" y="241" width="262" height="30" rx="15"/>
-    <rect x="132" y="283" width="220" height="30" rx="15"/>
-    <rect x="132" y="325" width="148" height="30" rx="15"/>
-    <rect x="132" y="367" width="76" height="30" rx="15"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="124 107 278 298"><defs><linearGradient id="g" x1="140" x2="400" y1="115" y2="397" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4F6D"/><stop offset=".55" stop-color="#FF8A4C"/><stop offset="1" stop-color="#FFC247"/></linearGradient></defs><g fill="url(#g)"><rect width="76" height="30" x="132" y="115" rx="15"/><rect width="148" height="30" x="132" y="157" rx="15"/><rect width="220" height="30" x="132" y="199" rx="15"/><rect width="262" height="30" x="132" y="241" rx="15"/><rect width="220" height="30" x="132" y="283" rx="15"/><rect width="148" height="30" x="132" y="325" rx="15"/><rect width="76" height="30" x="132" y="367" rx="15"/></g></svg>
